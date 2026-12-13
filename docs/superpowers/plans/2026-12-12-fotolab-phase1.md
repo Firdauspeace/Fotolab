@@ -176,3 +176,17 @@ Pipeline per grid colour (sRGB in, sRGB out), in order: (1) white balance: `R*=1
 - [ ] **Step 1:** Write: install Node, `npm install`, copy `.env.example` → `.env` and where to get each key (Google AI Studio for Gemini, fal.ai dashboard for FAL), `npm start`, workflow walkthrough, limits (no RAW, EXIF not copied, XMP keys not supported), how to change model ids in `config.js`.
 - [ ] **Step 2:** `npm test && npm run e2e` → all PASS.
 - [ ] **Step 3: Commit** `docs: README`
+
+### Task 12: Windows .exe (added after owner asked for an exe)
+
+**Files:** Create `electron/main.cjs`, `public/js/settings-ui.js`, `scripts/fetch-model.mjs`; Modify `server.js`, `package.json`, `public/index.html`; Test `test/settings.test.js`
+
+**Interfaces:**
+- Consumes: `createServer` (Task 1).
+- `createServer({env, fetchImpl, settingsPath, modelsDir})`: keys = `settings.json` (if present) over `env`. `GET /api/settings` → `{gemini: boolean, fal: boolean}` (never the keys). `POST /api/settings {geminiKey?, falKey?}` → writes file (empty string clears), `/api/config` reflects it immediately.
+- `electron/main.cjs`: starts `createServer` on `127.0.0.1:0` with `settingsPath = app.getPath('userData')/settings.json`, `modelsDir = process.resourcesPath/models` when packaged; opens a 1400×900 BrowserWindow on it; no node integration in the page.
+- `npm run dist` → `electron-builder --win portable nsis --x64` → `dist/FotoLab-<ver>-portable.exe` and installer. `scripts/fetch-model.mjs` downloads the face model into `models/` (run before build).
+
+- [ ] **Step 1: Failing tests:** POST settings then GET `/api/config` shows gemini models enabled; GET `/api/settings` body contains no key text; empty string clears the key.
+- [ ] **Step 2: Run** → FAIL. **Step 3: Implement.** **Step 4: Run** → PASS; `npm run dist` → exe exists in `dist/`.
+- [ ] **Step 5: Commit** `feat: Windows exe packaging and in-app API key settings`
