@@ -53,13 +53,16 @@ const size = () => SIZES.find(s => s.id === (album?.size ?? sizeId)) ?? SIZES[0]
 
 // ---- photo info and preview images ----
 const info = () => new Map([...lib.photos.values()].map(p => [p.id, { aspect: p.aspect || 1.5, faces: p.recipe.faces ?? p.faces ?? [] }]));
-const previews = new Map(); // key -> Promise<canvas>
+const previews = new Map(); // key -> Promise<canvas>, oldest first
+const MAX_PREVIEWS = 150;    // ~0.6 MB each
 const recipeKey = (id, r) => `${id}|${r.presetId}|${r.amount}|${JSON.stringify(r.retouch)}|${r.fills?.length ?? 0}|${r.faces?.length ?? -1}`;
 function preview(id) {
   const p = lib.photos.get(id);
   if (!p) return null;
   const key = recipeKey(id, p.recipe);
-  if (!previews.has(key)) {
+  if (previews.has(key)) { const v = previews.get(key); previews.delete(key); previews.set(key, v); } // most recent last
+  else {
+    if (previews.size >= MAX_PREVIEWS) previews.delete(previews.keys().next().value);
     previews.set(key, (async () => {
       const bmp = await createImageBitmap(p.thumb);
       try { return await renderRecipe(bmp, p.recipe, 480); } finally { bmp.close(); }
@@ -67,6 +70,7 @@ function preview(id) {
   }
   return previews.get(key);
 }
+const safePreview = async id => { try { return await preview(id); } catch (e) { console.error(id, e); return null; } };
 
 // ---- drawing ----
 let drawToken = 0;
@@ -88,14 +92,13 @@ async function draw() {
   const cssW = Math.max(200, Math.min(wrap.clientWidth, (wrap.clientHeight * sp.W) / sp.H));
   const scale = cssW / sp.W, dpr = devicePixelRatio || 1;
   stage.style.width = `${cssW}px`; stage.style.height = `${Math.round(sp.H * scale)}px`;
-  cv.width = Math.round(sp.W * scale * dpr); cv.height = Math.round(sp.H * scale * dpr);
   overlays(sp, scale);
   strip(sp);
-  const meta = info(), g = cv.getContext('2d');
-  const off = new OffscreenCanvas(cv.width, cv.height);
-  await drawSpread(off.getContext('2d'), sp, scale * dpr, album.spreads[cur], meta, id => preview(id));
+  const off = new OffscreenCanvas(Math.round(sp.W * scale * dpr), Math.round(sp.H * scale * dpr));
+  await drawSpread(off.getContext('2d'), sp, scale * dpr, album.spreads[cur], info(), safePreview);
   if (token !== drawToken) return;
-  g.drawImage(off, 0, 0);
+  cv.width = off.width; cv.height = off.height;   // resize only now: resizing clears the canvas
+  cv.getContext('2d').drawImage(off, 0, 0);
   cv.dataset.drawn = '1';
 }
 
@@ -144,11 +147,11 @@ function strip(sp) {
     b.classList.toggle('on', i === cur);
     b.querySelector('span').textContent = i + 1;
     const cv = b.querySelector('canvas'), s = 150 / sp.W;
-    const key = JSON.stringify([album.size, spread]);
+    const key = JSON.stringify([album.size, spread.pages.map(pg => [pg.tpl, ...pg.photos.map(id => { const r = lib.photos.get(id)?.recipe; return r ? recipeKey(id, r) : id; })])]);
     if (thumbs.get(i) === key) return;
     thumbs.set(i, key);
     const off = new OffscreenCanvas(150, Math.round(sp.H * s));
-    drawSpread(off.getContext('2d'), sp, s, spread, info(), id => preview(id)).then(() => {
+    drawSpread(off.getContext('2d'), sp, s, spread, info(), safePreview).then(() => {
       if (thumbs.get(i) !== key) return;
       cv.width = off.width; cv.height = off.height;   // resizing clears, so only once the new picture is ready
       cv.getContext('2d').drawImage(off, 0, 0);

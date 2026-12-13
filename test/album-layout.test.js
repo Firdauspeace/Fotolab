@@ -69,3 +69,10 @@ test('a lone portrait photo gets a portrait slot, a lone landscape the full page
   assert.equal(pickTemplate([2 / 3], 1.536).id, '1p');
   assert.equal(pickTemplate([1.5], 1.536).id, '1');
 });
+
+test('a portrait opener is shown whole on a portrait slot, not cropped to a full-bleed page', () => {
+  const a = buildAlbum([[{ id: 'p', aspect: 2 / 3, score: 1 }, { id: 'l', aspect: 1.5, score: 0.5 }]], 1.536);
+  assert.deepEqual(a.spreads[0].pages[0], { tpl: '1p', photos: ['p'] });
+  const b = buildAlbum([[{ id: 'l', aspect: 1.5, score: 1 }]], 1.536);
+  assert.equal(b.spreads[0].pages[0].tpl, 'hero');
+});

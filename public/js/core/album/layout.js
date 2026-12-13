@@ -42,7 +42,7 @@ export function buildAlbum(moments, pageAspect) {
   for (const m of moments) {
     if (!m.length) continue;
     const hero = m.reduce((b, x) => (x.score > b.score ? x : b));
-    pages.push({ tpl: 'hero', photos: [hero.id] });
+    pages.push({ tpl: hero.aspect >= 1 ? 'hero' : '1p', photos: [hero.id] }); // a portrait opener stays whole
     const rest = m.filter(x => x !== hero);
     for (let i = 0; i < rest.length;) {
       const group = rest.slice(i, i + chunk(rest.length - i));
