@@ -3,8 +3,10 @@ import { defaultRecipe } from './core/render.js';
 import { renderRecipe } from './render-browser.js';
 import { $, toast, progress, pool } from './ui.js';
 import { presetName } from './presets-ui.js';
+import { readCaptureTime } from './core/exif.js';
 
-export const photos = new Map(); // id -> {id, name, recipe, thumb}
+export const photos = new Map(); // id -> {id, name, recipe, thumb, time, aspect, lastModified, added}
+const meta = p => ({ id: p.id, name: p.name, recipe: p.recipe, thumb: p.thumb, time: p.time, aspect: p.aspect, lastModified: p.lastModified, added: p.added });
 export const selected = new Set();
 let order = [], anchor = null;
 const OK_TYPE = /^image\/(jpeg|png)$/, OK_EXT = /\.(jpe?g|png)$/i;
@@ -26,7 +28,22 @@ async function makeThumb(blob) {
   const s = Math.min(1, THUMB / Math.max(bmp.width, bmp.height));
   const c = new OffscreenCanvas(Math.round(bmp.width * s), Math.round(bmp.height * s));
   c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height); bmp.close();
-  return c.convertToBlob({ type: 'image/jpeg', quality: 0.85 });
+  return { blob: await c.convertToBlob({ type: 'image/jpeg', quality: 0.85 }), aspect: c.width / c.height };
+}
+
+const head = f => f.slice(0, 512 * 1024).arrayBuffer();
+
+// Fill time/aspect for photos imported before phase 2.
+export async function ensureMeta(id) {
+  const p = photos.get(id);
+  if (p.aspect && p.time !== undefined) return p;
+  const full = await getPhoto(id);
+  if (full.time === undefined) full.time = readCaptureTime(await head(full.blob));
+  if (!full.aspect) { const b = await createImageBitmap(full.thumb); full.aspect = b.width / b.height; b.close(); }
+  full.lastModified ??= full.blob.lastModified;
+  await putPhoto(full);
+  Object.assign(p, { time: full.time, aspect: full.aspect, lastModified: full.lastModified, added: full.added });
+  return p;
 }
 
 // ---- thumbnail rendering (lazy, limited concurrency) ----
@@ -93,7 +110,7 @@ export function handleTileClick(e) {
 
 export async function loadLibrary() {
   for (const p of (await listPhotos()).sort((a, b) => a.added - b.added)) {
-    photos.set(p.id, { id: p.id, name: p.name, recipe: p.recipe, thumb: p.thumb });
+    photos.set(p.id, meta(p));
     addTile(p);
   }
   updateCount();
@@ -107,9 +124,11 @@ export async function importFiles(files) {
   progress(0, ok.length, 'Import');
   await pool(ok.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true })), 3, async f => {
     try {
-      const rec = { id: crypto.randomUUID(), name: f.name, blob: f, thumb: await makeThumb(f), recipe: defaultRecipe(), added: Date.now() + done };
+      const t = await makeThumb(f);
+      const rec = { id: crypto.randomUUID(), name: f.name, blob: f, thumb: t.blob, aspect: t.aspect, time: readCaptureTime(await head(f)),
+        lastModified: f.lastModified, recipe: defaultRecipe(), added: Date.now() + done };
       await putPhoto(rec);
-      photos.set(rec.id, { id: rec.id, name: rec.name, recipe: rec.recipe, thumb: rec.thumb });
+      photos.set(rec.id, meta(rec));
       addTile(rec);
     } catch (e) { failed++; console.error(f.name, e); }
     progress(++done, ok.length, 'Import');
