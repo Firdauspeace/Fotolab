@@ -6,7 +6,7 @@ import { presetName } from './presets-ui.js';
 import { readCaptureTime } from './core/exif.js';
 
 export const photos = new Map(); // id -> {id, name, recipe, thumb, time, aspect, lastModified, added}
-const meta = p => ({ id: p.id, name: p.name, recipe: p.recipe, thumb: p.thumb, time: p.time, aspect: p.aspect, faces: p.faces, lastModified: p.lastModified, added: p.added });
+const meta = p => ({ id: p.id, name: p.name, recipe: p.recipe, thumb: p.thumb, time: p.time, aspect: p.aspect, faces: p.faces, pick: p.pick, cull: p.cull, lastModified: p.lastModified, added: p.added });
 export const selected = new Set();
 let order = [], anchor = null;
 const OK_TYPE = /^image\/(jpeg|png)$/, OK_EXT = /\.(jpe?g|png)$/i;
@@ -17,8 +17,11 @@ export function onSelectionChange() {
   $('#btn-apply-sel').disabled = n === 0;
   $('#btn-apply-sel').textContent = n ? `Apply ke ${n} dipilih` : 'Apply ke gambar dipilih';
   $('#btn-apply-all').textContent = `Apply ke semua (${photos.size})`;
-  $('#btn-export span').textContent = `Export ${n || photos.size} gambar`;
-  for (const el of $('#grid').children) el.classList.toggle('sel', selected.has(el.dataset.id));
+  $('#btn-export span').textContent = `Export ${n || keptIds().length} gambar`;
+  for (const el of $('#grid').children) {
+    el.classList.toggle('sel', selected.has(el.dataset.id));
+    el.classList.toggle('rejected', photos.get(el.dataset.id)?.pick === 'reject');
+  }
   const c = $('#status-count');
   c.textContent = `${photos.size} gambar`;
   if (n) { const b = document.createElement('b'); b.textContent = `${n} dipilih`; c.append(' · ', b); }
@@ -38,6 +41,26 @@ async function makeThumb(blob) {
 }
 
 const head = f => f.slice(0, 512 * 1024).arrayBuffer();
+
+// Photos not marked Dibuang in the Pilih tab, in library order.
+export const keptIds = () => order.filter(id => photos.get(id)?.pick !== 'reject');
+export const libraryOrder = () => [...order];
+
+// Decision from the Pilih tab: 'keep' | 'reject' | null (undecided).
+export async function setPick(ids, pick) {
+  for (const id of ids) {
+    const p = photos.get(id); if (!p) continue;
+    p.pick = pick ?? undefined;
+    const full = await getPhoto(id); full.pick = p.pick; await putPhoto(full);
+  }
+  onSelectionChange();
+}
+
+export async function setCull(id, cull) {
+  const p = photos.get(id); if (!p) return;
+  p.cull = cull;
+  const full = await getPhoto(id); full.cull = cull; await putPhoto(full);
+}
 
 // Fill time/aspect for photos imported before phase 2.
 export async function ensureMeta(id) {

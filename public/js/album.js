@@ -161,7 +161,7 @@ function strip(sp) {
 }
 
 function showInfo() {
-  const n = lib.photos.size, sel = lib.selected.size;
+  const n = lib.keptIds().length, sel = lib.selected.size;
   const [all, picked] = $('#album-source').children;
   all.textContent = `Semua (${n})`; picked.textContent = `Dipilih (${sel})`;
   picked.disabled = sel === 0;
@@ -198,8 +198,8 @@ async function analyse(id) {
 }
 
 async function build() {
-  const ids = source === 'sel' ? [...lib.selected] : [...lib.photos.keys()];
-  if (!ids.length) return toast('Tiada gambar. Import gambar dulu di tab Gambar.');
+  const ids = source === 'sel' ? [...lib.selected] : lib.keptIds();
+  if (!ids.length) return toast(lib.photos.size ? 'Tiada gambar: semua ditanda Dibuang di tab Pilih.' : 'Tiada gambar. Import gambar dulu di tab Gambar.');
   if (album && !confirm('Susunan sekarang (termasuk perubahan tangan) akan diganti. Teruskan?')) return;
   $('#album-build').disabled = true;
   try {

@@ -11,6 +11,7 @@ const suites = {
   library: (await import('./library.spec.mjs')).default,
   editor: (await import('./editor.spec.mjs').catch(() => ({ default: null }))).default,
   album: (await import('./album.spec.mjs')).default,
+  pick: (await import('./pick.spec.mjs')).default,
 };
 
 const srv = createServer({ env: { GEMINI_API_KEY: 'test-key' }, settingsPath: null });

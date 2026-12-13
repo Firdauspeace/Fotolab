@@ -145,3 +145,32 @@ select { font: inherit; color: var(--text); background: var(--card); border: 1px
 .spread-thumb.on { border-color: var(--blue); }
 .spread-thumb canvas { display: block; width: 150px; background: #fff; }
 .spread-thumb span { font-size: 11px; color: var(--dim); }
+
+/* pilih (culling) */
+.filters { display: flex; flex-direction: column; gap: 6px; }
+.chip { justify-content: space-between; min-height: 38px; background: transparent; border-color: var(--line); font-size: 13px; }
+.chip .n { color: var(--dim); font-variant-numeric: tabular-nums; }
+.chip.on { background: var(--blue-soft); border-color: var(--blue); }
+.chip.on .n { color: var(--blue-text); }
+.pick-main { flex: 1; min-width: 0; display: flex; flex-direction: column; padding: 20px 24px; }
+.pick-work { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 12px; }
+.pick-head { display: flex; align-items: center; gap: 12px; min-height: 32px; }
+#pick-labels { display: flex; gap: 6px; }
+.lab { font-size: 12px; font-weight: 600; padding: 3px 9px; border-radius: 999px; background: #3A1D1F; color: var(--red-text); }
+.lab.todo { background: var(--card); color: var(--dim); }
+.state { font-weight: 600; font-size: 13px; padding: 5px 12px; border-radius: 8px; background: var(--card); color: var(--dim); }
+.state.keep { background: var(--blue-soft); color: var(--blue-text); }
+.state.reject { background: #3A1D1F; color: var(--red-text); }
+.pick-wrap { flex: 1; min-height: 0; display: grid; place-items: center; }
+.pick-wrap canvas { display: block; border-radius: 4px; }
+.pick-actions { display: flex; justify-content: center; gap: 10px; }
+.pick-actions button { min-width: 150px; }
+.pick-strip { display: flex; gap: 6px; overflow-x: auto; flex: none; padding: 2px; }
+.pthumb { flex: none; padding: 0; width: 72px; height: 54px; min-height: 0; overflow: hidden; border: 2px solid transparent; background: #08080A; }
+.pthumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.pthumb.reject img { opacity: .35; }
+.pthumb.reject { border-color: #7F1D1D; }
+.pthumb.keep { border-color: #1E3A8A; }
+.pthumb.on { border-color: var(--blue); outline: 2px solid var(--blue); }
+.tile.rejected canvas { opacity: .35; }
+.tile.rejected .name::before { content: "Dibuang · "; color: var(--red-text); font-weight: 600; }

@@ -33,3 +33,27 @@ export async function detectFaces(bitmap) {
       F.FACE_LANDMARKS_RIGHT_EYEBROW, F.FACE_LANDMARKS_LIPS].map(c => pts(m, c)),
   }));
 }
+
+// Culling: face boxes plus eye-blink scores (0 open .. 1 closed). Separate detector so retouch stays as it was.
+let blinkP = null;
+async function blinkLandmarker() {
+  return (blinkP ??= (async () => {
+    const { FaceLandmarker, FilesetResolver } = await import('/vendor/mediapipe/vision_bundle.mjs');
+    const fileset = await FilesetResolver.forVisionTasks('/vendor/mediapipe/wasm');
+    return FaceLandmarker.createFromOptions(fileset, {
+      baseOptions: { modelAssetPath: '/models/face_landmarker.task', delegate: 'CPU' },
+      runningMode: 'IMAGE', numFaces: 10, outputFaceBlendshapes: true,
+    });
+  })().catch(e => { blinkP = null; throw e; }));
+}
+
+export async function detectFacesBlink(bitmap) {
+  const res = (await blinkLandmarker()).detect(bitmap);
+  return (res.faceLandmarks || []).map((m, i) => {
+    const xs = m.map(p => p.x), ys = m.map(p => p.y);
+    const x = Math.max(0, Math.min(...xs)), y = Math.max(0, Math.min(...ys));
+    const cats = res.faceBlendshapes?.[i]?.categories || [];
+    const score = n => cats.find(c => c.categoryName === n)?.score ?? 0;
+    return { box: { x, y, w: Math.min(1, Math.max(...xs)) - x, h: Math.min(1, Math.max(...ys)) - y }, blink: [score('eyeBlinkLeft'), score('eyeBlinkRight')] };
+  });
+}

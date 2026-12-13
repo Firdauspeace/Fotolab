@@ -5,6 +5,7 @@ Editor gambar peribadi untuk kerja harian photographer:
 - **Preset warna**: import preset Lightroom (`.xmp`) atau LUT (`.cube`), kemudian **Apply ke semua** pada ratusan gambar sekali gus.
 - **Retouch kulit**: slider *Licin* dan *Tekstur kulit*. Muka dikesan secara automatik, dan mata, kening serta bibir tak disentuh.
 - **Generative fill**: conteng kawasan, tulis prompt, pilih **Nano Banana** atau **Flux**. Bahagian gambar yang tak diconteng kekal sama.
+- **Pilih (culling)**: app tanda gambar kabur, mata tutup dan berulang. Awak semak laju guna papan kekunci.
 - **Smart album**: susun gambar jadi spread album secara automatik, siap untuk dicetak.
 - **Export** resolusi penuh (JPEG) ke folder pilihan awak.
 
@@ -41,6 +42,17 @@ Guna Chrome atau Edge: kedua-duanya boleh simpan export terus ke folder yang awa
 
 Semua edit tak memusnahkan fail asal. Fail asal tak pernah diubah. Export menghasilkan `namafail_fotolab.jpg`.
 
+### Tab Pilih
+
+1. Tekan **Analisa**. App periksa setiap gambar (dalam komputer awak, tanpa internet) dan beri tanda:
+   - **Kabur**: jauh kurang tajam berbanding gambar lain dalam set ni. Kalau ada muka, ketajaman muka yang dikira.
+   - **Mata tutup**: ada muka yang cukup besar dengan kedua-dua mata tertutup.
+   - **Berulang**: gambar burst (hampir sama, dalam 3 saat). Yang paling tajam tak ditanda.
+2. Semak satu-satu: **P** simpan, **X** buang, **U** belum pasti, **← →** gambar lain. Klik penapis di kiri (contoh *Kabur*) untuk semak satu jenis sahaja.
+3. Atau tekan **Terima cadangan**: semua yang belum diputuskan jadi *Dibuang* kalau ada tanda, dan *Disimpan* kalau tiada.
+
+Gambar *Dibuang* tak dipadam. Ia cuma tak masuk **Export** (bila export semua) dan tak masuk **Album** (pilihan *Semua*). Dalam tab Gambar ia nampak pudar. Kalau awak pilih gambar tu sendiri lepas tu tekan Export, ia tetap di-export. Gambar baru yang diimport selepas tu ditanda *Belum dianalisa*. Tekan Analisa sekali lagi dan keputusan lama tak berubah.
+
 ### Tab Album
 
 1. Pilih **Semua** gambar, atau **Dipilih** (pilih dulu di tab Gambar).
@@ -75,7 +87,7 @@ Album disimpan dalam browser, jadi masih ada bila app dibuka semula. Gambar dala
 npm install
 npm start          # http://localhost:5173 (dalam browser)
 npm test           # unit test
-npm run e2e        # ujian dalam Chromium (library, editor, album)
+npm run e2e        # ujian dalam Chromium (library, editor, album, pick)
 npm run app        # versi desktop (Electron), pilihan
 npm run dist       # bina dist/FotoLab-<versi>-portable.exe, pilihan
 ```

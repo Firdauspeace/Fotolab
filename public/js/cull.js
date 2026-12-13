@@ -1,0 +1,220 @@
+// Pilih tab: flag likely rejects, then keep / reject one photo at a time by keyboard.
+import { $, toast, progress } from './ui.js';
+import * as lib from './library.js';
+import { getPhoto } from './store.js';
+import { photoTime } from './core/exif.js';
+import { cullLabels, suggest, LABELS } from './core/cull.js';
+import { analysePhoto } from './cull-analyse.js';
+
+const CULL_V = 1;
+const FILTERS = [
+  ['all', 'Semua'], ['kabur', LABELS.kabur], ['mata', LABELS.mata], ['berulang', LABELS.berulang],
+  ['todo', 'Belum dianalisa'], ['keep', 'Disimpan'], ['reject', 'Dibuang'],
+];
+
+const view = $('#view-pick');
+view.innerHTML = `
+  <aside class="side album-side">
+    <div>
+      <h2>Pilih gambar</h2>
+      <p class="dim">App tanda gambar yang mungkin nak dibuang. Awak yang putuskan.</p>
+    </div>
+    <button id="pick-analyse" class="primary big">Analisa</button>
+    <div id="pick-filters" class="filters">${FILTERS.map(([f, t]) =>
+      `<button data-f="${f}" class="chip${f === 'all' ? ' on' : ''}"><span>${t}</span><span class="n">0</span></button>`).join('')}</div>
+    <div class="side-actions">
+      <button id="pick-accept" class="outline big">Terima cadangan</button>
+      <p class="dim small">Untuk gambar yang belum diputuskan: yang bertanda jadi Dibuang, yang lain Disimpan.</p>
+      <p class="dim small">Kekunci: <b>P</b> simpan · <b>X</b> buang · <b>U</b> belum pasti · <b>← →</b> gambar lain</p>
+    </div>
+  </aside>
+  <main class="pick-main">
+    <div id="pick-empty" class="empty"><p>Tiada gambar dalam senarai ni.</p></div>
+    <div id="pick-work" class="pick-work" hidden>
+      <div class="pick-head">
+        <span id="pick-pos" class="dim"></span>
+        <b id="pick-name"></b>
+        <span id="pick-labels"></span>
+        <span class="grow"></span>
+        <span id="pick-state" class="state"></span>
+      </div>
+      <div id="pick-wrap" class="pick-wrap"><canvas id="pick-canvas"></canvas></div>
+      <div class="pick-actions">
+        <button id="pick-reject" class="danger">✕ Buang (X)</button>
+        <button id="pick-unsure" class="outline">Belum pasti (U)</button>
+        <button id="pick-keep" class="primary">✓ Simpan (P)</button>
+      </div>
+      <div id="pick-strip" class="pick-strip"></div>
+    </div>
+  </main>`;
+
+let filter = 'all', curId = null, curIdx = 0, labels = new Map();
+
+const analysed = p => p.cull?.v === CULL_V;
+const byTime = ids => ids.sort((a, b) => photoTime(lib.photos.get(a)) - photoTime(lib.photos.get(b)) || lib.photos.get(a).name.localeCompare(lib.photos.get(b).name));
+
+function recompute() {
+  const items = [...lib.photos.values()].filter(analysed).map(p => ({ id: p.id, time: p.time ?? null, ...p.cull }));
+  labels = cullLabels(items);
+}
+
+function matches(p, f) {
+  const l = labels.get(p.id) ?? [];
+  if (f === 'all') return true;
+  if (f === 'todo') return !analysed(p);
+  if (f === 'keep' || f === 'reject') return p.pick === f;
+  return l.includes(f);
+}
+const list = () => byTime([...lib.photos.values()].filter(p => matches(p, filter)).map(p => p.id));
+
+function counts() {
+  for (const [f] of FILTERS) {
+    view.querySelector(`[data-f="${f}"] .n`).textContent = [...lib.photos.values()].filter(p => matches(p, f)).length;
+  }
+}
+
+// ---- big photo (original decoded at screen size, thumbnail first) ----
+const big = new Map(); // id -> Promise<ImageBitmap>, a few around the current one
+function bigImage(id, w, h) {
+  if (!big.has(id)) {
+    big.set(id, (async () => {
+      const blob = (await getPhoto(id))?.blob;
+      const probe = await createImageBitmap(blob, { imageOrientation: 'from-image' });
+      const s = Math.min(1, w / probe.width, h / probe.height);
+      if (s >= 1) return probe;
+      probe.close();
+      return createImageBitmap(blob, { imageOrientation: 'from-image', resizeWidth: Math.round(probe.width * s), resizeHeight: Math.round(probe.height * s), resizeQuality: 'high' });
+    })().catch(() => null));
+  }
+  return big.get(id);
+}
+function trimBig(keep) {
+  for (const [id, p] of big) if (!keep.includes(id)) { big.delete(id); p.then(b => b?.close()); }
+}
+
+let paintToken = 0;
+async function paint(id) {
+  const token = ++paintToken, p = lib.photos.get(id), cv = $('#pick-canvas'), wrap = $('#pick-wrap');
+  const dpr = devicePixelRatio || 1, W = wrap.clientWidth * dpr, H = wrap.clientHeight * dpr;
+  const show = img => {
+    if (token !== paintToken || !img) return;
+    const s = Math.min(W / img.width, H / img.height);
+    cv.width = Math.round(img.width * s); cv.height = Math.round(img.height * s);
+    cv.style.width = `${cv.width / dpr}px`; cv.style.height = `${cv.height / dpr}px`;
+    cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
+  };
+  const thumb = await createImageBitmap(p.thumb);
+  show(thumb); thumb.close();
+  show(await bigImage(id, W, H));
+}
+
+// ---- render ----
+function render() {
+  recompute(); counts();
+  for (const b of view.querySelectorAll('#pick-filters .chip')) b.classList.toggle('on', b.dataset.f === filter);
+  const ids = list();
+  let i = ids.indexOf(curId);
+  if (i < 0) i = Math.min(curIdx, ids.length - 1);
+  curIdx = Math.max(0, i); curId = ids[curIdx] ?? null;
+  $('#pick-empty').hidden = !!curId; $('#pick-work').hidden = !curId;
+  if (!curId) return;
+  const p = lib.photos.get(curId), l = labels.get(curId) ?? [];
+  $('#pick-pos').textContent = `${curIdx + 1} / ${ids.length}`;
+  $('#pick-name').textContent = p.name;
+  $('#pick-labels').replaceChildren(...(analysed(p) ? l : ['todo']).map(k => {
+    const s = document.createElement('span'); s.className = `lab ${k}`; s.textContent = LABELS[k] ?? 'Belum dianalisa'; return s;
+  }));
+  const st = $('#pick-state');
+  st.className = `state ${p.pick ?? 'none'}`;
+  st.textContent = p.pick === 'keep' ? '✓ Disimpan' : p.pick === 'reject' ? '✕ Dibuang'
+    : analysed(p) ? `Cadangan: ${suggest(l) === 'keep' ? 'Simpan' : 'Buang'}` : 'Belum diputuskan';
+  paint(curId);
+  const near = ids.slice(Math.max(0, curIdx - 1), curIdx + 3);
+  trimBig(near);
+  const wrap = $('#pick-wrap'), dpr = devicePixelRatio || 1;
+  for (const id of near) bigImage(id, wrap.clientWidth * dpr, wrap.clientHeight * dpr); // prefetch next
+  strip(ids);
+}
+
+const urls = new Map();
+const thumbUrl = id => { if (!urls.has(id)) urls.set(id, URL.createObjectURL(lib.photos.get(id).thumb)); return urls.get(id); };
+function strip(ids) {
+  const box = $('#pick-strip'), from = Math.max(0, curIdx - 12), part = ids.slice(from, from + 30);
+  box.replaceChildren(...part.map((id, k) => {
+    const p = lib.photos.get(id), b = document.createElement('button');
+    b.className = `pthumb ${p.pick ?? ''}${id === curId ? ' on' : ''}`;
+    b.title = p.name;
+    const img = new Image(); img.src = thumbUrl(id); img.alt = '';
+    b.append(img);
+    b.onclick = () => { curId = id; curIdx = from + k; render(); };
+    return b;
+  }));
+}
+
+// ---- actions ----
+async function decide(pick, advance) {
+  if (!curId) return;
+  await lib.setPick([curId], pick);
+  if (advance) {
+    const ids = list(), i = ids.indexOf(curId);
+    if (i >= 0 && i < ids.length - 1) { curIdx = i + 1; curId = ids[i + 1]; }
+    else if (i < 0) curId = null; // left this filter: show what now sits at the same place
+  }
+  render();
+}
+const move = d => { const ids = list(); const i = Math.max(0, Math.min(ids.length - 1, ids.indexOf(curId) + d)); curIdx = i; curId = ids[i]; render(); };
+
+async function analyse() {
+  const todo = byTime([...lib.photos.values()].filter(p => !analysed(p)).map(p => p.id));
+  if (!todo.length) return toast('Semua gambar dah dianalisa.');
+  $('#pick-analyse').disabled = true;
+  let done = 0, failed = 0;
+  progress(0, todo.length, 'Analisa');
+  try {
+    for (const id of todo) {
+      try {
+        const p = await lib.ensureMeta(id);
+        const blob = (await getPhoto(id)).blob;
+        await lib.setCull(id, await analysePhoto(blob, p.time ?? null));
+      } catch (e) { failed++; console.error(id, e); }
+      progress(++done, todo.length, 'Analisa');
+      if (done % 20 === 0) { recompute(); counts(); }
+    }
+  } finally { progress(1, 1); $('#pick-analyse').disabled = false; }
+  if (failed) toast(`${failed} gambar gagal dianalisa.`, { error: true });
+  render();
+  const flagged = [...labels.values()].filter(l => l.length).length;
+  toast(`Siap. ${flagged} gambar bertanda untuk disemak.`);
+}
+
+async function acceptAll() {
+  recompute();
+  const undecided = [...lib.photos.values()].filter(p => !p.pick && analysed(p));
+  if (!undecided.length) return toast('Tiada gambar yang belum diputuskan (atau belum dianalisa).');
+  const rej = undecided.filter(p => suggest(labels.get(p.id) ?? []) === 'reject').map(p => p.id);
+  const keep = undecided.filter(p => !rej.includes(p.id)).map(p => p.id);
+  await lib.setPick(rej, 'reject'); await lib.setPick(keep, 'keep');
+  toast(`${keep.length} disimpan, ${rej.length} dibuang. Boleh ubah bila-bila.`);
+  render();
+}
+
+$('#pick-analyse').onclick = analyse;
+$('#pick-accept').onclick = acceptAll;
+$('#pick-keep').onclick = () => decide('keep', true);
+$('#pick-reject').onclick = () => decide('reject', true);
+$('#pick-unsure').onclick = () => decide(null, false);
+$('#pick-filters').onclick = e => { const b = e.target.closest('.chip'); if (b) { filter = b.dataset.f; curIdx = 0; curId = null; render(); } };
+document.addEventListener('keydown', e => {
+  if (view.hidden || !$('#editor').hidden || e.target.matches('input, textarea, select') || e.ctrlKey || e.metaKey || e.altKey) return;
+  const k = e.key.toLowerCase();
+  if (k === 'p') decide('keep', true);
+  else if (k === 'x') decide('reject', true);
+  else if (k === 'u') decide(null, false);
+  else if (e.key === 'ArrowRight') move(1);
+  else if (e.key === 'ArrowLeft') move(-1);
+  else return;
+  e.preventDefault();
+});
+addEventListener('resize', () => { if (!view.hidden) { trimBig([]); render(); } });
+
+export function showPick() { render(); }

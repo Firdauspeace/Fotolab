@@ -26,7 +26,7 @@ $('#btn-apply-all').onclick = () => lib.applyPreset([...lib.photos.keys()], sele
 $('#btn-apply-sel').onclick = () => lib.applyPreset([...lib.selected], selectedPresetId(), amount());
 
 $('#btn-export').onclick = async () => {
-  const ids = lib.selected.size ? [...lib.selected] : [...lib.photos.keys()];
+  const ids = lib.selected.size ? [...lib.selected] : lib.keptIds(); // Dibuang photos only when picked by hand
   if (!ids.length) return toast('Tiada gambar untuk export.');
   progress(0, ids.length, 'Export');
   const r = await exportPhotos(ids, { onProgress: (d, t) => progress(d, t, 'Export') });
@@ -39,14 +39,13 @@ $('#btn-settings').onclick = openSettings;
 
 // Gambar / Album views
 async function showView(v) {
-  const album = v === 'album';
-  $('#view-photos').hidden = album; $('#view-album').hidden = !album;
-  $('#nav-photos').classList.toggle('on', !album); $('#nav-album').classList.toggle('on', album);
-  for (const b of ['#btn-add', '#btn-open', '#btn-export']) $(b).hidden = album;
-  if (album) (await import('./album.js')).showAlbum();
+  for (const k of ['photos', 'pick', 'album']) { $(`#view-${k}`).hidden = k !== v; $(`#nav-${k}`).classList.toggle('on', k === v); }
+  for (const b of ['#btn-add', '#btn-open', '#btn-export']) $(b).hidden = v !== 'photos';
+  if (v === 'photos') lib.onSelectionChange();
+  if (v === 'album') (await import('./album.js')).showAlbum();
+  if (v === 'pick') (await import('./cull.js')).showPick();
 }
-$('#nav-photos').onclick = () => showView('photos');
-$('#nav-album').onclick = () => showView('album');
+for (const k of ['photos', 'pick', 'album']) $(`#nav-${k}`).onclick = () => showView(k);
 
 $('#grid').onclick = lib.handleTileClick;
 $('#grid').ondblclick = e => { const t = e.target.closest('.tile'); if (t) openEditor(t.dataset.id); };
