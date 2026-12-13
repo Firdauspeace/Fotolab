@@ -126,6 +126,7 @@ const measure = new OffscreenCanvas(1, 1).getContext('2d');
 function overlays(sheet, scale) {
   const stage = $('#album-stage'), { sp } = sheet;
   stage.querySelectorAll('.page').forEach(e => e.remove());
+  stage.classList.toggle('cover', !!sp.cover);
   const slots = sheetSlots(sheet), aspect = pageAspect(size()), meta = info();
   const spine = (sp.bleed + sp.trimW / 2) * scale;
   sheet.pages.forEach(({ side, page }, pi) => {
