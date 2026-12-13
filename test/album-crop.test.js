@@ -49,3 +49,12 @@ test('adjustedCrop: zoom shrinks around the chosen centre, stays inside, keeps t
   const e = adjustedCrop(1.5, 1, { cx: 0.99, cy: 0.01, z: 1 });
   assert.ok(Math.abs(e.x + e.w - 1) < 1e-9 && e.y === 0, JSON.stringify(e));
 });
+
+test('adjustedCrop: a broken centre (NaN / null, e.g. from an old save) falls back to the middle', async () => {
+  const { adjustedCrop } = await import('../public/js/core/album/crop.js');
+  for (const bad of [NaN, null, undefined]) {
+    const c = adjustedCrop(1.5, 1, { cx: bad, cy: bad, z: bad });
+    assert.ok([c.x, c.y, c.w, c.h].every(Number.isFinite), JSON.stringify(c));
+    assert.ok(Math.abs(c.x + c.w / 2 - 0.5) < 1e-9);
+  }
+});

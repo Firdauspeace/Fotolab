@@ -93,4 +93,31 @@ export default async function ({ page, base, fx, shots }) {
   await page.click('#ed-compose-reset');
   await page.click('#ed-done');
   await waitTileAspect(page, 1.5);
+
+  // straighten: a diagonal-free test photo with a hard edge; rotation changes pixels, corners stay filled, size kept
+  await page.setInputFiles('#file-input', [fx('face.jpg')]);
+  await page.locator('.tile[data-name="face.jpg"] canvas[data-ready]').waitFor();
+  await page.dblclick('.tile[data-name="face.jpg"]');
+  await page.click('#tab-compose');
+  await rendered(page);
+  const hash = () => page.locator('#ed-canvas').evaluate(c => { const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let h = 0; for (let i = 0; i < d.length; i += 97) h = (h * 31 + d[i]) >>> 0; return h; });
+  const before = await hash(), size0 = await page.locator('#ed-canvas').evaluate(c => [c.width, c.height]);
+  await page.locator('#ed-rotate').fill('6');
+  await page.waitForFunction(() => document.querySelector('#ed-rotate-out').textContent === '6°');
+  await page.waitForTimeout(300); await rendered(page);
+  assert.notEqual(await hash(), before, 'rotation changed the picture');
+  assert.deepEqual(await page.locator('#ed-canvas').evaluate(c => [c.width, c.height]), size0, 'size kept');
+  for (const [x, y] of [[0, 0], [1, 0], [0, 1], [1, 1]]) {
+    const a = await page.locator('#ed-canvas').evaluate((c, [x, y]) => c.getContext('2d').getImageData(Math.round((c.width - 1) * x), Math.round((c.height - 1) * y), 1, 1).data[3], [x, y]);
+    assert.equal(a, 255, `corner ${x},${y} filled`);
+  }
+  await page.click('#ed-done');
+  await page.reload();
+  await page.locator('.tile[data-name="face.jpg"] canvas[data-ready]').waitFor();
+  await page.dblclick('.tile[data-name="face.jpg"]');
+  await page.click('#tab-compose');
+  assert.equal(await page.locator('#ed-rotate').inputValue(), '6', 'kept after reload');
+  await page.click('#ed-compose-reset');
+  assert.equal(await page.locator('#ed-rotate').inputValue(), '0');
+  await page.click('#ed-done');
 }

@@ -1,7 +1,7 @@
 // Browser glue: decode photo + fill assets, run the pure renderer on a canvas. Works in pages and workers.
 import { renderPixels } from './core/render.js';
 import { applyLut } from './core/lut.js';
-import { framedSize, isExpand, blendOriginal } from './core/frame.js';
+import { framedSize, isExpand, blendOriginal, rotateFill } from './core/frame.js';
 import { getPreset } from './store.js';
 
 export const decode = blob => createImageBitmap(blob, { imageOrientation: 'from-image' });
@@ -27,7 +27,7 @@ async function lutFor(presetId) {
 export const forgetLut = id => lutCache.delete(id);
 
 // Render `bitmap` with `recipe`; the output's longest side <= maxSide (0 = full size). Returns the canvas.
-// Order: AI fills and retouch on the original pixels, then the composition frame (crop / AI expansion),
+// Order: AI fills and retouch on the original pixels, then straighten, then the composition frame (crop / AI expansion),
 // then the preset over the whole output so an AI-made border gets the same colour.
 export async function renderRecipe(bitmap, recipe, maxSide = 0) {
   const f = recipe.frame || null;
@@ -46,27 +46,36 @@ export async function renderRecipe(bitmap, recipe, maxSide = 0) {
     for (let i = 0; i < mask.length; i++) mask[i] = m.data[i * 4];
     fills.push({ box: { x, y, w, h }, patch, mask });
   }
-  const lut = await lutFor(recipe.presetId);
-  if (!f) {
+  const lut = await lutFor(recipe.presetId), rot = recipe.rotate || 0;
+  if (!f && !rot) {
     renderPixels(img, recipe, { lut, fills });
     g.putImageData(img, 0, 0);
     return c;
   }
   renderPixels(img, recipe, { lut: null, fills });
+  g.putImageData(img, 0, 0);
+  let src = c;
+  if (rot) { // rotate about the centre, scaled up so no empty corners show
+    src = canvas(W, H);
+    const rg = src.getContext('2d', { willReadFrequently: true }), k = rotateFill(W, H, rot);
+    rg.imageSmoothingQuality = 'high';
+    rg.translate(W / 2, H / 2); rg.rotate((rot * Math.PI) / 180); rg.scale(k, k); rg.drawImage(c, -W / 2, -H / 2);
+  }
+  const fr = f || { x: 0, y: 0, w: 1, h: 1 };
   const out = canvas(OW, OH), og = out.getContext('2d', { willReadFrequently: true });
-  const ox = Math.round((-f.x / f.w) * OW), oy = Math.round((-f.y / f.h) * OH);
+  const ox = Math.round((-fr.x / fr.w) * OW), oy = Math.round((-fr.y / fr.h) * OH);
   let o;
-  if (isExpand(f)) {
+  if (isExpand(fr)) {
     if (recipe.expand?.patchPng) {
       const bmp = await createImageBitmap(recipe.expand.patchPng);
       og.drawImage(bmp, 0, 0, OW, OH); bmp.close();
     } else { og.fillStyle = '#808080'; og.fillRect(0, 0, OW, OH); }
     o = og.getImageData(0, 0, OW, OH);
-    const sides = { l: f.x < 0, t: f.y < 0, r: f.x + f.w > 1, b: f.y + f.h > 1 };
-    blendOriginal(o, img, ox, oy, Math.round(0.015 * Math.max(OW, OH)), sides);
+    const sides = { l: fr.x < 0, t: fr.y < 0, r: fr.x + fr.w > 1, b: fr.y + fr.h > 1 };
+    const srcImg = src === c ? img : src.getContext('2d').getImageData(0, 0, W, H);
+    blendOriginal(o, srcImg, ox, oy, Math.round(0.015 * Math.max(OW, OH)), sides);
   } else {
-    g.putImageData(img, 0, 0);
-    og.drawImage(c, ox, oy);
+    og.drawImage(src, ox, oy);
     o = og.getImageData(0, 0, OW, OH);
   }
   if (lut && recipe.presetId) applyLut(o, lut, recipe.amount ?? 1);

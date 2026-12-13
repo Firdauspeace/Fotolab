@@ -138,8 +138,9 @@ select { font: inherit; color: var(--text); background: var(--card); border: 1px
 .slot:hover { outline: 2px solid #2563EB99; outline-offset: -2px; }
 .slot.dragging { outline: 2px solid var(--blue); outline-offset: -2px; opacity: .6; cursor: grabbing; }
 .slot.target { outline: 3px solid var(--red); outline-offset: -3px; }
-.relayout { position: absolute; z-index: 2; bottom: 12px; left: 50%; transform: translateX(-50%); min-height: 30px; padding: 0 12px; font-size: 12px; font-weight: 600; background: #0B0B0ECC; border-color: transparent; opacity: 0; transition: opacity .15s; }
-.page:hover .relayout, .relayout:focus-visible { opacity: 1; }
+.page-tools { position: absolute; z-index: 3; bottom: 12px; left: 50%; transform: translateX(-50%); display: flex; gap: 6px; opacity: 0; transition: opacity .15s; }
+.page:hover .page-tools, .page-tools:focus-within { opacity: 1; }
+.page-tools button { min-height: 30px; padding: 0 12px; font-size: 12px; font-weight: 600; background: #0B0B0ECC; border-color: transparent; white-space: nowrap; }
 .album-strip { display: flex; gap: 10px; overflow-x: auto; padding: 4px 2px 6px; flex: none; }
 .spread-thumb { flex: none; flex-direction: column; gap: 4px; padding: 6px; min-height: 0; background: var(--card); border: 2px solid transparent; }
 .spread-thumb.on { border-color: var(--blue); }
@@ -180,3 +181,21 @@ select { font: inherit; color: var(--text); background: var(--card); border: 1px
 #panel-compose .seg button { flex: 1; }
 #panel-compose textarea { min-height: 60px; }
 #ed-canvas.movable { cursor: move; touch-action: none; }
+.text-box { position: absolute; z-index: 2; cursor: move; touch-action: none; outline: 1px dashed transparent; }
+.page:hover .text-box { outline-color: #ffffff80; }
+.text-box.on { outline: 2px solid var(--blue); }
+.slot.adjusting { outline: 3px solid #FACC15; outline-offset: -3px; cursor: move; }
+.tool-panel { background: var(--card); border: 1px solid var(--line2); border-radius: 12px; padding: 12px; }
+.tool-panel textarea { font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--line2); border-radius: 8px; padding: 8px; resize: vertical; }
+.tool-panel .seg button { flex: 1; }
+.two-btn { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.cover-thumb { flex: none; flex-direction: column; gap: 4px; padding: 6px; min-height: 0; background: var(--card); border: 2px solid transparent; }
+.cover-thumb.on { border-color: var(--blue); }
+.cover-thumb canvas { display: block; width: 75px; background: #fff; }
+.cover-thumb span { font-size: 11px; color: var(--dim); }
+.album-picker { position: absolute; inset: 20px; z-index: 10; background: var(--panel); border: 1px solid var(--line2); border-radius: 14px; padding: 16px; display: flex; flex-direction: column; gap: 12px; box-shadow: 0 20px 60px #000c; }
+.picker-head { display: flex; justify-content: space-between; align-items: center; }
+.picker-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 8px; overflow: auto; }
+.picker-grid button { padding: 0; min-height: 0; aspect-ratio: 1; overflow: hidden; background: #08080A; }
+.picker-grid img { width: 100%; height: 100%; object-fit: cover; }
+.album-main { position: relative; }

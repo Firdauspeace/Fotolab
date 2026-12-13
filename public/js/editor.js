@@ -5,7 +5,7 @@ import { detectFaces } from './faces.js';
 import { setRecipe, photos } from './library.js';
 import { $, toast } from './ui.js';
 import { presets } from './presets-ui.js';
-import { RATIOS, cropFrame, expandFrame, moveFrame, isExpand, frameAspect, framedSize } from './core/frame.js';
+import { RATIOS, cropFrame, expandFrame, moveFrame, isExpand, frameAspect, framedSize, rotateFill } from './core/frame.js';
 
 const PREVIEW = 1600;
 let st = null; // editor state
@@ -46,6 +46,7 @@ const html = `
     <section class="ed-panel" id="panel-compose" hidden>
       <div class="step"><span class="st">Nisbah</span>
         <div class="ratios" id="ed-ratios">${RATIOS.map(([l]) => `<button data-r="${l}">${l}</button>`).join('')}</div></div>
+      <label class="slider"><span>Luruskan <output id="ed-rotate-out">0°</output></span><input id="ed-rotate" type="range" min="-10" max="10" step="0.5" value="0"></label>
       <div class="seg" role="group" aria-label="Cara">
         <button id="ed-mode-crop" class="on">Crop</button><button id="ed-mode-expand">Luaskan guna AI</button>
       </div>
@@ -165,7 +166,7 @@ async function draw(showBefore = st?.before ?? false) {
   let out;
   try {
     if (showBefore) out = st.preview;
-    else if (st.tab === 'fill') out = await renderRecipe(st.preview, { ...recipe, frame: null, expand: null }, 0); // fills are painted on the whole photo
+    else if (st.tab === 'fill') out = await renderRecipe(st.preview, { ...recipe, frame: null, expand: null, rotate: 0 }, 0); // fills are painted on the whole photo
     else if (st.tab === 'compose') out = await composeView();
     else out = await renderRecipe(st.preview, recipe, 0);
   } catch (e) { if (st === mine) toast('Gagal render: ' + e.message, { error: true }); return; }
@@ -383,6 +384,7 @@ function composeUi() {
   $('#ed-size').value = Math.round(c.size * 100); $('#ed-size-out').textContent = `${Math.round(c.size * 100)}%`;
   $('#ed-size').disabled = $('#ed-crop-auto').disabled = c.ratio === 'Asal';
   $('#ed-pos').value = Math.round(c.pos * 100);
+  $('#ed-rotate').value = st.recipe.rotate || 0; $('#ed-rotate-out').textContent = `${st.recipe.rotate || 0}°`;
   const can = !!c.draft && isExpand(c.draft);
   $('#ed-expand-note').hidden = can;
   $('#ed-pos').disabled = !can;
@@ -447,7 +449,14 @@ async function generateExpand() {
   if (!f || !isExpand(f)) return;
   const modelId = $('#ed-model2').value;
   if (!modelId) return toast('Tiada model aktif. Isi API key dalam Tetapan (⚙).', { error: true });
-  const F = st.full, { w, h } = framedSize(F.width, F.height, f, 1024);
+  let F = st.full;
+  const rot = st.recipe.rotate || 0;
+  if (rot) { // the AI must see the straightened photo, as the final render does
+    const r = new OffscreenCanvas(F.width, F.height), rg = r.getContext('2d'), k = rotateFill(F.width, F.height, rot);
+    rg.translate(F.width / 2, F.height / 2); rg.rotate((rot * Math.PI) / 180); rg.scale(k, k); rg.drawImage(F, -F.width / 2, -F.height / 2);
+    F = r;
+  }
+  const { w, h } = framedSize(F.width, F.height, f, 1024);
   const ox = Math.round((-f.x / f.w) * w), oy = Math.round((-f.y / f.h) * h);
   const pw = Math.round(w / f.w), ph = Math.round(h / f.h);
   const img = new OffscreenCanvas(w, h), g = img.getContext('2d');
@@ -486,6 +495,8 @@ function wireCompose() {
   $('#ed-size').oninput = () => { st.compose.size = +$('#ed-size').value / 100; applyCompose({ keepCentre: true }); };
   $('#ed-pos').oninput = () => { st.compose.pos = +$('#ed-pos').value / 100; applyCompose(); };
   $('#ed-expand-gen').onclick = generateExpand;
+  const rotated = debounce(() => { if (st) { draw(); save(); } }, 80);
+  $('#ed-rotate').oninput = () => { st.recipe.rotate = +$('#ed-rotate').value || 0; $('#ed-rotate-out').textContent = `${st.recipe.rotate}°`; rotated(); };
   $('#ed-expand-retry').onclick = () => { st.pendingExpand = null; generateExpand(); };
   $('#ed-expand-cancel').onclick = () => { st.pendingExpand = null; composeUi(); draw(); };
   $('#ed-expand-accept').onclick = async () => {
@@ -494,7 +505,7 @@ function wireCompose() {
     st.pendingExpand = null; composeUi(); await draw(); await save();
   };
   $('#ed-compose-reset').onclick = async () => {
-    st.recipe.frame = null; st.recipe.expand = null; st.pendingExpand = null;
+    st.recipe.frame = null; st.recipe.expand = null; st.recipe.rotate = 0; st.pendingExpand = null;
     initCompose(); composeUi(); await draw(); await save();
   };
   // drag: move the crop box, or the photo inside the bigger canvas

@@ -38,6 +38,7 @@ Guna Chrome atau Edge: kedua-duanya boleh simpan export terus ke folder yang awa
 | Edit satu gambar | Klik dua kali pada gambar |
 | Retouch kulit | Dalam editor, tab **Kulit**: slider *Licin* (dan *Tekstur kulit* untuk kekalkan liang kulit) |
 | Crop semula | Dalam editor, tab **Komposisi**: pilih nisbah (1:1, 4:5, 2:3, 3:2, 16:9), mod **Crop**. Seret kotak untuk alih, slider **Saiz** untuk zoom, **Crop auto** untuk mula semula |
+| Luruskan gambar senget | Tab **Komposisi**, slider **Luruskan** (−10° hingga +10°). Gambar dibesarkan sikit supaya tiada bucu kosong |
 | Luaskan guna AI | Tab **Komposisi**, mod **Luaskan guna AI**: pilih nisbah, seret gambar dalam kanvas, prompt tak wajib, **Generate**, lepas tu **Terima** / **Cuba lagi** / **Batal** |
 | Generative fill | Dalam editor, tab **AI Fill**: conteng, tulis prompt, pilih AI, **Generate**, lepas tu **Terima** / **Cuba lagi** / **Batal** |
 | Banding sebelum/selepas | Butang **Sebelum / Selepas** di atas, atau kekunci `\` |
@@ -71,8 +72,11 @@ Gambar *Dibuang* tak dipadam. Ia cuma tak masuk **Export** (bila export semua) d
    - **Seret** satu gambar ke gambar lain untuk tukar tempat.
    - Halakan tetikus ke halaman, tekan **Tukar layout** untuk cuba susunan lain.
    - Klik spread di bawah untuk lompat, atau kekunci ← →.
+   - **Klik dua kali** gambar dalam spread untuk alih crop sendiri: seret untuk alih, scroll untuk zoom (1–4×). **Crop auto** untuk kembali, **Siap** atau Esc untuk keluar.
+   - **+ Teks** pada halaman: taip tulisan, pilih jenis (**Elegan**, **Moden**, **Tangan**), warna putih atau hitam, dan saiz. Seret teks untuk alih. **Buang teks** untuk padam.
    - **Susun semula** untuk mula dari awal (perubahan tangan akan hilang).
-5. Tekan **Export album**: satu fail JPEG setiap spread (`album_spread_01.jpg`, `02`, …), 300 DPI, dengan **bleed 3 mm** di setiap tepi. Untuk album 10×15 (spread 10×30) saiznya 9071×3071 px.
+5. **Cover** ialah item pertama dalam senarai di bawah. App pilih gambar terbaik yang ada muka. Tekan **Tukar gambar** untuk pilih lain, dan **+ Teks** untuk tajuk (contoh nama pengantin dan tarikh).
+6. Tekan **Export album**: `album_cover.jpg` (satu halaman) dan satu fail JPEG setiap spread (`album_spread_01.jpg`, `02`, …), 300 DPI, dengan **bleed 3 mm** di setiap tepi. Untuk album 10×15: cover 4571×3071 px, spread 9071×3071 px.
 
 Album disimpan dalam browser, jadi masih ada bila app dibuka semula. Gambar dalam album guna versi yang dah diedit (preset, retouch, AI fill).
 
@@ -84,8 +88,9 @@ Album disimpan dalam browser, jadi masih ada bila app dibuka semula. Gambar dala
 - **RAW (CR3, NEF, ARW) tak boleh dibuka.** Export dari kamera atau Lightroom jadi JPEG dulu.
 - **Sebahagian setting `.xmp` tak boleh ditiru**: Clarity, Texture, Dehaze, Sharpening, Vignette, Grain dan masking. App akan senaraikan setting yang dilangkau masa import. Warna, tone, HSL, curve dan color grading semua disokong.
 - Data EXIF (tarikh, kamera) tak disalin ke fail export. Orientasi gambar tetap betul.
-- Album: tiada muka depan (cover) dan tiada teks. Gambar tanpa masa kamera (contoh screenshot) disusun ikut tarikh fail, dan tak dikira sebagai burst.
-- Album: crop dalam slot dibuat automatik. Belum boleh alih crop sendiri.
+- Album: cover satu halaman depan sahaja (tiada cover balut dengan tulang buku). Gambar tanpa masa kamera (contoh screenshot) disusun ikut tarikh fail, dan tak dikira sebagai burst.
+- Album: teks guna 3 jenis tulisan yang dibungkus dalam app. Belum boleh pilih font sendiri.
+- Luruskan: muka yang dikesan untuk crop auto dikira dari gambar sebelum diluruskan, jadi kedudukannya lari sikit kalau sudut besar.
 
 ## Untuk developer
 
