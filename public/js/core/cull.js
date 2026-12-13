@@ -1,0 +1,28 @@
+// Culling rules: which photos look like rejects, and why. Pure, so it is tested in node.
+import { burstGroups } from './album/select.js';
+
+export const LABELS = { kabur: 'Kabur', mata: 'Mata tutup', berulang: 'Berulang' };
+export const MIN_FACE = 0.01, BLUR_RATIO = 0.35, BLINK = 0.5;
+
+const median = xs => { const s = [...xs].sort((a, b) => a - b), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
+const hasFace = it => it.faceSharp != null && it.faceArea >= MIN_FACE;
+
+// items: [{id, time|null, sharp, faceSharp|null, faceArea, blink:[l,r]|null, sig|null}] -> Map id -> labels[]
+export function cullLabels(items) {
+  const out = new Map(items.map(it => [it.id, []]));
+  const faceMed = median(items.filter(hasFace).map(it => it.faceSharp));
+  const wholeMed = median(items.filter(it => !hasFace(it)).map(it => it.sharp));
+  for (const it of items) {
+    const [v, m] = hasFace(it) ? [it.faceSharp, faceMed] : [it.sharp, wholeMed];
+    if (m > 0 && v < BLUR_RATIO * m) out.get(it.id).push('kabur');
+    if (it.blink && it.faceArea >= MIN_FACE && it.blink[0] > BLINK && it.blink[1] > BLINK) out.get(it.id).push('mata');
+  }
+  for (const run of burstGroups(items)) {
+    if (run.length < 2) continue;
+    const best = run.reduce((b, x) => (x.sharp > b.sharp ? x : b));
+    for (const it of run) if (it !== best) out.get(it.id).push('berulang');
+  }
+  return out;
+}
+
+export const suggest = labels => (labels.length ? 'reject' : 'keep');

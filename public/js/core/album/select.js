@@ -42,17 +42,19 @@ export function signature(img) {
 const diff = (a, b) => { let s = 0; for (let i = 0; i < a.length; i++) s += Math.abs(a[i] - b[i]); return s / a.length; };
 const byTime = items => [...items].sort((a, b) => a.time - b.time || String(a.id).localeCompare(String(b.id)));
 
-export function collapseBursts(items, windowMs = 3000, maxDiff = 12) {
+// Runs of similar photos taken close together (by camera time). Items without time or sig stand alone.
+export function burstGroups(items, windowMs = 3000, maxDiff = 12) {
   const out = [];
-  let run = [];
-  const flush = () => { if (run.length) out.push(run.reduce((best, x) => (x.sharp > best.sharp ? x : best))); run = []; };
-  for (const it of byTime(items)) {
-    const last = run[run.length - 1];
+  for (const it of byTime(items.filter(i => i.time != null))) {
+    const run = out[out.length - 1], last = run?.[run.length - 1];
     if (last && it.time - last.time <= windowMs && it.sig && last.sig && diff(it.sig, last.sig) < maxDiff) run.push(it);
-    else { flush(); run = [it]; }
+    else out.push([it]);
   }
-  flush();
-  return out;
+  return out.concat(items.filter(i => i.time == null).map(i => [i]));
+}
+
+export function collapseBursts(items, windowMs = 3000, maxDiff = 12) {
+  return burstGroups(items, windowMs, maxDiff).map(run => run.reduce((best, x) => (x.sharp > best.sharp ? x : best)));
 }
 
 export function groupMoments(items, gapMs = 20 * 60_000) {
