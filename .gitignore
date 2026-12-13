@@ -3,3 +3,4 @@ node_modules/
 models/
 dist/
 .superpowers/
+test/e2e/shots/

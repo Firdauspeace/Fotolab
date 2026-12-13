@@ -1,0 +1,177 @@
+import { putPhoto, listPhotos, getPhoto, deletePhoto } from './store.js';
+import { defaultRecipe } from './core/render.js';
+import { renderRecipe } from './render-browser.js';
+import { $, toast, progress, pool } from './ui.js';
+import { presetName } from './presets-ui.js';
+
+export const photos = new Map(); // id -> {id, name, recipe, thumb}
+export const selected = new Set();
+let order = [], anchor = null;
+const OK_TYPE = /^image\/(jpeg|png)$/, OK_EXT = /\.(jpe?g|png)$/i;
+const THUMB = 480;
+
+export function onSelectionChange() {
+  $('#btn-apply-sel').disabled = selected.size === 0;
+  $('#btn-export').textContent = selected.size ? `Export (${selected.size})` : 'Export';
+  for (const el of $('#grid').children) el.classList.toggle('sel', selected.has(el.dataset.id));
+}
+
+function updateCount() {
+  $('#status-count').textContent = `${photos.size} gambar` + (selected.size ? ` · ${selected.size} dipilih` : '');
+  $('#empty').hidden = photos.size > 0;
+}
+
+async function makeThumb(blob) {
+  const bmp = await createImageBitmap(blob, { imageOrientation: 'from-image', resizeWidth: THUMB, resizeQuality: 'medium' });
+  const s = Math.min(1, THUMB / Math.max(bmp.width, bmp.height));
+  const c = new OffscreenCanvas(Math.round(bmp.width * s), Math.round(bmp.height * s));
+  c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height); bmp.close();
+  return c.convertToBlob({ type: 'image/jpeg', quality: 0.85 });
+}
+
+// ---- thumbnail rendering (lazy, limited concurrency) ----
+const queue = new Set();
+let running = 0;
+function scheduleRender(id) { queue.add(id); pump(); }
+function pump() {
+  while (running < 3 && queue.size) {
+    const id = queue.values().next().value; queue.delete(id); running++;
+    renderTile(id).catch(e => console.error(e)).finally(() => { running--; pump(); });
+  }
+}
+async function renderTile(id) {
+  const p = photos.get(id), tile = $('#grid').querySelector(`[data-id="${id}"]`);
+  if (!p || !tile) return;
+  const bmp = await createImageBitmap(p.thumb);
+  const off = await renderRecipe(bmp, p.recipe, THUMB); bmp.close();
+  let cv = tile.querySelector('canvas');
+  if (!cv) { cv = document.createElement('canvas'); tile.prepend(cv); }
+  cv.width = off.width; cv.height = off.height;
+  cv.getContext('2d').drawImage(off, 0, 0);
+  cv.dataset.ready = '1';
+  const badge = tile.querySelector('.badge'), name = presetName(p.recipe.presetId);
+  badge.textContent = name || ''; badge.hidden = !name;
+}
+const io = new IntersectionObserver(entries => {
+  for (const e of entries) if (e.isIntersecting) { io.unobserve(e.target); scheduleRender(e.target.dataset.id); }
+}, { root: $('#library'), rootMargin: '400px' });
+
+export function refreshTiles(ids) {
+  for (const id of ids) {
+    const cv = $('#grid').querySelector(`[data-id="${id}"] canvas`);
+    if (cv) delete cv.dataset.ready;
+    scheduleRender(id);
+  }
+}
+
+function addTile(p) {
+  const el = document.createElement('div');
+  el.className = 'tile'; el.dataset.id = p.id; el.dataset.name = p.name;
+  el.innerHTML = '<span class="badge" hidden></span><span class="name"></span>';
+  el.querySelector('.name').textContent = p.name;
+  el.title = p.name;
+  $('#grid').append(el);
+  order.push(p.id);
+  io.observe(el);
+}
+
+export function handleTileClick(e) {
+  const el = e.target.closest('.tile'); if (!el) return;
+  const id = el.dataset.id;
+  if (e.shiftKey && anchor) {
+    const [a, b] = [order.indexOf(anchor), order.indexOf(id)].sort((x, y) => x - y);
+    if (!(e.ctrlKey || e.metaKey)) selected.clear();
+    order.slice(a, b + 1).forEach(x => selected.add(x));
+  } else if (e.ctrlKey || e.metaKey) {
+    selected.has(id) ? selected.delete(id) : selected.add(id); anchor = id;
+  } else {
+    const only = selected.size === 1 && selected.has(id);
+    selected.clear(); if (!only) selected.add(id); anchor = id;
+  }
+  onSelectionChange(); updateCount();
+}
+
+export async function loadLibrary() {
+  for (const p of (await listPhotos()).sort((a, b) => a.added - b.added)) {
+    photos.set(p.id, { id: p.id, name: p.name, recipe: p.recipe, thumb: p.thumb });
+    addTile(p);
+  }
+  updateCount();
+}
+
+export async function importFiles(files) {
+  const ok = files.filter(f => OK_TYPE.test(f.type) || OK_EXT.test(f.name));
+  const skipped = files.length - ok.length;
+  if (skipped) toast(`${skipped} fail RAW/lain dilangkau. Export jadi JPEG dulu.`);
+  let done = 0, failed = 0;
+  progress(0, ok.length, 'Import');
+  await pool(ok.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true })), 3, async f => {
+    try {
+      const rec = { id: crypto.randomUUID(), name: f.name, blob: f, thumb: await makeThumb(f), recipe: defaultRecipe(), added: Date.now() + done };
+      await putPhoto(rec);
+      photos.set(rec.id, { id: rec.id, name: rec.name, recipe: rec.recipe, thumb: rec.thumb });
+      addTile(rec);
+    } catch (e) { failed++; console.error(f.name, e); }
+    progress(++done, ok.length, 'Import');
+  });
+  if (failed) toast(`${failed} gambar gagal dibaca.`, { error: true });
+  updateCount();
+}
+
+export async function setRecipe(id, recipe) {
+  const p = photos.get(id); if (!p) return;
+  p.recipe = recipe;
+  const full = await getPhoto(id); full.recipe = recipe; await putPhoto(full);
+  refreshTiles([id]);
+}
+
+export async function applyPreset(ids, presetId, amount) {
+  let done = 0;
+  progress(0, ids.length, 'Apply');
+  for (const id of ids) {
+    const p = photos.get(id);
+    p.recipe = { ...p.recipe, presetId: presetId || null, amount };
+    const full = await getPhoto(id); full.recipe = p.recipe; await putPhoto(full);
+    progress(++done, ids.length, 'Apply');
+  }
+  refreshTiles(ids);
+}
+
+export async function removeSelected() {
+  if (!selected.size || !confirm(`Buang ${selected.size} gambar dari senarai? (Fail asal tak disentuh.)`)) return;
+  for (const id of selected) {
+    await deletePhoto(id); photos.delete(id);
+    $('#grid').querySelector(`[data-id="${id}"]`)?.remove();
+  }
+  order = order.filter(id => photos.has(id));
+  selected.clear(); onSelectionChange(); updateCount();
+}
+
+// Collect files from a drop (supports folders).
+export async function filesFromDrop(dt) {
+  const entries = [...dt.items].map(i => i.webkitGetAsEntry?.()).filter(Boolean);
+  if (!entries.length) return [...dt.files];
+  const out = [];
+  const walk = async e => {
+    if (e.isFile) out.push(await new Promise((res, rej) => e.file(res, rej)));
+    else if (e.isDirectory) {
+      const r = e.createReader();
+      for (;;) {
+        const batch = await new Promise((res, rej) => r.readEntries(res, rej));
+        if (!batch.length) break;
+        for (const c of batch) await walk(c);
+      }
+    }
+  };
+  for (const e of entries) await walk(e);
+  return out;
+}
+
+export async function filesFromDirectory(dir) {
+  const out = [];
+  for await (const h of dir.values()) {
+    if (h.kind === 'file') out.push(await h.getFile());
+    else out.push(...await filesFromDirectory(h));
+  }
+  return out;
+}

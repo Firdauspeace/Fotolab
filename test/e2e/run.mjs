@@ -1,0 +1,40 @@
+// End-to-end checks in real Chromium. Usage: npm run e2e [-- library|editor]
+import { createRequire } from 'node:module';
+const { chromium } = createRequire(import.meta.url)('playwright'); // global install (NODE_PATH) or local
+import { createServer } from '../../server.js';
+import { fileURLToPath } from 'node:url';
+
+const only = process.argv[2];
+const fx = f => fileURLToPath(new URL(`../fixtures/${f}`, import.meta.url));
+const shots = fileURLToPath(new URL('./shots/', import.meta.url));
+const suites = {
+  library: (await import('./library.spec.mjs')).default,
+  editor: (await import('./editor.spec.mjs').catch(() => ({ default: null }))).default,
+};
+
+const srv = createServer({ env: { GEMINI_API_KEY: 'test-key' }, settingsPath: null });
+await new Promise(r => srv.listen(0, '127.0.0.1', r));
+const base = `http://127.0.0.1:${srv.address().port}`;
+const browser = await chromium.launch();
+let failed = 0;
+for (const [name, fn] of Object.entries(suites)) {
+  if (!fn || (only && only !== name)) continue;
+  const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 }, acceptDownloads: true });
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on('pageerror', e => errors.push(e.message));
+  await page.addInitScript(() => { window.showDirectoryPicker = undefined; });
+  try {
+    await fn({ page, base, fx, shots });
+    if (errors.length) throw new Error('Page errors: ' + errors.join(' | '));
+    console.log(`ok - ${name}`);
+  } catch (e) {
+    failed++;
+    console.log(`not ok - ${name}\n  ${e.stack || e}`);
+    await page.screenshot({ path: `${shots}${name}-fail.png` }).catch(() => {});
+  }
+  await ctx.close();
+}
+await browser.close(); srv.close();
+console.log(failed ? `# fail ${failed}` : '# pass');
+process.exit(failed ? 1 : 0);
