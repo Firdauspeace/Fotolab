@@ -2,54 +2,84 @@
 
 Editor gambar peribadi untuk kerja harian photographer:
 
-- **Preset warna**: import preset Lightroom (`.xmp`) atau LUT (`.cube`), kemudian **Apply semua** pada ratusan gambar sekali gus.
-- **Retouch kulit**: slider *Smooth* dan *Detail*. Muka dikesan secara automatik, dan mata, kening serta bibir tak disentuh.
+- **Preset warna**: import preset Lightroom (`.xmp`) atau LUT (`.cube`), kemudian **Apply ke semua** pada ratusan gambar sekali gus.
+- **Retouch kulit**: slider *Licin* dan *Tekstur kulit*. Muka dikesan secara automatik, dan mata, kening serta bibir tak disentuh.
 - **Generative fill**: conteng kawasan, tulis prompt, pilih **Nano Banana** atau **Flux**. Bahagian gambar yang tak diconteng kekal sama.
+- **Smart album**: susun gambar jadi spread album secara automatik, siap untuk dicetak.
 - **Export** resolusi penuh (JPEG) ke folder pilihan awak.
 
-## Guna (Windows)
+## Mula guna (dalam browser)
 
-1. Double-click `FotoLab-0.1.0-portable.exe`. Tak perlu install.
-   - Kali pertama, Windows mungkin keluarkan amaran "Windows protected your PC". Tekan **More info**, lepas tu **Run anyway**. Amaran ni keluar sebab app tak ada tandatangan digital berbayar.
-2. Tekan **⚙** (kanan atas), kemudian isi API key:
+1. Install **Node.js** (versi 20 ke atas) dari https://nodejs.org. Sekali sahaja.
+2. Buka folder `fotolab` dalam Terminal / Command Prompt, kemudian taip:
+   ```bash
+   npm install      # sekali sahaja
+   npm start
+   ```
+3. Buka **http://localhost:5173** dalam Chrome atau Edge.
+4. Tekan **⚙** (kanan atas), kemudian isi API key:
    - **Nano Banana**: key Google Gemini dari https://aistudio.google.com/apikey
    - **Flux**: key fal.ai dari https://fal.ai/dashboard/keys
    - Cukup satu key pun boleh. Model yang tak ada key tak boleh dipilih.
-   - Key disimpan dalam komputer awak sahaja.
-3. Tekan **Buka folder** (atau drag folder ke dalam app).
+   - Key disimpan dalam komputer awak sahaja (fail `settings.json`).
+5. Tekan **Import gambar**, atau seret folder ke dalam app.
 
-### Aliran kerja
+Guna Chrome atau Edge: kedua-duanya boleh simpan export terus ke folder yang awak pilih.
+
+### Tab Gambar
 
 | Nak buat | Cara |
 |---|---|
-| Import preset | **Import preset** dan pilih fail `.xmp` / `.cube` (boleh drag terus ke app) |
-| Apply pada semua | Pilih preset, set **Kekuatan**, tekan **Apply semua** |
-| Apply pada sesetengah | Klik gambar (Ctrl/Shift untuk pilih banyak), tekan **Apply pilihan** |
+| Import preset | **+ Import preset** dan pilih fail `.xmp` / `.cube` (boleh seret terus ke app) |
+| Apply pada semua | Klik kad preset, set **Kekuatan**, tekan **Apply ke semua** |
+| Apply pada sesetengah | Klik gambar (Ctrl/Shift untuk pilih banyak), tekan **Apply ke N dipilih** |
 | Edit satu gambar | Klik dua kali pada gambar |
-| Retouch kulit | Dalam editor, gerakkan slider *Smooth* (dan *Detail* untuk kekalkan tekstur kulit) |
-| Generative fill | Dalam editor, conteng, tulis prompt, **Generate**, lepas tu **Terima** / **Cuba lagi** / **Batal** |
-| Banding sebelum/selepas | Tahan butang **Sebelum / Selepas** atau kekunci `\` |
-| Export | **Export** (semua, atau yang dipilih sahaja), kemudian pilih folder |
+| Retouch kulit | Dalam editor, tab **Kulit**: slider *Licin* (dan *Tekstur kulit* untuk kekalkan liang kulit) |
+| Generative fill | Dalam editor, tab **AI Fill**: conteng, tulis prompt, pilih AI, **Generate**, lepas tu **Terima** / **Cuba lagi** / **Batal** |
+| Banding sebelum/selepas | Butang **Sebelum / Selepas** di atas, atau kekunci `\` |
+| Export | **Export N gambar** (semua, atau yang dipilih sahaja), kemudian pilih folder |
 
 Semua edit tak memusnahkan fail asal. Fail asal tak pernah diubah. Export menghasilkan `namafail_fotolab.jpg`.
 
-## Had versi ni (fasa 1)
+### Tab Album
+
+1. Pilih **Semua** gambar, atau **Dipilih** (pilih dulu di tab Gambar).
+2. Pilih **Saiz album**: 12×36, 12×30, 10×30 atau 8×24 inci (saiz spread terbuka).
+3. Tekan **Susun auto**. App akan:
+   - susun gambar ikut **masa diambil** (dari data kamera);
+   - pecahkan kepada **babak** bila ada jarak lebih 20 minit (contoh akad, sanding, makan);
+   - buka setiap babak dengan **satu gambar besar** penuh satu muka (pilih yang paling tajam, utamakan yang ada muka);
+   - simpan hanya gambar **paling tajam** dari setiap burst (gambar hampir sama dalam 3 saat);
+   - letak 1–4 gambar sehalaman, dengan layout ikut bentuk gambar (portrait / landscape);
+   - crop setiap gambar supaya **muka tak terpotong**.
+4. Ubah sendiri kalau perlu:
+   - **Seret** satu gambar ke gambar lain untuk tukar tempat.
+   - Halakan tetikus ke halaman, tekan **Tukar layout** untuk cuba susunan lain.
+   - Klik spread di bawah untuk lompat, atau kekunci ← →.
+   - **Susun semula** untuk mula dari awal (perubahan tangan akan hilang).
+5. Tekan **Export album**: satu fail JPEG setiap spread (`album_spread_01.jpg`, `02`, …), 300 DPI, dengan **bleed 3 mm** di setiap tepi. Untuk 12×36 saiznya 10871×3671 px.
+
+Album disimpan dalam browser, jadi masih ada bila app dibuka semula. Gambar dalam album guna versi yang dah diedit (preset, retouch, AI fill).
+
+## Had versi ni
 
 - **RAW (CR3, NEF, ARW) tak boleh dibuka.** Export dari kamera atau Lightroom jadi JPEG dulu.
 - **Sebahagian setting `.xmp` tak boleh ditiru**: Clarity, Texture, Dehaze, Sharpening, Vignette, Grain dan masking. App akan senaraikan setting yang dilangkau masa import. Warna, tone, HSL, curve dan color grading semua disokong.
 - Data EXIF (tarikh, kamera) tak disalin ke fail export. Orientasi gambar tetap betul.
-- Smart album / susun layout automatik belum ada (fasa 2).
+- Album: tiada muka depan (cover) dan tiada teks. Gambar tanpa masa kamera (contoh screenshot) disusun ikut tarikh fail, dan tak dikira sebagai burst.
+- Album: crop dalam slot dibuat automatik. Belum boleh alih crop sendiri.
 
 ## Untuk developer
 
 ```bash
 npm install
 npm start          # http://localhost:5173 (dalam browser)
-npm run app        # versi desktop (Electron)
 npm test           # unit test
-npm run e2e        # ujian dalam Chromium
-npm run dist       # bina dist/FotoLab-<versi>-portable.exe
+npm run e2e        # ujian dalam Chromium (library, editor, album)
+npm run app        # versi desktop (Electron), pilihan
+npm run dist       # bina dist/FotoLab-<versi>-portable.exe, pilihan
 ```
 
 - Nama model AI dalam `config.js`. Kalau ada versi baru (contoh Flux baru), tukar satu baris di situ.
 - Dalam mod browser, key boleh diletak dalam `.env` (salin dari `.env.example`) atau melalui ⚙.
+- Fixture album ujian dijana oleh `python3 scripts/make-album-fixtures.py` (perlu Pillow).
