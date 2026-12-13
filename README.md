@@ -5,6 +5,7 @@ Editor gambar peribadi untuk kerja harian photographer:
 - **Preset warna**: import preset Lightroom (`.xmp`) atau LUT (`.cube`), kemudian **Apply ke semua** pada ratusan gambar sekali gus.
 - **Retouch kulit**: slider *Licin* dan *Tekstur kulit*. Muka dikesan secara automatik, dan mata, kening serta bibir tak disentuh.
 - **Komposisi**: crop semula ikut nisbah (muka diletak cantik secara auto), atau luaskan gambar guna AI.
+- **Layer**: gabung gambar dan PNG, teks 50 font, blend mode, mask berus, buang latar auto, logo ke semua gambar.
 - **Generative fill**: conteng kawasan, tulis prompt, pilih **Nano Banana** atau **Flux**. Bahagian gambar yang tak diconteng kekal sama.
 - **Pilih (culling)**: app tanda gambar kabur, mata tutup dan berulang. Awak semak laju guna papan kekunci.
 - **Smart album**: susun gambar jadi spread album secara automatik, siap untuk dicetak.
@@ -41,6 +42,9 @@ Guna Chrome atau Edge: kedua-duanya boleh simpan export terus ke folder yang awa
 | Luruskan gambar senget | Tab **Komposisi**, slider **Luruskan** (−10° hingga +10°). Gambar dibesarkan sikit supaya tiada bucu kosong |
 | Luaskan guna AI | Tab **Komposisi**, mod **Luaskan guna AI**: pilih nisbah, seret gambar dalam kanvas, prompt tak wajib, **Generate**, lepas tu **Terima** / **Cuba lagi** / **Batal** |
 | Generative fill | Dalam editor, tab **AI Fill**: conteng, tulis prompt, pilih AI, **Generate**, lepas tu **Terima** / **Cuba lagi** / **Batal** |
+| Layer (gabung gambar, PNG, teks) | Tab **Layer**: **+ Gambar / PNG** atau **+ Teks** (50 font). Setiap layer ada opacity, blend (Multiply, Screen, Overlay, Soft light), saiz, putar, dan butang ● untuk sorok. Klik layer atas gambar untuk pilih, seret untuk alih, scroll untuk besar / kecil |
+| Tukar latar | Tab **Layer**: tambah gambar latar, tekan **Penuhkan kanvas**, tekan **↓ Turun** sampai di bawah *Gambar asal*. Pilih *Gambar asal*, tekan **Buang latar auto**. Kemas tepi dengan **Berus sorok** / **Berus tunjuk** |
+| Logo / watermark ke semua gambar | Tab **Layer**: tambah logo PNG, letak di tempat yang awak nak, tekan **Guna di semua gambar** (atau yang dipilih sahaja). Tekan sekali lagi lepas ubah: salinan lama diganti |
 | Banding sebelum/selepas | Butang **Sebelum / Selepas** di atas, atau kekunci `\` |
 | Export | **Export N gambar** (semua, atau yang dipilih sahaja), kemudian pilih folder |
 
@@ -90,6 +94,9 @@ Album disimpan dalam browser, jadi masih ada bila app dibuka semula. Gambar dala
 - Data EXIF (tarikh, kamera) tak disalin ke fail export. Orientasi gambar tetap betul.
 - Album: cover satu halaman depan sahaja (tiada cover balut dengan tulang buku). Gambar tanpa masa kamera (contoh screenshot) disusun ikut tarikh fail, dan tak dikira sebagai burst.
 - Album: 50 font dibungkus dalam app (Google Fonts, percuma untuk cetakan komersial). Belum boleh tambah font sendiri.
+- Layer: kedudukan layer ikut gambar akhir (selepas crop). Kalau crop ditukar selepas buat mask pada *Gambar asal*, tekan **Buang latar auto** semula.
+- Buang latar auto dilatih untuk **orang**. Untuk objek lain (kereta, kek), guna berus. Kali pertama ia memuat turun model ~16 MB.
+- Belum ada: adjustment layer, kumpulan layer (group), dan undo. Layer yang dibuang boleh ditambah semula.
 - Luruskan: muka yang dikesan untuk crop auto dikira dari gambar sebelum diluruskan, jadi kedudukannya lari sikit kalau sudut besar.
 
 ## Untuk developer

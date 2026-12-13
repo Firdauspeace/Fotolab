@@ -5,6 +5,7 @@ import { detectFaces } from './faces.js';
 import { setRecipe, photos } from './library.js';
 import { $, toast } from './ui.js';
 import { presets } from './presets-ui.js';
+import { layerPanelHtml, layerView, layerUi, wireLayers } from './editor-layers.js';
 import { RATIOS, cropFrame, expandFrame, moveFrame, isExpand, frameAspect, framedSize, rotateFill } from './core/frame.js';
 
 const PREVIEW = 1600;
@@ -31,6 +32,7 @@ const html = `
       <button id="tab-skin" role="tab">Kulit</button>
       <button id="tab-compose" role="tab">Komposisi</button>
       <button id="tab-fill" role="tab">AI Fill</button>
+      <button id="tab-layer" role="tab">Layer</button>
     </div>
     <section class="ed-panel" id="panel-color">
       <p class="dim">Preset untuk gambar ni sahaja.</p>
@@ -87,10 +89,11 @@ const html = `
       </div>
       <ul class="fills" id="ed-fills"></ul>
     </section>
+    ${layerPanelHtml()}
   </aside>
 </div>`;
 
-const clone = r => ({ ...r, retouch: r.retouch && { ...r.retouch }, fills: [...(r.fills || [])] });
+const clone = r => ({ ...r, retouch: r.retouch && { ...r.retouch }, fills: [...(r.fills || [])], layers: r.layers ? r.layers.map(l => ({ ...l })) : r.layers });
 
 export async function openEditor(id) {
   const p = await getPhoto(id);
@@ -166,7 +169,8 @@ async function draw(showBefore = st?.before ?? false) {
   let out;
   try {
     if (showBefore) out = st.preview;
-    else if (st.tab === 'fill') out = await renderRecipe(st.preview, { ...recipe, frame: null, expand: null, rotate: 0 }, 0); // fills are painted on the whole photo
+    else if (st.tab === 'fill') out = await renderRecipe(st.preview, { ...recipe, frame: null, expand: null, rotate: 0, layers: null }, 0); // fills are painted on the whole photo
+    else if (st.tab === 'layer') out = await layerView();
     else if (st.tab === 'compose') out = await composeView();
     else out = await renderRecipe(st.preview, recipe, 0);
   } catch (e) { if (st === mine) toast('Gagal render: ' + e.message, { error: true }); return; }
@@ -309,7 +313,7 @@ function setBefore(on) {
 }
 function setTab(t) {
   st.tab = t;
-  for (const k of ['color', 'skin', 'compose', 'fill']) {
+  for (const k of ['color', 'skin', 'compose', 'fill', 'layer']) {
     $(`#tab-${k}`).classList.toggle('on', k === t);
     $(`#tab-${k}`).setAttribute('aria-selected', String(k === t));
     $(`#panel-${k}`).hidden = k !== t;
@@ -317,6 +321,8 @@ function setTab(t) {
   $('#ed-overlay').hidden = t !== 'fill';
   $('#ed-canvas').classList.toggle('movable', t === 'compose');
   if (t === 'compose') composeUi();
+  if (t === 'layer') layerUi();
+  $('#ed-canvas').classList.toggle('layering', t === 'layer');
   draw();
 }
 
@@ -325,7 +331,8 @@ function wire() {
   document.addEventListener('keydown', onKey); document.addEventListener('keyup', onKeyUp);
   $('#ed-before').onclick = () => setBefore(true);
   $('#ed-after').onclick = () => setBefore(false);
-  for (const k of ['color', 'skin', 'compose', 'fill']) $(`#tab-${k}`).onclick = () => setTab(k);
+  for (const k of ['color', 'skin', 'compose', 'fill', 'layer']) $(`#tab-${k}`).onclick = () => setTab(k);
+  wireLayers({ st: () => st, draw: () => draw(), save });
   wireCompose();
   const colorChanged = async () => {
     st.recipe.presetId = $('#ed-preset').value || null;
@@ -415,7 +422,7 @@ function applyCompose({ keepCentre = false } = {}) {
 
 async function composeView() {
   const P = st.preview, c = st.compose;
-  const base = await renderRecipe(P, { ...st.recipe, fills: effective().fills, frame: null, expand: null }, 0);
+  const base = await renderRecipe(P, { ...st.recipe, fills: effective().fills, frame: null, expand: null, layers: null }, 0);
   if (c.mode === 'expand') {
     const f = c.draft;
     if (!f) return base;

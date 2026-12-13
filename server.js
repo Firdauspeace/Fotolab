@@ -2,7 +2,8 @@ import http from 'node:http';
 import { createReadStream, existsSync, statSync, mkdirSync, writeFileSync, readFileSync } from 'node:fs';
 import { join, normalize, extname, dirname, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { MODELS, PROVIDER_KEYS, FACE_MODEL_URL } from './config.js';
+import { MODELS, PROVIDER_KEYS, FACE_MODEL_URL, SEGMENT_MODEL_URL } from './config.js';
+const MODEL_FILES = { 'face_landmarker.task': FACE_MODEL_URL, 'selfie_multiclass.tflite': SEGMENT_MODEL_URL };
 import { loadEnv } from './server/env.js';
 import { handleFill, readJson } from './server/fill.js';
 
@@ -84,15 +85,16 @@ export function createServer({ env = process.env, fetchImpl = fetch, modelsDir =
       if (path.startsWith('/vendor/mediapipe/')) {
         return serveFile(res, join(ROOT, 'node_modules/@mediapipe/tasks-vision'), path.slice('/vendor/mediapipe/'.length));
       }
-      if (path === '/models/face_landmarker.task') {
-        const file = join(ctx.modelsDir, 'face_landmarker.task');
+      const modelName = path.startsWith('/models/') && path.slice('/models/'.length);
+      if (modelName && Object.hasOwn(MODEL_FILES, modelName)) {
+        const file = join(ctx.modelsDir, modelName);
         if (!existsSync(file)) {
-          const r = await ctx.fetchImpl(FACE_MODEL_URL);
-          if (!r.ok) { res.writeHead(502); return res.end('Model muka gagal dimuat turun'); }
+          const r = await ctx.fetchImpl(MODEL_FILES[modelName]);
+          if (!r.ok) { res.writeHead(502); return res.end('Model gagal dimuat turun'); }
           mkdirSync(ctx.modelsDir, { recursive: true });
           writeFileSync(file, Buffer.from(await r.arrayBuffer()));
         }
-        return serveFile(res, ctx.modelsDir, 'face_landmarker.task');
+        return serveFile(res, ctx.modelsDir, modelName);
       }
       if (path.startsWith('/api/')) return sendJson(res, 404, { error: 'Tiada' });
       return serveFile(res, join(ROOT, 'public'), path === '/' ? 'index.html' : path);

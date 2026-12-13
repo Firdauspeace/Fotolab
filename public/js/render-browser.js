@@ -3,6 +3,7 @@ import { renderPixels } from './core/render.js';
 import { applyLut } from './core/lut.js';
 import { framedSize, isExpand, blendOriginal, rotateFill } from './core/frame.js';
 import { getPreset } from './store.js';
+import { compositeLayers } from './layers-render.js';
 
 export const decode = blob => createImageBitmap(blob, { imageOrientation: 'from-image' });
 
@@ -28,8 +29,14 @@ export const forgetLut = id => lutCache.delete(id);
 
 // Render `bitmap` with `recipe`; the output's longest side <= maxSide (0 = full size). Returns the canvas.
 // Order: AI fills and retouch on the original pixels, then straighten, then the composition frame (crop / AI expansion),
-// then the preset over the whole output so an AI-made border gets the same colour.
-export async function renderRecipe(bitmap, recipe, maxSide = 0) {
+// then the preset over the whole output so an AI-made border gets the same colour. Layers go on last, after the preset.
+export async function renderRecipe(bitmap, recipe, maxSide = 0, live = null) {
+  const base = await renderBase(bitmap, recipe, maxSide);
+  return recipe.layers?.length ? compositeLayers(base, recipe.layers, live) : base;
+}
+
+// The photo itself, without layers (the editor caches this while layers move).
+export async function renderBase(bitmap, recipe, maxSide = 0) {
   const f = recipe.frame || null;
   const { w: OW, h: OH, s } = framedSize(bitmap.width, bitmap.height, f, maxSide);
   const W = Math.max(1, Math.round(bitmap.width * s)), H = Math.max(1, Math.round(bitmap.height * s));

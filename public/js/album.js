@@ -10,7 +10,8 @@ import { sharpness, signature, collapseBursts, groupMoments } from './core/album
 import { buildAlbum, nextTemplate } from './core/album/layout.js';
 import { SIZES, sizeById, spreadPx, pageAspect } from './core/album/geometry.js';
 import { drawSheet, sheetOf, sheetSlots, cropFor, textRect, ensureFonts, newText } from './album-render.js';
-import { FONT_LIST, CATS } from './core/fonts.js';
+import { layersKey } from './core/layers.js';
+import { injectFontPreviews, fontPickerHtml, wireFontCats } from './font-load.js';
 import { frameAspect, mapFaces } from './core/frame.js';
 
 const view = $('#view-album');
@@ -31,8 +32,7 @@ view.innerHTML = `
     <div id="album-text-panel" class="field tool-panel" hidden>
       <span class="label">Teks</span>
       <textarea id="album-text-input" rows="2"></textarea>
-      <div class="seg" id="album-font-cat"><button data-cat="" class="on">Semua</button>${Object.entries(CATS).map(([k, l]) => `<button data-cat="${k}">${l}</button>`).join('')}</div>
-      <div class="font-grid" id="album-font">${FONT_LIST.map(f => `<button data-f="${f.id}" data-cat="${f.cat}" title="${f.name}" style="font-family:'FLP ${f.name}';font-weight:${f.weight}">${f.name}</button>`).join('')}</div>
+      ${fontPickerHtml('album-font-cat', 'album-font')}
       <div class="seg" id="album-color"><button data-c="#ffffff">Putih</button><button data-c="#000000">Hitam</button></div>
       <label class="slider"><span>Saiz <output id="album-text-size-out"></output></span><input id="album-text-size" type="range" min="2" max="16" value="7"></label>
       <button id="album-text-del" class="danger">Buang teks</button>
@@ -74,7 +74,7 @@ const shape = p => ({ aspect: frameAspect(p.aspect || 1.5, p.recipe.frame), face
 const info = () => new Map([...lib.photos.values()].map(p => [p.id, shape(p)]));
 const previews = new Map(); // key -> Promise<canvas>, oldest first
 const MAX_PREVIEWS = 150;    // ~0.6 MB each
-const recipeKey = (id, r) => `${id}|${r.presetId}|${r.amount}|${JSON.stringify(r.retouch)}|${r.fills?.length ?? 0}|${r.faces?.length ?? -1}`;
+const recipeKey = (id, r) => `${id}|${r.presetId}|${r.amount}|${JSON.stringify(r.retouch)}|${r.fills?.length ?? 0}|${r.faces?.length ?? -1}|${JSON.stringify(r.frame)}|${r.rotate ?? 0}|${r.expand?.patchPng?.size ?? 0}|${layersKey(r.layers)}`;
 function preview(id) {
   const p = lib.photos.get(id);
   if (!p) return null;
@@ -189,15 +189,8 @@ function toolPanels() {
 }
 const textChanged = (() => { let tm; return () => { clearTimeout(tm); tm = setTimeout(() => { save(); draw(); }, 120); }; })();
 $('#album-text-input').oninput = e => { const t = textOf(selText); if (t) { t.text = e.target.value; textChanged(); } };
-// picker previews: CSS faces load lazily as the list scrolls into view (separate family names from the canvas faces)
-document.head.append(Object.assign(document.createElement('style'), {
-  textContent: FONT_LIST.map(f => `@font-face{font-family:'FLP ${f.name}';src:url(${f.url}) format('woff2');font-weight:${f.weight};font-display:swap}`).join(''),
-}));
-$('#album-font-cat').onclick = e => {
-  const b = e.target.closest('button'); if (!b) return;
-  for (const x of $('#album-font-cat').children) x.classList.toggle('on', x === b);
-  for (const x of $('#album-font').children) x.hidden = !!b.dataset.cat && x.dataset.cat !== b.dataset.cat;
-};
+injectFontPreviews();
+wireFontCats($('#album-font-cat'), $('#album-font'));
 $('#album-font').onclick = e => { const b = e.target.closest('button'), t = textOf(selText); if (b && t) { t.font = b.dataset.f; save(); draw(); } };
 $('#album-color').onclick = e => { const b = e.target.closest('button'), t = textOf(selText); if (b && t) { t.color = b.dataset.c; save(); draw(); } };
 $('#album-text-size').oninput = e => { const t = textOf(selText); if (t) { t.size = +e.target.value / 100; textChanged(); toolPanels(); } };
