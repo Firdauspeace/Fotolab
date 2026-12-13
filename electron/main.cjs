@@ -1,0 +1,55 @@
+// Electron shell: runs the FotoLab server inside the app and shows it in a window.
+// Pages are served under a fixed custom origin (fotolab://app) so the photo library in IndexedDB
+// survives restarts even though the local server port changes every launch.
+const { app, BrowserWindow, protocol, shell, session } = require('electron');
+const path = require('node:path');
+const fs = require('node:fs');
+const { pathToFileURL } = require('node:url');
+
+protocol.registerSchemesAsPrivileged([{
+  scheme: 'fotolab',
+  privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true, corsEnabled: true, codeCache: true },
+}]);
+
+// Face detection needs WebGL; on PCs whose GPU is blocked, fall back to software WebGL instead of failing.
+app.commandLine.appendSwitch('enable-unsafe-swiftshader');
+
+if (!app.requestSingleInstanceLock()) app.quit();
+
+let win;
+app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
+
+app.whenReady().then(async () => {
+  const { createServer } = await import(pathToFileURL(path.join(__dirname, '..', 'server.js')).href);
+  // packaged: model bundled in resources/models; dev: repo models/; otherwise downloaded once into userData
+  const bundled = app.isPackaged ? path.join(process.resourcesPath, 'models') : path.join(__dirname, '..', 'models');
+  const modelsDir = fs.existsSync(path.join(bundled, 'face_landmarker.task')) ? bundled : path.join(app.getPath('userData'), 'models');
+  const server = createServer({ env: process.env, settingsPath: path.join(app.getPath('userData'), 'settings.json'), modelsDir });
+  await new Promise(r => server.listen(0, '127.0.0.1', r));
+  const base = `http://127.0.0.1:${server.address().port}`;
+
+  protocol.handle('fotolab', req => {
+    const u = new URL(req.url);
+    const hasBody = !['GET', 'HEAD'].includes(req.method);
+    // Node's own fetch: talks to 127.0.0.1 directly, never through a system proxy
+    return fetch(base + u.pathname + u.search, {
+      method: req.method, headers: req.headers, body: hasBody ? req.body : undefined, duplex: hasBody ? 'half' : undefined,
+    });
+  });
+
+  // fallback export path (no folder picker): save straight into Downloads, no prompt per photo
+  session.defaultSession.on('will-download', (_e, item) => {
+    item.setSavePath(path.join(app.getPath('downloads'), item.getFilename()));
+  });
+
+  win = new BrowserWindow({
+    width: 1400, height: 900, minWidth: 1000, minHeight: 650, backgroundColor: '#16171a', title: 'FotoLab',
+    autoHideMenuBar: true,
+    webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true },
+  });
+  // links (where to get API keys) open in the normal browser
+  win.webContents.setWindowOpenHandler(({ url }) => { if (/^https:\/\//.test(url)) shell.openExternal(url); return { action: 'deny' }; });
+  win.webContents.on('will-navigate', (e, url) => { if (!url.startsWith('fotolab://')) { e.preventDefault(); if (/^https:\/\//.test(url)) shell.openExternal(url); } });
+  win.loadURL('fotolab://app/');
+  app.on('window-all-closed', () => { server.close(); app.quit(); });
+});

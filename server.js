@@ -1,10 +1,10 @@
 import http from 'node:http';
-import { createReadStream, existsSync, statSync, mkdirSync, writeFileSync } from 'node:fs';
+import { createReadStream, existsSync, statSync, mkdirSync, writeFileSync, readFileSync } from 'node:fs';
 import { join, normalize, extname, dirname, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { MODELS, PROVIDER_KEYS, FACE_MODEL_URL } from './config.js';
 import { loadEnv } from './server/env.js';
-import { handleFill } from './server/fill.js';
+import { handleFill, readJson } from './server/fill.js';
 
 const ROOT = dirname(fileURLToPath(import.meta.url));
 const MIME = {
@@ -28,9 +28,14 @@ function serveFile(res, baseDir, relPath) {
   createReadStream(full).pipe(res);
 }
 
-export function createServer({ env = process.env, fetchImpl = fetch, modelsDir = join(ROOT, 'models'), routes = [] } = {}) {
-  const ctx = { env, fetchImpl, modelsDir };
-  ctx.keyFor = provider => (ctx.env[PROVIDER_KEYS[provider]] || '').trim();
+function readSettings(path) {
+  try { return path && existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')) : {}; } catch { return {}; }
+}
+
+export function createServer({ env = process.env, fetchImpl = fetch, modelsDir = join(ROOT, 'models'), settingsPath = null, routes = [] } = {}) {
+  const ctx = { env, fetchImpl, modelsDir, settings: readSettings(settingsPath) };
+  // keys saved in the app (settings.json) win over .env / environment
+  ctx.keyFor = provider => (ctx.settings[PROVIDER_KEYS[provider]] || ctx.env[PROVIDER_KEYS[provider]] || '').trim();
 
   return http.createServer(async (req, res) => {
     try {
@@ -45,6 +50,22 @@ export function createServer({ env = process.env, fetchImpl = fetch, modelsDir =
         return sendJson(res, 200, {
           models: MODELS.map(m => ({ id: m.id, label: m.label, enabled: !!ctx.keyFor(m.provider) })),
         });
+      }
+      if (path === '/api/settings') {
+        if (req.method === 'POST') {
+          if (!settingsPath) return sendJson(res, 400, { error: 'Tetapan tak boleh disimpan dalam mod ni' });
+          const body = await readJson(req).catch(e => ({ __err: e }));
+          if (body.__err) return sendJson(res, 400, { error: body.__err.message });
+          const next = { ...ctx.settings };
+          for (const [field, key] of [['geminiKey', 'GEMINI_API_KEY'], ['falKey', 'FAL_KEY']]) {
+            if (typeof body[field] !== 'string') continue;
+            if (body[field].trim()) next[key] = body[field].trim(); else delete next[key];
+          }
+          mkdirSync(dirname(settingsPath), { recursive: true });
+          writeFileSync(settingsPath, JSON.stringify(next, null, 2));
+          ctx.settings = next;
+        }
+        return sendJson(res, 200, { gemini: !!ctx.keyFor('gemini'), fal: !!ctx.keyFor('fal') });
       }
       if (path === '/api/fill' && req.method === 'POST') {
         try { const [status, body] = await handleFill(req, ctx); return sendJson(res, status, body); }
@@ -78,5 +99,5 @@ export { sendJson };
 if (import.meta.url === pathToFileURL(process.argv[1] || '').href) {
   const env = { ...loadEnv(join(ROOT, '.env')), ...process.env };
   const port = Number(env.PORT || 5173);
-  createServer({ env }).listen(port, '127.0.0.1', () => console.log(`FotoLab: http://localhost:${port}`));
+  createServer({ env, settingsPath: join(ROOT, 'settings.json') }).listen(port, '127.0.0.1', () => console.log(`FotoLab: http://localhost:${port}`));
 }

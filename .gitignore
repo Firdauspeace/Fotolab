@@ -4,3 +4,4 @@ models/
 dist/
 .superpowers/
 test/e2e/shots/
+settings.json

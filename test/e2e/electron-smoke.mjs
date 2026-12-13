@@ -1,0 +1,43 @@
+// Drives the real Electron app: library import, persistence across restart, editor face detection, export.
+import { createRequire } from 'node:module';
+import { mkdtempSync, readdirSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import assert from 'node:assert/strict';
+const { _electron } = createRequire(import.meta.url)('playwright');
+const fx = f => fileURLToPath(new URL(`../fixtures/${f}`, import.meta.url));
+const root = fileURLToPath(new URL('../../', import.meta.url));
+const userData = mkdtempSync(join(tmpdir(), 'fotolab-ud-'));
+const electronPath = process.env.FOTOLAB_EXE || createRequire(import.meta.url)(join(root, 'node_modules/electron'));
+const launch = () => _electron.launch({ executablePath: electronPath, args: [...(process.env.FOTOLAB_EXE ? [] : [root]), `--user-data-dir=${userData}`, '--no-sandbox'], cwd: root });
+
+let app = await launch();
+let page = await app.firstWindow();
+const errors = []; page.on('pageerror', e => errors.push(e.message)); 
+assert.equal(new URL(page.url()).protocol, 'fotolab:');
+await page.setInputFiles('#file-input', [fx('face.jpg'), fx('portrait-orient6.jpg')]);
+await page.locator('.tile[data-name="face.jpg"] canvas[data-ready]').waitFor();
+await page.setInputFiles('#preset-input', [fx('warm.cube')]);
+await page.click('#btn-apply-all');
+await page.dblclick('.tile[data-name="face.jpg"]');
+await page.locator('#ed-faces', { hasText: '1 muka dikesan' }).waitFor({ timeout: 60_000 });
+await page.keyboard.press('Escape');
+await page.evaluate(() => { window.showDirectoryPicker = undefined; });
+const dlDir = mkdtempSync(join(tmpdir(), 'fotolab-dl-'));
+await app.evaluate(({ app }, d) => app.setPath('downloads', d), dlDir);
+await page.click('#btn-export');
+await page.getByText('gambar siap export').waitFor();
+await page.waitForTimeout(500);
+assert.deepEqual(readdirSync(dlDir).sort(), ['face_fotolab.jpg', 'portrait-orient6_fotolab.jpg']);
+await page.screenshot({ path: fileURLToPath(new URL('./shots/electron.png', import.meta.url)) });
+await app.close();
+
+app = await launch();
+page = await app.firstWindow();
+await page.locator('.tile[data-name="portrait-orient6.jpg"] canvas[data-ready]').waitFor();
+assert.equal(await page.locator('.tile').count(), 2, 'library survives restart');
+assert.ok((await page.locator('#preset-select option').allTextContents()).includes('Warm Test'));
+await app.close();
+assert.deepEqual(errors, []);
+console.log('ok - electron');

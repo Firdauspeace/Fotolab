@@ -7,9 +7,54 @@
   "scripts": {
     "start": "node server.js",
     "test": "node --test test/*.test.js",
-    "e2e": "node test/e2e/run.mjs"
+    "e2e": "node test/e2e/run.mjs",
+    "app": "electron .",
+    "fetch-model": "node scripts/fetch-model.mjs",
+    "dist": "node scripts/fetch-model.mjs && electron-builder --win portable --x64",
+    "e2e:app": "node test/e2e/electron-smoke.mjs"
   },
   "dependencies": {
     "@mediapipe/tasks-vision": "^1.4.0"
+  },
+  "author": "FotoLab",
+  "build": {
+    "appId": "local.fotolab.app",
+    "productName": "FotoLab",
+    "files": [
+      "server.js",
+      "config.js",
+      "server/**",
+      "public/**",
+      "electron/**",
+      "package.json",
+      "node_modules/@mediapipe/tasks-vision/**"
+    ],
+    "extraResources": [
+      {
+        "from": "models",
+        "to": "models",
+        "filter": [
+          "*.task"
+        ]
+      }
+    ],
+    "directories": {
+      "output": "dist"
+    },
+    "win": {
+      "signAndEditExecutable": false
+    },
+    "portable": {
+      "artifactName": "FotoLab-${version}-portable.exe"
+    },
+    "nsis": {
+      "artifactName": "FotoLab-${version}-setup.exe",
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true
+    }
+  },
+  "devDependencies": {
+    "electron": "^45.7.0",
+    "electron-builder": "^26.18.0"
   }
 }
