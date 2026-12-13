@@ -19,13 +19,22 @@ export function sharpness(img) {
 
 // 32x32 greyscale thumbnail (area average) for similarity checks.
 export function signature(img) {
-  const { width: w, height: h, data } = img, out = new Uint8Array(1024);
+  const { width: w, height: h, data } = img, out = new Uint8Array(1024), raw = new Float32Array(1024);
   for (let by = 0; by < 32; by++) for (let bx = 0; bx < 32; bx++) {
     const x0 = Math.floor((bx * w) / 32), x1 = Math.max(x0 + 1, Math.floor(((bx + 1) * w) / 32));
     const y0 = Math.floor((by * h) / 32), y1 = Math.max(y0 + 1, Math.floor(((by + 1) * h) / 32));
     let s = 0, n = 0;
     for (let y = y0; y < y1 && y < h; y++) for (let x = x0; x < x1 && x < w; x++) { s += grey(data, (y * w + x) * 4); n++; }
-    out[by * 32 + bx] = n ? s / n : 0;
+    raw[by * 32 + bx] = n ? s / n : 0;
+  }
+  // 3x3 smoothing so focus differences between burst frames don't read as a different picture
+  for (let y = 0; y < 32; y++) for (let x = 0; x < 32; x++) {
+    let s = 0, n = 0;
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+      const yy = y + dy, xx = x + dx;
+      if (yy >= 0 && yy < 32 && xx >= 0 && xx < 32) { s += raw[yy * 32 + xx]; n++; }
+    }
+    out[y * 32 + x] = s / n;
   }
   return out;
 }
