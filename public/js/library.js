@@ -4,12 +4,13 @@ import { renderRecipe } from './render-browser.js';
 import { $, toast, progress, pool } from './ui.js';
 import { presetName } from './presets-ui.js';
 import { readCaptureTime } from './core/exif.js';
+import { chooseImports, isRaw } from './core/rawfiles.js';
+import { developRaw } from './raw.js';
 
 export const photos = new Map(); // id -> {id, name, recipe, thumb, time, aspect, lastModified, added}
 const meta = p => ({ id: p.id, name: p.name, recipe: p.recipe, thumb: p.thumb, time: p.time, aspect: p.aspect, faces: p.faces, pick: p.pick, cull: p.cull, lastModified: p.lastModified, added: p.added });
 export const selected = new Set();
 let order = [], anchor = null;
-const OK_TYPE = /^image\/(jpeg|png)$/, OK_EXT = /\.(jpe?g|png)$/i;
 const THUMB = 480;
 
 export function onSelectionChange() {
@@ -146,15 +147,17 @@ export async function loadLibrary() {
 }
 
 export async function importFiles(files) {
-  const ok = files.filter(f => OK_TYPE.test(f.type) || OK_EXT.test(f.name));
-  const skipped = files.length - ok.length;
-  if (skipped) toast(`${skipped} fail RAW/lain dilangkau. Export jadi JPEG dulu.`);
+  const { files: ok, pairs, skipped } = chooseImports(files);
+  const notes = [skipped && `${skipped} fail bukan gambar dilangkau`, pairs && `${pairs} JPEG kamera dilangkau sebab RAW yang sama ada`].filter(Boolean);
+  if (notes.length) toast(notes.join('. ') + '.');
   let done = 0, failed = 0;
   progress(0, ok.length, 'Import');
   await pool(ok.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true })), 3, async f => {
     try {
-      const t = await makeThumb(f);
-      const rec = { id: crypto.randomUUID(), name: f.name, blob: f, thumb: t.blob, aspect: t.aspect, time: readCaptureTime(await head(f)),
+      const dev = isRaw(f.name) ? await developRaw(f) : null; // RAW: developed once here into a full-size JPEG
+      const blob = dev?.blob ?? f;
+      const t = await makeThumb(blob);
+      const rec = { id: crypto.randomUUID(), name: f.name, blob, raw: !!dev, thumb: t.blob, aspect: t.aspect, time: dev ? dev.time : readCaptureTime(await head(f)),
         lastModified: f.lastModified, recipe: defaultRecipe(), added: Date.now() + done };
       await putPhoto(rec);
       photos.set(rec.id, meta(rec));

@@ -224,3 +224,6 @@ select { font: inherit; color: var(--text); background: var(--card); border: 1px
 .ly-colors input[type=color] { width: 44px; height: 40px; padding: 2px; border: 1px solid var(--line2); border-radius: 10px; background: var(--card); }
 #ly-mode button { font-size: 12px; padding: 0 6px; }
 #ly-mode button { flex: 1; }
+.undo-row { display: flex; gap: 6px; }
+.undo-row button { min-height: 36px; padding: 0 12px; font-size: 13px; }
+.undo-row button:disabled { opacity: .4; cursor: default; }

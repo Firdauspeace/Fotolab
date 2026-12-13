@@ -14,7 +14,8 @@
     "e2e:app": "node test/e2e/electron-smoke.mjs"
   },
   "dependencies": {
-    "@mediapipe/tasks-vision": "^1.4.0"
+    "@mediapipe/tasks-vision": "^1.4.0",
+    "libraw-wasm": "^1.6.0"
   },
   "author": "FotoLab",
   "build": {
@@ -27,14 +28,16 @@
       "public/**",
       "electron/**",
       "package.json",
-      "node_modules/@mediapipe/tasks-vision/**"
+      "node_modules/@mediapipe/tasks-vision/**",
+      "node_modules/libraw-wasm/dist/**"
     ],
     "extraResources": [
       {
         "from": "models",
         "to": "models",
         "filter": [
-          "*.task"
+          "*.task",
+          "*.tflite"
         ]
       }
     ],

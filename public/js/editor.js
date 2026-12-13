@@ -5,6 +5,7 @@ import { detectFaces } from './faces.js';
 import { setRecipe, photos } from './library.js';
 import { $, toast } from './ui.js';
 import { presets } from './presets-ui.js';
+import { History } from './core/history.js';
 import { layerPanelHtml, layerView, layerUi, wireLayers } from './editor-layers.js';
 import { RATIOS, cropFrame, expandFrame, moveFrame, isExpand, frameAspect, framedSize, rotateFill } from './core/frame.js';
 
@@ -14,6 +15,7 @@ let st = null; // editor state
 const html = `
 <div class="ed-top">
   <button id="ed-back" class="outline"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg>Semua gambar</button>
+  <div class="undo-row"><button id="ed-undo" class="outline" title="Undo (Ctrl+Z)" disabled>↶ Undo</button><button id="ed-redo" class="outline" title="Redo (Ctrl+Y)" disabled>↷ Redo</button></div>
   <span class="title" id="ed-title"></span>
   <div class="seg" role="group" aria-label="Banding">
     <button id="ed-before" title="Atau tahan kekunci \\">Sebelum</button>
@@ -105,6 +107,7 @@ export async function openEditor(id) {
   const s = Math.min(1, PREVIEW / Math.max(full.width, full.height));
   const preview = await createImageBitmap(full, { resizeWidth: Math.round(full.width * s), resizeHeight: Math.round(full.height * s), resizeQuality: 'high' });
   st = { id, full, preview, recipe: clone(p.recipe), pending: null, pendingExpand: null, erase: false, seq: 0, before: false, tab: 'color', aspect: preview.width / preview.height };
+  st.hist = new History(clone(st.recipe));
   initCompose();
   const cv = $('#ed-canvas'), ov = $('#ed-overlay');
   cv.width = ov.width = preview.width; cv.height = ov.height = preview.height;
@@ -183,8 +186,36 @@ async function draw(showBefore = st?.before ?? false) {
 
 async function save() {
   if (!st) return;
-  const { id, recipe } = st;
+  const { id, recipe, hist } = st;
+  if (hist.push(clone(recipe))) undoUi();
   await setRecipe(id, clone(recipe));
+}
+
+// ---- undo / redo (this editor session) ----
+function undoUi() {
+  if (!st) return;
+  $('#ed-undo').disabled = !st.hist.canUndo; $('#ed-redo').disabled = !st.hist.canRedo;
+}
+async function restore(snap) {
+  if (!snap || !st) return;
+  st.pending = null; st.pendingExpand = null; st.lmask = null;
+  st.recipe = { ...clone(snap), faces: st.recipe.faces };
+  refreshControls(); undoUi();
+  await draw();
+  await setRecipe(st.id, clone(st.recipe));
+}
+const undo = () => restore(st?.hist.undo());
+const redo = () => restore(st?.hist.redo());
+function refreshControls() {
+  const r = st.recipe;
+  $('#ed-preset').value = presets.some(x => x.id === r.presetId) ? r.presetId : '';
+  $('#ed-amount').value = Math.round((r.amount ?? 1) * 100);
+  $('#ed-smooth').value = r.retouch?.smooth ?? 0; $('#ed-detail').value = r.retouch?.detail ?? 50;
+  syncOutputs();
+  showChoice(false); $('#ed-overlay').style.opacity = '1';
+  renderFills();
+  initCompose(); composeUi();
+  layerUi();
 }
 const debounce = (fn, ms) => { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; };
 const retouchChanged = debounce(async () => {
@@ -301,6 +332,9 @@ async function close() {
 }
 function onKey(e) {
   if (e.target.matches('textarea, input[type=text]')) return;
+  const mod = e.ctrlKey || e.metaKey, k = e.key.toLowerCase();
+  if (mod && k === 'z') { e.preventDefault(); return e.shiftKey ? redo() : undo(); }
+  if (mod && k === 'y') { e.preventDefault(); return redo(); }
   if (e.key === 'Escape') close();
   if (e.key === '\\' && !e.repeat) setBefore(true);
 }
@@ -330,6 +364,7 @@ function wire() {
   $('#ed-back').onclick = $('#ed-done').onclick = close;
   document.addEventListener('keydown', onKey); document.addEventListener('keyup', onKeyUp);
   $('#ed-before').onclick = () => setBefore(true);
+  $('#ed-undo').onclick = undo; $('#ed-redo').onclick = redo;
   $('#ed-after').onclick = () => setBefore(false);
   for (const k of ['color', 'skin', 'compose', 'fill', 'layer']) $(`#tab-${k}`).onclick = () => setTab(k);
   wireLayers({ st: () => st, draw: () => draw(), save });

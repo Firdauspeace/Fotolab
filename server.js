@@ -82,6 +82,9 @@ export function createServer({ env = process.env, fetchImpl = fetch, modelsDir =
         try { const [status, body] = await handleFill(req, ctx); return sendJson(res, status, body); }
         catch (e) { return sendJson(res, e.status || 500, { error: e.message }); }
       }
+      if (path.startsWith('/vendor/libraw/')) {
+        return serveFile(res, join(ROOT, 'node_modules/libraw-wasm/dist'), path.slice('/vendor/libraw/'.length));
+      }
       if (path.startsWith('/vendor/mediapipe/')) {
         return serveFile(res, join(ROOT, 'node_modules/@mediapipe/tasks-vision'), path.slice('/vendor/mediapipe/'.length));
       }

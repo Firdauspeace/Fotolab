@@ -32,6 +32,7 @@ Guna Chrome atau Edge: kedua-duanya boleh simpan export terus ke folder yang awa
 | Import preset | **+ Import preset** dan pilih fail `.xmp` / `.cube` (boleh seret terus ke app) |
 | Apply pada semua | Klik kad preset, set **Kekuatan**, tekan **Apply ke semua** |
 | Apply pada sesetengah | Klik gambar (Ctrl/Shift untuk pilih banyak), tekan **Apply ke N dipilih** |
+| Import RAW | Terus import fail **CR3, CR2, NEF, ARW, DNG, RAF, ORF, RW2** dan lain-lain. App develop RAW sekali masa import (white balance kamera), kira-kira 2–3 saat setiap gambar. Kalau ada RAW dan JPEG kamera dengan nama sama, hanya RAW diambil |
 | Edit satu gambar | Klik dua kali pada gambar |
 | Retouch kulit | Dalam editor, tab **Kulit**: slider *Licin* (dan *Tekstur kulit* untuk kekalkan liang kulit) |
 | Crop semula | Dalam editor, tab **Komposisi**: pilih nisbah (1:1, 4:5, 2:3, 3:2, 16:9), mod **Crop**. Seret kotak untuk alih, slider **Saiz** untuk zoom, **Crop auto** untuk mula semula |
@@ -41,6 +42,7 @@ Guna Chrome atau Edge: kedua-duanya boleh simpan export terus ke folder yang awa
 | Layer (gabung gambar, PNG, teks) | Tab **Layer**: **+ Gambar / PNG** atau **+ Teks** (50 font). Setiap layer ada opacity, blend (Multiply, Screen, Overlay, Soft light), saiz, putar, dan butang ● untuk sorok. Klik layer atas gambar untuk pilih, seret untuk alih, scroll untuk besar / kecil |
 | Tukar latar | Tab **Layer**: tambah gambar latar, tekan **Penuhkan kanvas**, tekan **↓ Turun** sampai di bawah *Gambar asal*. Pilih *Gambar asal*, tekan **Buang latar auto**. Kemas tepi dengan **Berus sorok** / **Berus tunjuk** |
 | Logo / watermark ke semua gambar | Tab **Layer**: tambah logo PNG, letak di tempat yang awak nak, tekan **Guna di semua gambar** (atau yang dipilih sahaja). Tekan sekali lagi lepas ubah: salinan lama diganti |
+| Undo / Redo | Butang **↶ Undo** / **↷ Redo** di atas editor, atau `Ctrl+Z` / `Ctrl+Y` (`Ctrl+Shift+Z`). Sampai 100 langkah, selagi editor gambar tu terbuka |
 | Banding sebelum/selepas | Butang **Sebelum / Selepas** di atas, atau kekunci `\` |
 | Export | **Export N gambar** (semua, atau yang dipilih sahaja), kemudian pilih folder |
 
@@ -85,7 +87,8 @@ Album disimpan dalam browser, jadi masih ada bila app dibuka semula. Gambar dala
 - **Luaskan guna AI**: AI pulangkan gambar sekitar 1000 px, jadi bahagian yang ditambah lebih lembut daripada gambar asal bila dicetak besar. Gambar asal sendiri tak diubah oleh AI. Kalau AI pulangkan nisbah lain, hasilnya diregang supaya muat.
 - Tab AI Fill tunjuk gambar penuh tanpa crop. Conteng di situ macam biasa; crop dan luaskan tetap diguna masa export.
 
-- **RAW (CR3, NEF, ARW) tak boleh dibuka.** Export dari kamera atau Lightroom jadi JPEG dulu.
+- **RAW**: develop guna LibRaw dengan white balance kamera, 8-bit. Warna asas lain sikit daripada Lightroom. Fail RAW asal tak disimpan dalam app (hanya hasil develop), dan fail asal dalam komputer tak disentuh. CR3 belum diuji dengan fail sebenar.
+- **Undo** hanya untuk editor yang sedang terbuka. Tutup editor, sejarah undo gambar tu hilang (edit tetap disimpan).
 - **Sebahagian setting `.xmp` tak boleh ditiru**: Clarity, Texture, Dehaze, Sharpening, Vignette, Grain dan masking. App akan senaraikan setting yang dilangkau masa import. Warna, tone, HSL, curve dan color grading semua disokong.
 - Data EXIF (tarikh, kamera) tak disalin ke fail export. Orientasi gambar tetap betul.
 - Album: cover satu halaman depan sahaja (tiada cover balut dengan tulang buku). Gambar tanpa masa kamera (contoh screenshot) disusun ikut tarikh fail, dan tak dikira sebagai burst.
