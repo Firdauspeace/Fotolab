@@ -4,6 +4,7 @@ import { join, normalize, extname, dirname, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { MODELS, PROVIDER_KEYS, FACE_MODEL_URL } from './config.js';
 import { loadEnv } from './server/env.js';
+import { handleFill } from './server/fill.js';
 
 const ROOT = dirname(fileURLToPath(import.meta.url));
 const MIME = {
@@ -44,6 +45,10 @@ export function createServer({ env = process.env, fetchImpl = fetch, modelsDir =
         return sendJson(res, 200, {
           models: MODELS.map(m => ({ id: m.id, label: m.label, enabled: !!ctx.keyFor(m.provider) })),
         });
+      }
+      if (path === '/api/fill' && req.method === 'POST') {
+        try { const [status, body] = await handleFill(req, ctx); return sendJson(res, status, body); }
+        catch (e) { return sendJson(res, e.status || 500, { error: e.message }); }
       }
       if (path.startsWith('/vendor/mediapipe/')) {
         return serveFile(res, join(ROOT, 'node_modules/@mediapipe/tasks-vision'), path.slice('/vendor/mediapipe/'.length));
