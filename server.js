@@ -1,0 +1,77 @@
+import http from 'node:http';
+import { createReadStream, existsSync, statSync, mkdirSync, writeFileSync } from 'node:fs';
+import { join, normalize, extname, dirname, sep } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { MODELS, PROVIDER_KEYS, FACE_MODEL_URL } from './config.js';
+import { loadEnv } from './server/env.js';
+
+const ROOT = dirname(fileURLToPath(import.meta.url));
+const MIME = {
+  '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript',
+  '.css': 'text/css', '.json': 'application/json', '.wasm': 'application/wasm',
+  '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.task': 'application/octet-stream',
+};
+
+function sendJson(res, status, obj) {
+  res.writeHead(status, { 'content-type': 'application/json' });
+  res.end(JSON.stringify(obj));
+}
+
+function serveFile(res, baseDir, relPath) {
+  const base = normalize(baseDir + sep);
+  const full = normalize(join(base, relPath));
+  if (!full.startsWith(base) || !existsSync(full) || !statSync(full).isFile()) {
+    res.writeHead(404); res.end('Not found'); return;
+  }
+  res.writeHead(200, { 'content-type': MIME[extname(full)] || 'application/octet-stream' });
+  createReadStream(full).pipe(res);
+}
+
+export function createServer({ env = process.env, fetchImpl = fetch, modelsDir = join(ROOT, 'models'), routes = [] } = {}) {
+  const ctx = { env, fetchImpl, modelsDir };
+  ctx.keyFor = provider => (ctx.env[PROVIDER_KEYS[provider]] || '').trim();
+
+  return http.createServer(async (req, res) => {
+    try {
+      const url = new URL(req.url, 'http://x');
+      let path;
+      try { path = decodeURIComponent(url.pathname); } catch { res.writeHead(400); return res.end(); }
+
+      for (const r of routes) {
+        if (r.method === req.method && r.path === path) return await r.handler(req, res, ctx);
+      }
+      if (path === '/api/config') {
+        return sendJson(res, 200, {
+          models: MODELS.map(m => ({ id: m.id, label: m.label, enabled: !!ctx.keyFor(m.provider) })),
+        });
+      }
+      if (path.startsWith('/vendor/mediapipe/')) {
+        return serveFile(res, join(ROOT, 'node_modules/@mediapipe/tasks-vision'), path.slice('/vendor/mediapipe/'.length));
+      }
+      if (path === '/models/face_landmarker.task') {
+        const file = join(ctx.modelsDir, 'face_landmarker.task');
+        if (!existsSync(file)) {
+          const r = await ctx.fetchImpl(FACE_MODEL_URL);
+          if (!r.ok) { res.writeHead(502); return res.end('Model muka gagal dimuat turun'); }
+          mkdirSync(ctx.modelsDir, { recursive: true });
+          writeFileSync(file, Buffer.from(await r.arrayBuffer()));
+        }
+        return serveFile(res, ctx.modelsDir, 'face_landmarker.task');
+      }
+      if (path.startsWith('/api/')) return sendJson(res, 404, { error: 'Tiada' });
+      return serveFile(res, join(ROOT, 'public'), path === '/' ? 'index.html' : path);
+    } catch (e) {
+      console.error(e);
+      if (!res.headersSent) sendJson(res, 500, { error: e.message });
+      else res.end();
+    }
+  });
+}
+
+export { sendJson };
+
+if (import.meta.url === pathToFileURL(process.argv[1] || '').href) {
+  const env = { ...loadEnv(join(ROOT, '.env')), ...process.env };
+  const port = Number(env.PORT || 5173);
+  createServer({ env }).listen(port, '127.0.0.1', () => console.log(`FotoLab: http://localhost:${port}`));
+}

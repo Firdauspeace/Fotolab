@@ -1,0 +1,12 @@
+{
+  "name": "fotolab",
+  "version": "0.1.0",
+  "description": "FotoLab - editor gambar peribadi",
+  "type": "module",
+  "main": "electron/main.cjs",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test test/*.test.js",
+    "e2e": "node test/e2e/run.mjs"
+  }
+}
