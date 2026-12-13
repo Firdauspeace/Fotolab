@@ -76,3 +76,11 @@ test('blendOriginal: original pixels are exact away from expanded edges, feather
   assert.ok(at(5, 5) > 0 && at(5, 5) < 200, `top edge feathered: ${at(5, 5)}`);
   assert.equal(at(0, 10), 200, 'left edge not expanded: no feather');
 });
+
+test('rotateFill: scale so a rotated photo covers its own box', async () => {
+  const { rotateFill } = await import('../public/js/core/frame.js');
+  assert.equal(rotateFill(300, 200, 0), 1);
+  const s = rotateFill(300, 200, 10), t = (10 * Math.PI) / 180;
+  near(s, Math.max((300 * Math.cos(t) + 200 * Math.sin(t)) / 300, (300 * Math.sin(t) + 200 * Math.cos(t)) / 200), 's');
+  near(rotateFill(300, 200, -10), s, 'symmetric');
+});

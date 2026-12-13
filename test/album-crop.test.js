@@ -40,3 +40,12 @@ test('faceBoxes turns stored face polygons into boxes', () => {
   assert.deepEqual(faceBoxes([{ oval: [[0.1, 0.2], [0.3, 0.2], [0.3, 0.5], [0.1, 0.5]], exclude: [] }]), [{ x: 0.1, y: 0.2, w: 0.19999999999999998, h: 0.5 - 0.2 }]);
   assert.deepEqual(faceBoxes(null), []);
 });
+
+test('adjustedCrop: zoom shrinks around the chosen centre, stays inside, keeps the slot aspect', async () => {
+  const { adjustedCrop } = await import('../public/js/core/album/crop.js');
+  const c = adjustedCrop(1.5, 1, { cx: 0.5, cy: 0.5, z: 2 });
+  assert.ok(Math.abs(c.w - 1 / 3) < 1e-9 && Math.abs(c.h - 0.5) < 1e-9, JSON.stringify(c));
+  assert.ok(Math.abs((c.w * 1.5) / c.h - 1) < 1e-9);
+  const e = adjustedCrop(1.5, 1, { cx: 0.99, cy: 0.01, z: 1 });
+  assert.ok(Math.abs(e.x + e.w - 1) < 1e-9 && e.y === 0, JSON.stringify(e));
+});

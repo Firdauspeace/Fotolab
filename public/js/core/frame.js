@@ -62,3 +62,10 @@ export function blendOriginal(out, orig, ox, oy, feather, sides) {
     }
   }
 }
+
+// Scale that makes a w x h photo rotated by `deg` cover its own w x h box (no empty corners).
+export function rotateFill(w, h, deg) {
+  if (!deg) return 1;
+  const t = Math.abs((deg * Math.PI) / 180), c = Math.cos(t), s = Math.sin(t);
+  return Math.max((w * c + h * s) / w, (w * s + h * c) / h);
+}

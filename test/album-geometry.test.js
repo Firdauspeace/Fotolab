@@ -53,3 +53,13 @@ test('albums saved with the old spread ids still open at the same size', () => {
   assert.equal(sizeById('8x24').id, '8x12');
   assert.equal(sizeById('nope'), SIZES[0]);
 });
+
+test('cover is one page plus bleed on every side', async () => {
+  const { coverPx, pageBox } = await import('../public/js/core/album/geometry.js');
+  const c = coverPx(sizeById('10x15'));
+  assert.equal(c.W, 4571); assert.equal(c.H, 3071);
+  // page trim boxes: cover is one page, a spread has two
+  const sp = spreadPx(sizeById('10x15'));
+  assert.deepEqual(pageBox(c, 'C'), { x: c.bleed, y: c.bleed, w: c.trimW, h: c.trimH });
+  assert.deepEqual(pageBox(sp, 'R'), { x: sp.bleed + sp.trimW / 2, y: sp.bleed, w: sp.trimW / 2, h: sp.trimH });
+});

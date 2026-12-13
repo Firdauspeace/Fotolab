@@ -33,3 +33,17 @@ export function pageRects(sp, side, tplId) {
     cy + (s.y + s.h) * ch - (s.y + s.h < 1 - 1e-9 ? g : 0),
   ));
 }
+
+// Cover: one page with bleed on every side.
+export function coverPx(size, dpi = 300, bleedMm = 3) {
+  const b = (bleedMm / 25.4) * dpi;
+  const trimW = (size.w / 2) * dpi, trimH = size.h * dpi;
+  return { W: Math.round(trimW + 2 * b), H: Math.round(trimH + 2 * b), bleed: b, dpi, trimW, trimH, cover: true };
+}
+
+// Trim box of one page in print pixels: side 'L' / 'R' of a spread, or 'C' for the cover.
+export function pageBox(sp, side) {
+  if (side === 'C') return { x: sp.bleed, y: sp.bleed, w: sp.trimW, h: sp.trimH };
+  const pw = sp.trimW / 2;
+  return { x: sp.bleed + (side === 'R' ? pw : 0), y: sp.bleed, w: pw, h: sp.trimH };
+}

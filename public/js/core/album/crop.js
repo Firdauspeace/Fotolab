@@ -24,3 +24,11 @@ export function smartCrop(imgAspect, faces, slotAspect) {
   }
   return { x: clamp(cx - w / 2, 0, 1 - w), y: clamp(y, 0, 1 - h), w, h };
 }
+
+// Owner's own crop in a slot: centre (cx, cy) in image units and zoom z >= 1 over the largest crop of the slot's aspect.
+export function adjustedCrop(imgAspect, slotAspect, { cx, cy, z }) {
+  const w0 = slotAspect >= imgAspect ? 1 : slotAspect / imgAspect;
+  const h0 = slotAspect >= imgAspect ? imgAspect / slotAspect : 1;
+  const w = w0 / Math.max(1, z), h = h0 / Math.max(1, z);
+  return { x: clamp(cx - w / 2, 0, 1 - w), y: clamp(cy - h / 2, 0, 1 - h), w, h };
+}
