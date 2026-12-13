@@ -13,13 +13,9 @@ Editor gambar peribadi untuk kerja harian photographer:
 
 ## Mula guna (dalam browser)
 
-1. Install **Node.js** (versi 20 ke atas) dari https://nodejs.org. Sekali sahaja.
-2. Buka folder `fotolab` dalam Terminal / Command Prompt, kemudian taip:
-   ```bash
-   npm install      # sekali sahaja
-   npm start
-   ```
-3. Buka **http://localhost:5173** dalam Chrome atau Edge.
+1. Pasang **Node.js** (versi LTS) dari https://nodejs.org. Sekali sahaja.
+2. Extract `FotoLab.zip` ke mana-mana folder (contoh `Documents\FotoLab`).
+3. Double-click **`Mula FotoLab.bat`** (Windows) atau **`Mula FotoLab.command`** (Mac). App terbuka sendiri dalam browser di **http://localhost:5173**. Jangan tutup tetingkap hitam tu selagi guna app.
 4. Tekan **⚙** (kanan atas), kemudian isi API key:
    - **Nano Banana**: key Google Gemini dari https://aistudio.google.com/apikey
    - **Flux**: key fal.ai dari https://fal.ai/dashboard/keys
@@ -100,6 +96,9 @@ Album disimpan dalam browser, jadi masih ada bila app dibuka semula. Gambar dala
 - Luruskan: muka yang dikesan untuk crop auto dikira dari gambar sebelum diluruskan, jadi kedudukannya lari sikit kalau sudut besar.
 
 ## Untuk developer
+
+Dari source: `npm install --omit=dev` kemudian `npm start`. Ujian: `npm test` dan `npm run e2e`.
+
 
 ```bash
 npm install
