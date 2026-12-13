@@ -70,12 +70,13 @@ export default async function ({ page, base, fx, shots }) {
   assert.deepEqual(await slotNames(page), after);
   assert.equal(await page.locator('#album-stage .page-R').getAttribute('data-tpl'), tpl1);
 
-  // export: one full-size JPEG per spread (12x36 at 300 DPI + 3 mm bleed)
+  // export: one full-size JPEG per spread (default 10x15 pages = 10x30 spread, 300 DPI + 3 mm bleed)
+  assert.equal(await page.locator('#album-size').inputValue(), '10x15');
   const downloads = [];
   page.on('download', d => downloads.push(d));
   await page.click('#album-export');
   await page.waitForFunction(() => [...document.querySelectorAll('.toast')].some(t => /spread siap/.test(t.textContent)), null, { timeout: 120_000 });
   await page.waitForTimeout(500);
   assert.deepEqual(downloads.map(d => d.suggestedFilename()).sort(), ['album_spread_01.jpg', 'album_spread_02.jpg']);
-  for (const d of downloads) assert.deepEqual(jpegSize(readFileSync(await d.path())), [10871, 3671]);
+  for (const d of downloads) assert.deepEqual(jpegSize(readFileSync(await d.path())), [9071, 3071]);
 }

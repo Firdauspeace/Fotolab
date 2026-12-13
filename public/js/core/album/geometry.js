@@ -1,12 +1,11 @@
 // Spread geometry in print pixels.
 import { tplById } from './layout.js';
 
-export const SIZES = [
-  { id: '12x36', w: 36, h: 12, label: '12×36 inci' },
-  { id: '12x30', w: 30, h: 12, label: '12×30 inci' },
-  { id: '10x30', w: 30, h: 10, label: '10×30 inci' },
-  { id: '8x24', w: 24, h: 8, label: '8×24 inci' },
-];
+// Named by page size (landscape pages, as photographers order them); w x h is the open spread (two pages).
+const P = (h, pw) => ({ id: `${h}x${pw}`, w: 2 * pw, h, label: `${h}×${pw} inci (spread ${h}×${2 * pw})` });
+export const SIZES = [P(10, 15), P(10, 18), P(8, 12), P(12, 18), P(12, 15)];
+const OLD_IDS = { '12x36': '12x18', '12x30': '12x15', '10x30': '10x15', '8x24': '8x12' }; // albums saved before sizes were per page
+export const sizeById = id => SIZES.find(s => s.id === (OLD_IDS[id] ?? id)) ?? SIZES[0];
 export const MARGIN_IN = 0.4, GUTTER_IN = 0.15;
 
 export function spreadPx(size, dpi = 300, bleedMm = 3) {

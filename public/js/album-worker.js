@@ -1,12 +1,12 @@
 // Renders one album spread at full print size: {album, index, info, quality} -> {blob} | {error}.
 import { getPhoto } from './store.js';
 import { decode, renderRecipe } from './render-browser.js';
-import { SIZES, spreadPx } from './core/album/geometry.js';
+import { sizeById, spreadPx } from './core/album/geometry.js';
 import { drawSpread } from './album-render.js';
 
 self.onmessage = async ({ data: { album, index, info, quality = 0.95 } }) => {
   try {
-    const sp = spreadPx(SIZES.find(s => s.id === album.size) ?? SIZES[0]);
+    const sp = spreadPx(sizeById(album.size));
     const c = new OffscreenCanvas(sp.W, sp.H), g = c.getContext('2d');
     g.imageSmoothingQuality = 'high';
     await drawSpread(g, sp, 1, album.spreads[index], new Map(Object.entries(info)), async (id, maxSide) => {

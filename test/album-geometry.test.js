@@ -1,14 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { SIZES, spreadPx, pageRects, pageAspect } from '../public/js/core/album/geometry.js';
+import { SIZES, sizeById, spreadPx, pageRects, pageAspect } from '../public/js/core/album/geometry.js';
 import { TEMPLATES } from '../public/js/core/album/layout.js';
 
-const s1236 = SIZES.find(s => s.id === '12x36');
+const s1236 = sizeById('12x18');
 
 test('12x36 at 300 DPI with 3 mm bleed is 10871x3671', () => {
   const sp = spreadPx(s1236);
   assert.equal(sp.W, 10871); assert.equal(sp.H, 3671);
-  assert.deepEqual(SIZES.map(s => s.id), ['12x36', '12x30', '10x30', '8x24']);
 });
 
 test('no slot crosses the spine', () => {
@@ -37,4 +36,20 @@ test('normal pages keep the margin and a 45 px gutter', () => {
 
 test('pageAspect is the content box ratio', () => {
   assert.ok(Math.abs(pageAspect(s1236) - (17.2 / 11.2)) < 1e-9);
+});
+
+test('sizes are named by page (landscape); the spread is two pages wide', () => {
+  assert.deepEqual(SIZES.map(s => s.id), ['10x15', '10x18', '8x12', '12x18', '12x15']);
+  assert.deepEqual(SIZES.map(s => [s.w, s.h]), [[30, 10], [36, 10], [24, 8], [36, 12], [30, 12]]);
+  assert.equal(SIZES[0].label, '10×15 inci (spread 10×30)');
+  const sp = spreadPx(sizeById('10x15'));
+  assert.equal(sp.W, 9071); assert.equal(sp.H, 3071);
+});
+
+test('albums saved with the old spread ids still open at the same size', () => {
+  assert.equal(sizeById('12x36').id, '12x18');
+  assert.equal(sizeById('12x30').id, '12x15');
+  assert.equal(sizeById('10x30').id, '10x15');
+  assert.equal(sizeById('8x24').id, '8x12');
+  assert.equal(sizeById('nope'), SIZES[0]);
 });

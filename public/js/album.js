@@ -8,7 +8,7 @@ import { photoTime } from './core/exif.js';
 import { faceBoxes } from './core/album/crop.js';
 import { sharpness, signature, collapseBursts, groupMoments } from './core/album/select.js';
 import { buildAlbum, nextTemplate } from './core/album/layout.js';
-import { SIZES, spreadPx, pageAspect } from './core/album/geometry.js';
+import { SIZES, sizeById, spreadPx, pageAspect } from './core/album/geometry.js';
 import { drawSpread, spreadSlots } from './album-render.js';
 
 const view = $('#view-album');
@@ -49,7 +49,7 @@ view.innerHTML = `
   </main>`;
 
 let album = null, cur = 0, source = 'all', sizeId = SIZES[0].id;
-const size = () => SIZES.find(s => s.id === (album?.size ?? sizeId)) ?? SIZES[0];
+const size = () => sizeById(album?.size ?? sizeId);
 
 // ---- photo info and preview images ----
 const info = () => new Map([...lib.photos.values()].map(p => [p.id, { aspect: p.aspect || 1.5, faces: p.recipe.faces ?? p.faces ?? [] }]));

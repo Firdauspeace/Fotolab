@@ -44,7 +44,7 @@ Semua edit tak memusnahkan fail asal. Fail asal tak pernah diubah. Export mengha
 ### Tab Album
 
 1. Pilih **Semua** gambar, atau **Dipilih** (pilih dulu di tab Gambar).
-2. Pilih **Saiz album**: 12×36, 12×30, 10×30 atau 8×24 inci (saiz spread terbuka).
+2. Pilih **Saiz album** ikut saiz satu halaman (landscape): **10×15**, **10×18**, **8×12**, 12×18 atau 12×15 inci. Spread terbuka ialah dua halaman, contohnya 10×15 jadi spread 10×30.
 3. Tekan **Susun auto**. App akan:
    - susun gambar ikut **masa diambil** (dari data kamera);
    - pecahkan kepada **babak** bila ada jarak lebih 20 minit (contoh akad, sanding, makan);
@@ -57,7 +57,7 @@ Semua edit tak memusnahkan fail asal. Fail asal tak pernah diubah. Export mengha
    - Halakan tetikus ke halaman, tekan **Tukar layout** untuk cuba susunan lain.
    - Klik spread di bawah untuk lompat, atau kekunci ← →.
    - **Susun semula** untuk mula dari awal (perubahan tangan akan hilang).
-5. Tekan **Export album**: satu fail JPEG setiap spread (`album_spread_01.jpg`, `02`, …), 300 DPI, dengan **bleed 3 mm** di setiap tepi. Untuk 12×36 saiznya 10871×3671 px.
+5. Tekan **Export album**: satu fail JPEG setiap spread (`album_spread_01.jpg`, `02`, …), 300 DPI, dengan **bleed 3 mm** di setiap tepi. Untuk album 10×15 (spread 10×30) saiznya 9071×3071 px.
 
 Album disimpan dalam browser, jadi masih ada bila app dibuka semula. Gambar dalam album guna versi yang dah diedit (preset, retouch, AI fill).
 
