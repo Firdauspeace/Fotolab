@@ -4,16 +4,18 @@ import { sharpness, signature, collapseBursts, groupMoments } from '../public/js
 import { boxBlur } from '../public/js/core/retouch.js';
 import { makeImg, rng } from './helpers.js';
 
-const pattern = seed => { const r = rng(seed); return makeImg(64, 64, (x, y) => { const v = ((x >> 3) + (y >> 3)) % 2 ? 220 : 30; const n = r() * 10; return [v + n, v + n, v + n]; }); };
+// 256 px with 32 px checks: like a 480 px thumbnail, where a little blur barely moves the 32x32 signature
+const S = 256;
+const pattern = seed => { const r = rng(seed); return makeImg(S, S, (x, y) => { const v = ((x >> 5) + (y >> 5)) % 2 ? 220 : 30; const n = r() * 10; return [v + n, v + n, v + n]; }); };
 const blurred = img => {
   const out = { ...img, data: Uint8ClampedArray.from(img.data) };
   for (let c = 0; c < 3; c++) {
-    const a = new Float32Array(64 * 64); for (let i = 0; i < a.length; i++) a[i] = out.data[i * 4 + c];
-    boxBlur(a, 64, 64, 3); for (let i = 0; i < a.length; i++) out.data[i * 4 + c] = a[i];
+    const a = new Float32Array(S * S); for (let i = 0; i < a.length; i++) a[i] = out.data[i * 4 + c];
+    boxBlur(a, S, S, 3); for (let i = 0; i < a.length; i++) out.data[i * 4 + c] = a[i];
   }
   return out;
 };
-const other = () => makeImg(64, 64, (x, y) => [x * 4, 255 - y * 4, 128]);
+const other = () => makeImg(S, S, (x, y) => [x, 255 - y, 128]);
 const MIN = 60_000;
 
 test('blurred image is less sharp', () => {
