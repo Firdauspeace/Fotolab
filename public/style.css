@@ -89,8 +89,8 @@ main#library { flex: 1; overflow: auto; position: relative; padding: 20px 24px; 
 .stage canvas.overlay { position: absolute; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none; cursor: crosshair; }
 .stage .tag { position: absolute; top: 12px; left: 12px; background: #0B0B0ECC; padding: 4px 10px; border-radius: 6px; font-size: 12px; font-weight: 600; }
 .ed-side { width: 360px; flex: none; background: var(--panel); border-left: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; }
-.ed-tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-bottom: 1px solid var(--line); }
-.ed-tabs button { border: 0; border-radius: 0; background: transparent; min-height: 52px; color: var(--dim); font-weight: 600; border-bottom: 2px solid transparent; }
+.ed-tabs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border-bottom: 1px solid var(--line); }
+.ed-tabs button { border: 0; border-radius: 0; background: transparent; min-height: 52px; color: var(--dim); font-weight: 600; padding: 0 6px; font-size: 13px; border-bottom: 2px solid transparent; }
 .ed-tabs button.on { color: var(--text); border-bottom-color: var(--blue); }
 .ed-panel { padding: 22px; display: flex; flex-direction: column; gap: 16px; overflow: auto; }
 .badge-blue { align-self: flex-start; font-size: 13px; font-weight: 600; color: var(--blue-text); background: var(--blue-soft); padding: 6px 10px; border-radius: 8px; }
@@ -174,3 +174,9 @@ select { font: inherit; color: var(--text); background: var(--card); border: 1px
 .pthumb.on { border-color: var(--blue); outline: 2px solid var(--blue); }
 .tile.rejected canvas { opacity: .35; }
 .tile.rejected .name::before { content: "Dibuang · "; color: var(--red-text); font-weight: 600; }
+.ratios { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.ratios button { min-height: 36px; font-size: 13px; }
+.ratios button.on { background: var(--blue-soft); border-color: var(--blue); color: var(--blue-text); }
+#panel-compose .seg button { flex: 1; }
+#panel-compose textarea { min-height: 60px; }
+#ed-canvas.movable { cursor: move; touch-action: none; }

@@ -10,6 +10,7 @@ import { sharpness, signature, collapseBursts, groupMoments } from './core/album
 import { buildAlbum, nextTemplate } from './core/album/layout.js';
 import { SIZES, sizeById, spreadPx, pageAspect } from './core/album/geometry.js';
 import { drawSpread, spreadSlots } from './album-render.js';
+import { frameAspect, mapFaces } from './core/frame.js';
 
 const view = $('#view-album');
 view.innerHTML = `
@@ -52,7 +53,9 @@ let album = null, cur = 0, source = 'all', sizeId = SIZES[0].id;
 const size = () => sizeById(album?.size ?? sizeId);
 
 // ---- photo info and preview images ----
-const info = () => new Map([...lib.photos.values()].map(p => [p.id, { aspect: p.aspect || 1.5, faces: p.recipe.faces ?? p.faces ?? [] }]));
+// aspect and faces as the photo looks after its Komposisi (crop / expansion)
+const shape = p => ({ aspect: frameAspect(p.aspect || 1.5, p.recipe.frame), faces: mapFaces(p.recipe.faces ?? p.faces ?? [], p.recipe.frame) });
+const info = () => new Map([...lib.photos.values()].map(p => [p.id, shape(p)]));
 const previews = new Map(); // key -> Promise<canvas>, oldest first
 const MAX_PREVIEWS = 150;    // ~0.6 MB each
 const recipeKey = (id, r) => `${id}|${r.presetId}|${r.amount}|${JSON.stringify(r.retouch)}|${r.fills?.length ?? 0}|${r.faces?.length ?? -1}`;
@@ -190,9 +193,9 @@ async function analyse(id) {
     const c = new OffscreenCanvas(bmp.width, bmp.height), g = c.getContext('2d', { willReadFrequently: true });
     g.drawImage(bmp, 0, 0);
     const img = g.getImageData(0, 0, c.width, c.height);
-    const faces = faceBoxes(p.recipe.faces ?? p.faces ?? []);
+    const { aspect, faces: framed } = shape(p), faces = faceBoxes(framed);
     // Only photos with a camera time can be a burst: file dates of copied files are seconds apart for unrelated shots.
-    return { id, time: photoTime(p), aspect: p.aspect, sharp: sharpness(img), sig: p.time != null ? signature(img) : null,
+    return { id, time: photoTime(p), aspect, sharp: sharpness(img), sig: p.time != null ? signature(img) : null,
       faceArea: faces.reduce((a, f) => a + f.w * f.h, 0), faces: faces.length };
   } finally { bmp.close(); }
 }

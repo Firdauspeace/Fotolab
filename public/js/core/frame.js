@@ -43,3 +43,22 @@ export function framedSize(W, H, f, maxSide = 0) {
   const s = maxSide ? Math.min(1, maxSide / Math.max(fw, fh)) : 1;
   return { w: Math.max(1, Math.round(fw * s)), h: Math.max(1, Math.round(fh * s)), s };
 }
+
+// Put the original (already edited) pixels into the output at (ox, oy). On expanded sides the
+// last `feather` px fade into the AI picture underneath; elsewhere the original is copied exactly.
+export function blendOriginal(out, orig, ox, oy, feather, sides) {
+  const { width: W, height: H } = orig;
+  for (let y = 0; y < H; y++) {
+    const oy2 = y + oy; if (oy2 < 0 || oy2 >= out.height) continue;
+    for (let x = 0; x < W; x++) {
+      const ox2 = x + ox; if (ox2 < 0 || ox2 >= out.width) continue;
+      let d = Infinity;
+      if (sides.l) d = Math.min(d, x); if (sides.r) d = Math.min(d, W - 1 - x);
+      if (sides.t) d = Math.min(d, y); if (sides.b) d = Math.min(d, H - 1 - y);
+      const a = feather > 0 ? Math.min(1, (d + 0.5) / feather) : 1;
+      const i = (y * W + x) * 4, j = (oy2 * out.width + ox2) * 4;
+      for (let c = 0; c < 3; c++) out.data[j + c] = a * orig.data[i + c] + (1 - a) * out.data[j + c];
+      out.data[j + 3] = 255;
+    }
+  }
+}

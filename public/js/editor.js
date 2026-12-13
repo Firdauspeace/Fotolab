@@ -5,6 +5,7 @@ import { detectFaces } from './faces.js';
 import { setRecipe, photos } from './library.js';
 import { $, toast } from './ui.js';
 import { presets } from './presets-ui.js';
+import { RATIOS, cropFrame, expandFrame, moveFrame, isExpand, frameAspect, framedSize } from './core/frame.js';
 
 const PREVIEW = 1600;
 let st = null; // editor state
@@ -28,6 +29,7 @@ const html = `
     <div class="ed-tabs" role="tablist">
       <button id="tab-color" role="tab" class="on">Warna</button>
       <button id="tab-skin" role="tab">Kulit</button>
+      <button id="tab-compose" role="tab">Komposisi</button>
       <button id="tab-fill" role="tab">AI Fill</button>
     </div>
     <section class="ed-panel" id="panel-color">
@@ -40,6 +42,32 @@ const html = `
       <label class="slider"><span>Licin <output id="ed-smooth-out">0</output></span><input id="ed-smooth" type="range" min="0" max="100" value="0"></label>
       <label class="slider"><span>Tekstur kulit <output id="ed-detail-out">50</output></span><input id="ed-detail" type="range" min="0" max="100" value="50"></label>
       <p class="dim">Mata, kening dan bibir tak disentuh.</p>
+    </section>
+    <section class="ed-panel" id="panel-compose" hidden>
+      <div class="step"><span class="st">Nisbah</span>
+        <div class="ratios" id="ed-ratios">${RATIOS.map(([l]) => `<button data-r="${l}">${l}</button>`).join('')}</div></div>
+      <div class="seg" role="group" aria-label="Cara">
+        <button id="ed-mode-crop" class="on">Crop</button><button id="ed-mode-expand">Luaskan guna AI</button>
+      </div>
+      <div id="ed-crop-box" class="step">
+        <button id="ed-crop-auto" class="outline">Crop auto</button>
+        <label class="slider"><span>Saiz <output id="ed-size-out">100%</output></span><input id="ed-size" type="range" min="40" max="100" value="100"></label>
+        <p class="dim">Seret atas gambar untuk alih kotak crop. Muka diletak di garis 1/3 atas.</p>
+      </div>
+      <div id="ed-expand-box" class="step" hidden>
+        <label class="slider"><span>Kedudukan gambar</span><input id="ed-pos" type="range" min="0" max="100" value="50"></label>
+        <p class="dim">Seret gambar dalam kanvas untuk alih. AI isi kawasan berjalur.</p>
+        <p id="ed-expand-note" class="dim">Pilih nisbah yang lain daripada gambar asal.</p>
+        <textarea id="ed-expand-prompt" placeholder="Tak wajib. Contoh: sambung dewan dan lampu"></textarea>
+        <select id="ed-model2" aria-label="Pilih AI"></select>
+        <div class="two">
+          <button id="ed-expand-gen" class="primary big" style="grid-column: 1 / -1">Generate</button>
+          <button id="ed-expand-accept" class="primary" hidden>Terima</button>
+          <button id="ed-expand-retry" class="outline" hidden>Cuba lagi</button>
+          <button id="ed-expand-cancel" class="outline" hidden style="grid-column: 1 / -1">Batal</button>
+        </div>
+      </div>
+      <button id="ed-compose-reset" class="danger">Buang komposisi</button>
     </section>
     <section class="ed-panel" id="panel-fill" hidden>
       <div class="step"><span class="st"><b>1</b>Conteng kawasan atas gambar</span>
@@ -72,7 +100,8 @@ export async function openEditor(id) {
   const full = await decode(p.blob);
   const s = Math.min(1, PREVIEW / Math.max(full.width, full.height));
   const preview = await createImageBitmap(full, { resizeWidth: Math.round(full.width * s), resizeHeight: Math.round(full.height * s), resizeQuality: 'high' });
-  st = { id, full, preview, recipe: clone(p.recipe), pending: null, erase: false, seq: 0, before: false };
+  st = { id, full, preview, recipe: clone(p.recipe), pending: null, pendingExpand: null, erase: false, seq: 0, before: false, tab: 'color', aspect: preview.width / preview.height };
+  initCompose();
   const cv = $('#ed-canvas'), ov = $('#ed-overlay');
   cv.width = ov.width = preview.width; cv.height = ov.height = preview.height;
   if (st.recipe.retouch) { $('#ed-smooth').value = st.recipe.retouch.smooth; $('#ed-detail').value = st.recipe.retouch.detail; }
@@ -116,25 +145,32 @@ async function findFaces() {
 
 async function loadModels() {
   const { models } = await (await fetch('/api/config')).json();
-  const sel = $('#ed-model');
-  sel.replaceChildren(...models.map(m => {
-    const o = new Option(m.enabled ? m.label : `${m.label} (tiada API key)`, m.id);
-    o.disabled = !m.enabled; return o;
-  }));
+  if (!st) return;
   const first = models.find(m => m.enabled);
-  if (first) sel.value = first.id;
+  for (const sel of [$('#ed-model'), $('#ed-model2')]) {
+    sel.replaceChildren(...models.map(m => {
+      const o = new Option(m.enabled ? m.label : `${m.label} (tiada API key)`, m.id);
+      o.disabled = !m.enabled; return o;
+    }));
+    if (first) sel.value = first.id;
+  }
 }
 
 async function draw(showBefore = st?.before ?? false) {
   const cv = $('#ed-canvas'); if (!cv || !st) return;
   const my = ++st.seq;
   cv.dataset.busy = '1';
-  const recipe = st.pending ? { ...st.recipe, fills: [...st.recipe.fills, st.pending] } : st.recipe;
+  const recipe = effective();
   const mine = st;
   let out;
-  try { out = showBefore ? st.preview : await renderRecipe(st.preview, recipe, 0); }
-  catch (e) { if (st === mine) toast('Gagal render: ' + e.message, { error: true }); return; }
+  try {
+    if (showBefore) out = st.preview;
+    else if (st.tab === 'fill') out = await renderRecipe(st.preview, { ...recipe, frame: null, expand: null }, 0); // fills are painted on the whole photo
+    else if (st.tab === 'compose') out = await composeView();
+    else out = await renderRecipe(st.preview, recipe, 0);
+  } catch (e) { if (st === mine) toast('Gagal render: ' + e.message, { error: true }); return; }
   if (st !== mine || my !== st.seq) return;
+  if (cv.width !== out.width || cv.height !== out.height) { cv.width = out.width; cv.height = out.height; }
   cv.getContext('2d').drawImage(out, 0, 0);
   cv.dataset.rendered = '1';
   cv.dataset.busy = '0';
@@ -271,12 +307,16 @@ function setBefore(on) {
   draw(on);
 }
 function setTab(t) {
-  for (const k of ['color', 'skin', 'fill']) {
+  st.tab = t;
+  for (const k of ['color', 'skin', 'compose', 'fill']) {
     $(`#tab-${k}`).classList.toggle('on', k === t);
     $(`#tab-${k}`).setAttribute('aria-selected', String(k === t));
     $(`#panel-${k}`).hidden = k !== t;
   }
   $('#ed-overlay').hidden = t !== 'fill';
+  $('#ed-canvas').classList.toggle('movable', t === 'compose');
+  if (t === 'compose') composeUi();
+  draw();
 }
 
 function wire() {
@@ -284,7 +324,8 @@ function wire() {
   document.addEventListener('keydown', onKey); document.addEventListener('keyup', onKeyUp);
   $('#ed-before').onclick = () => setBefore(true);
   $('#ed-after').onclick = () => setBefore(false);
-  for (const k of ['color', 'skin', 'fill']) $(`#tab-${k}`).onclick = () => setTab(k);
+  for (const k of ['color', 'skin', 'compose', 'fill']) $(`#tab-${k}`).onclick = () => setTab(k);
+  wireCompose();
   const colorChanged = async () => {
     st.recipe.presetId = $('#ed-preset').value || null;
     st.recipe.amount = +$('#ed-amount').value / 100;
@@ -308,3 +349,170 @@ function wire() {
 }
 
 export const isOpen = () => !!st && photos.has(st.id);
+
+// ---- komposisi: crop and AI expansion ----
+// recipe shown everywhere outside the AI Fill tab, including what is waiting for Terima
+function effective() {
+  let r = st.pending ? { ...st.recipe, fills: [...st.recipe.fills, st.pending] } : st.recipe;
+  if (st.pendingExpand) r = { ...r, frame: st.pendingExpand.frame, expand: st.pendingExpand };
+  return r;
+}
+const sameFrame = (a, b) => !!a && !!b && ['x', 'y', 'w', 'h'].every(k => Math.abs(a[k] - b[k]) < 1e-6);
+const ratioOf = label => RATIOS.find(r => r[0] === label)?.[1] ?? null;
+const faces = () => st.recipe.faces || [];
+
+function initCompose() {
+  const f = st.recipe.frame, a = st.aspect;
+  const c = { mode: f && isExpand(f) ? 'expand' : 'crop', ratio: 'Asal', size: 1, pos: 0.5, draft: null };
+  if (f) {
+    const fa = frameAspect(a, f);
+    c.ratio = RATIOS.slice(1).reduce((b, r) => (Math.abs(Math.log(r[1] / fa)) < Math.abs(Math.log(ratioOf(b) / fa)) ? r[0] : b), '1:1');
+    if (c.mode === 'crop') c.size = Math.min(1, f.w / cropFrame(a, ratioOf(c.ratio), faces(), 1).w);
+    else { c.draft = f; c.pos = f.w > 1 ? -f.x / (f.w - 1) : f.h > 1 ? -f.y / (f.h - 1) : 0.5; }
+  }
+  st.compose = c;
+}
+
+function composeUi() {
+  const c = st.compose;
+  for (const b of $('#ed-ratios').children) b.className = b.dataset.r === c.ratio ? 'on' : '';
+  $('#ed-mode-crop').classList.toggle('on', c.mode === 'crop');
+  $('#ed-mode-expand').classList.toggle('on', c.mode === 'expand');
+  $('#ed-crop-box').hidden = c.mode !== 'crop';
+  $('#ed-expand-box').hidden = c.mode !== 'expand';
+  $('#ed-size').value = Math.round(c.size * 100); $('#ed-size-out').textContent = `${Math.round(c.size * 100)}%`;
+  $('#ed-size').disabled = $('#ed-crop-auto').disabled = c.ratio === 'Asal';
+  $('#ed-pos').value = Math.round(c.pos * 100);
+  const can = !!c.draft && isExpand(c.draft);
+  $('#ed-expand-note').hidden = can;
+  $('#ed-pos').disabled = !can;
+  $('#ed-expand-gen').disabled = !can;
+  const choosing = !!st.pendingExpand;
+  $('#ed-expand-gen').hidden = choosing;
+  for (const b of ['#ed-expand-accept', '#ed-expand-retry', '#ed-expand-cancel']) $(b).hidden = !choosing;
+}
+
+// apply the current ratio / mode / size: a crop goes straight into the recipe, an expansion waits for the AI
+function applyCompose({ keepCentre = false } = {}) {
+  const c = st.compose, r = ratioOf(c.ratio);
+  st.pendingExpand = null;
+  if (c.mode === 'crop') {
+    if (!r) { st.recipe.frame = null; st.recipe.expand = null; }
+    else {
+      let f = cropFrame(st.aspect, r, faces(), c.size);
+      const old = st.recipe.frame;
+      if (keepCentre && old && !isExpand(old)) f = moveFrame(f, old.x + old.w / 2 - (f.x + f.w / 2), old.y + old.h / 2 - (f.y + f.h / 2));
+      st.recipe.frame = f; st.recipe.expand = null;
+    }
+    save();
+  } else {
+    c.draft = r ? expandFrame(st.aspect, r, c.pos) : null;
+  }
+  composeUi(); draw();
+}
+
+async function composeView() {
+  const P = st.preview, c = st.compose;
+  const base = await renderRecipe(P, { ...st.recipe, fills: effective().fills, frame: null, expand: null }, 0);
+  if (c.mode === 'expand') {
+    const f = c.draft;
+    if (!f) return base;
+    if (st.pendingExpand) return renderRecipe(P, effective(), 0);
+    if (st.recipe.expand && sameFrame(st.recipe.frame, f)) return renderRecipe(P, st.recipe, 0);
+    const { w, h } = framedSize(P.width, P.height, f, 0);
+    const out = new OffscreenCanvas(w, h), g = out.getContext('2d');
+    g.fillStyle = '#26262E'; g.fillRect(0, 0, w, h);
+    g.strokeStyle = '#3A3A46'; g.lineWidth = Math.max(2, w / 150);
+    for (let i = -h; i < w; i += w / 25) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i + h, h); g.stroke(); }
+    g.drawImage(base, Math.round((-f.x / f.w) * w), Math.round((-f.y / f.h) * h));
+    return out;
+  }
+  const f = st.recipe.frame && !isExpand(st.recipe.frame) ? st.recipe.frame : null;
+  if (!f) return base;
+  const out = new OffscreenCanvas(base.width, base.height), g = out.getContext('2d');
+  g.drawImage(base, 0, 0);
+  const x = f.x * base.width, y = f.y * base.height, w = f.w * base.width, h = f.h * base.height;
+  g.fillStyle = 'rgba(0,0,0,0.6)';
+  g.beginPath(); g.rect(0, 0, base.width, base.height); g.rect(x, y, w, h); g.fill('evenodd');
+  g.strokeStyle = 'rgba(255,255,255,0.45)'; g.lineWidth = 1;
+  for (const k of [1, 2]) {
+    g.beginPath(); g.moveTo(x + (w * k) / 3, y); g.lineTo(x + (w * k) / 3, y + h); g.moveTo(x, y + (h * k) / 3); g.lineTo(x + w, y + (h * k) / 3); g.stroke();
+  }
+  g.strokeStyle = '#fff'; g.lineWidth = Math.max(2, base.width / 400); g.strokeRect(x, y, w, h);
+  return out;
+}
+
+async function generateExpand() {
+  const c = st.compose, f = c.draft;
+  if (!f || !isExpand(f)) return;
+  const modelId = $('#ed-model2').value;
+  if (!modelId) return toast('Tiada model aktif. Isi API key dalam Tetapan (⚙).', { error: true });
+  const F = st.full, { w, h } = framedSize(F.width, F.height, f, 1024);
+  const ox = Math.round((-f.x / f.w) * w), oy = Math.round((-f.y / f.h) * h);
+  const pw = Math.round(w / f.w), ph = Math.round(h / f.h);
+  const img = new OffscreenCanvas(w, h), g = img.getContext('2d');
+  g.filter = 'blur(24px)'; g.drawImage(F, 0, 0, w, h); g.filter = 'none';   // rough colours as a hint for the new area
+  g.drawImage(F, ox, oy, pw, ph);
+  const mc = new OffscreenCanvas(w, h), mg = mc.getContext('2d');
+  mg.fillStyle = '#fff'; mg.fillRect(0, 0, w, h); mg.fillStyle = '#000'; mg.fillRect(ox, oy, pw, ph);
+  const user = $('#ed-expand-prompt').value.trim();
+  const prompt = 'Extend the photo naturally into the white masked area (outpainting): continue the scene, lighting, perspective and grain seamlessly, do not add text or frames.' + (user ? ` ${user}` : '');
+  const btn = $('#ed-expand-gen');
+  btn.disabled = true; btn.innerHTML = '<span class="spinner"></span> Sedang jana…';
+  try {
+    const r = await fetch('/api/fill', {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ modelId, prompt, image: await toDataUrl(await toBlob(img)), mask: await toDataUrl(await toBlob(mc)) }),
+    });
+    const j = await r.json().catch(() => ({ error: `HTTP ${r.status}` }));
+    if (!r.ok || !j.image) throw new Error(j.error || 'Gagal');
+    if (!st || st.compose.draft !== f) return; // closed or moved meanwhile
+    const res = await createImageBitmap(await (await fetch(j.image)).blob());
+    const pc = new OffscreenCanvas(w, h);
+    pc.getContext('2d').drawImage(res, 0, 0, w, h); res.close();
+    st.pendingExpand = { frame: f, patchPng: await toBlob(pc), prompt: user, modelId };
+  } catch (e) {
+    toast(e.message, { error: true });
+  } finally {
+    if (st) { btn.textContent = 'Generate'; composeUi(); draw(); }
+  }
+}
+
+function wireCompose() {
+  $('#ed-ratios').onclick = e => { const b = e.target.closest('button'); if (b) { st.compose.ratio = b.dataset.r; applyCompose(); } };
+  $('#ed-mode-crop').onclick = () => { st.compose.mode = 'crop'; applyCompose(); };
+  $('#ed-mode-expand').onclick = () => { st.compose.mode = 'expand'; applyCompose(); };
+  $('#ed-crop-auto').onclick = () => applyCompose();
+  $('#ed-size').oninput = () => { st.compose.size = +$('#ed-size').value / 100; applyCompose({ keepCentre: true }); };
+  $('#ed-pos').oninput = () => { st.compose.pos = +$('#ed-pos').value / 100; applyCompose(); };
+  $('#ed-expand-gen').onclick = generateExpand;
+  $('#ed-expand-retry').onclick = () => { st.pendingExpand = null; generateExpand(); };
+  $('#ed-expand-cancel').onclick = () => { st.pendingExpand = null; composeUi(); draw(); };
+  $('#ed-expand-accept').onclick = async () => {
+    const pe = st.pendingExpand; if (!pe) return;
+    st.recipe.frame = pe.frame; st.recipe.expand = { patchPng: pe.patchPng, prompt: pe.prompt, modelId: pe.modelId };
+    st.pendingExpand = null; composeUi(); await draw(); await save();
+  };
+  $('#ed-compose-reset').onclick = async () => {
+    st.recipe.frame = null; st.recipe.expand = null; st.pendingExpand = null;
+    initCompose(); composeUi(); await draw(); await save();
+  };
+  // drag: move the crop box, or the photo inside the bigger canvas
+  const cv = $('#ed-canvas');
+  let last = null;
+  cv.onpointerdown = e => { if (st.tab !== 'compose' || st.pendingExpand) return; cv.setPointerCapture(e.pointerId); last = { x: e.clientX, y: e.clientY }; };
+  cv.onpointermove = e => {
+    if (!last) return;
+    const r = cv.getBoundingClientRect(), dx = (e.clientX - last.x) / r.width, dy = (e.clientY - last.y) / r.height;
+    last = { x: e.clientX, y: e.clientY };
+    const c = st.compose;
+    if (c.mode === 'crop' && st.recipe.frame && !isExpand(st.recipe.frame)) st.recipe.frame = moveFrame(st.recipe.frame, dx, dy);
+    else if (c.mode === 'expand' && c.draft && isExpand(c.draft)) {
+      c.draft = moveFrame(c.draft, -dx * c.draft.w, -dy * c.draft.h);
+      c.pos = c.draft.w > 1 ? -c.draft.x / (c.draft.w - 1) : -c.draft.y / (c.draft.h - 1);
+      composeUi();
+    } else return;
+    draw();
+  };
+  cv.onpointerup = cv.onpointercancel = () => { if (last && st.compose.mode === 'crop') save(); last = null; };
+}

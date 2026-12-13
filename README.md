@@ -4,6 +4,7 @@ Editor gambar peribadi untuk kerja harian photographer:
 
 - **Preset warna**: import preset Lightroom (`.xmp`) atau LUT (`.cube`), kemudian **Apply ke semua** pada ratusan gambar sekali gus.
 - **Retouch kulit**: slider *Licin* dan *Tekstur kulit*. Muka dikesan secara automatik, dan mata, kening serta bibir tak disentuh.
+- **Komposisi**: crop semula ikut nisbah (muka diletak cantik secara auto), atau luaskan gambar guna AI.
 - **Generative fill**: conteng kawasan, tulis prompt, pilih **Nano Banana** atau **Flux**. Bahagian gambar yang tak diconteng kekal sama.
 - **Pilih (culling)**: app tanda gambar kabur, mata tutup dan berulang. Awak semak laju guna papan kekunci.
 - **Smart album**: susun gambar jadi spread album secara automatik, siap untuk dicetak.
@@ -36,6 +37,8 @@ Guna Chrome atau Edge: kedua-duanya boleh simpan export terus ke folder yang awa
 | Apply pada sesetengah | Klik gambar (Ctrl/Shift untuk pilih banyak), tekan **Apply ke N dipilih** |
 | Edit satu gambar | Klik dua kali pada gambar |
 | Retouch kulit | Dalam editor, tab **Kulit**: slider *Licin* (dan *Tekstur kulit* untuk kekalkan liang kulit) |
+| Crop semula | Dalam editor, tab **Komposisi**: pilih nisbah (1:1, 4:5, 2:3, 3:2, 16:9), mod **Crop**. Seret kotak untuk alih, slider **Saiz** untuk zoom, **Crop auto** untuk mula semula |
+| Luaskan guna AI | Tab **Komposisi**, mod **Luaskan guna AI**: pilih nisbah, seret gambar dalam kanvas, prompt tak wajib, **Generate**, lepas tu **Terima** / **Cuba lagi** / **Batal** |
 | Generative fill | Dalam editor, tab **AI Fill**: conteng, tulis prompt, pilih AI, **Generate**, lepas tu **Terima** / **Cuba lagi** / **Batal** |
 | Banding sebelum/selepas | Butang **Sebelum / Selepas** di atas, atau kekunci `\` |
 | Export | **Export N gambar** (semua, atau yang dipilih sahaja), kemudian pilih folder |
@@ -75,6 +78,9 @@ Album disimpan dalam browser, jadi masih ada bila app dibuka semula. Gambar dala
 
 ## Had versi ni
 
+- **Luaskan guna AI**: AI pulangkan gambar sekitar 1000 px, jadi bahagian yang ditambah lebih lembut daripada gambar asal bila dicetak besar. Gambar asal sendiri tak diubah oleh AI. Kalau AI pulangkan nisbah lain, hasilnya diregang supaya muat.
+- Tab AI Fill tunjuk gambar penuh tanpa crop. Conteng di situ macam biasa; crop dan luaskan tetap diguna masa export.
+
 - **RAW (CR3, NEF, ARW) tak boleh dibuka.** Export dari kamera atau Lightroom jadi JPEG dulu.
 - **Sebahagian setting `.xmp` tak boleh ditiru**: Clarity, Texture, Dehaze, Sharpening, Vignette, Grain dan masking. App akan senaraikan setting yang dilangkau masa import. Warna, tone, HSL, curve dan color grading semua disokong.
 - Data EXIF (tarikh, kamera) tak disalin ke fail export. Orientasi gambar tetap betul.
@@ -87,7 +93,7 @@ Album disimpan dalam browser, jadi masih ada bila app dibuka semula. Gambar dala
 npm install
 npm start          # http://localhost:5173 (dalam browser)
 npm test           # unit test
-npm run e2e        # ujian dalam Chromium (library, editor, album, pick)
+npm run e2e        # ujian dalam Chromium (library, editor, album, pick, compose)
 npm run app        # versi desktop (Electron), pilihan
 npm run dist       # bina dist/FotoLab-<versi>-portable.exe, pilihan
 ```

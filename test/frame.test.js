@@ -64,3 +64,15 @@ test('framedSize: pixel size of the output, limited by maxSide', () => {
   const r = framedSize(3000, 2000, { x: 0, y: -0.625, w: 1, h: 2.25 }, 900);
   assert.deepEqual([r.w, r.h], [600, 900]); near(r.s, 0.2, 's');
 });
+
+test('blendOriginal: original pixels are exact away from expanded edges, feathered at them', async () => {
+  const { blendOriginal } = await import('../public/js/core/frame.js');
+  const mk = (w, h, v) => ({ width: w, height: h, data: new Uint8ClampedArray(w * h * 4).fill(v) });
+  const out = mk(10, 20, 0), orig = mk(10, 10, 200);
+  blendOriginal(out, orig, 0, 5, 4, { l: false, t: true, r: false, b: true });
+  const at = (x, y) => out.data[(y * 10 + x) * 4];
+  assert.equal(at(5, 0), 0, 'above the photo: AI');
+  assert.equal(at(5, 10), 200, 'middle of the photo: exact original');
+  assert.ok(at(5, 5) > 0 && at(5, 5) < 200, `top edge feathered: ${at(5, 5)}`);
+  assert.equal(at(0, 10), 200, 'left edge not expanded: no feather');
+});
