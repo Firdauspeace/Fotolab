@@ -2,21 +2,22 @@
 // full-size export (worker), so what the owner sees is what gets printed.
 import { pageRects, pageBox, spreadPx, coverPx, sizeById } from './core/album/geometry.js';
 import { smartCrop, faceBoxes, adjustedCrop } from './core/album/crop.js';
+import { FONTS } from './core/fonts.js';
 
-// ---- fonts (bundled, so text prints the same offline) ----
-export const FONTS = {
-  serif: { family: 'FL Serif', url: '/fonts/serif.woff2', weight: '600', label: 'Elegan' },
-  sans: { family: 'FL Sans', url: '/fonts/sans.woff2', weight: '500', label: 'Moden' },
-  script: { family: 'FL Script', url: '/fonts/script.woff2', weight: '400', label: 'Tangan' },
-};
-let fontsP = null;
-export function ensureFonts() {
-  return (fontsP ??= Promise.all(Object.values(FONTS).map(async f => {
+// ---- fonts (bundled, so text prints the same offline; each loads only when a text uses it) ----
+export { FONTS };
+const loaded = new Map();
+export function ensureFont(id) {
+  const f = FONTS[id] ?? FONTS.serif;
+  if (!loaded.has(f.id)) loaded.set(f.id, (async () => {
     const face = new FontFace(f.family, `url(${f.url})`, { weight: f.weight });
     await face.load();
     (self.document?.fonts ?? self.fonts).add(face);
-  })).catch(e => { fontsP = null; console.warn('fonts:', e); }));
+  })().catch(e => { loaded.delete(f.id); console.warn('font:', f.name, e); }));
+  return loaded.get(f.id);
 }
+export const fontsOf = sheet => [...new Set(sheet.pages.flatMap(p => (p.page.texts ?? []).map(t => t.font)))];
+export const ensureFonts = sheet => Promise.all(fontsOf(sheet).map(ensureFont));
 export const fontCss = (t, px) => { const f = FONTS[t.font] ?? FONTS.serif; return `${f.weight} ${px}px "${f.family}", serif`; };
 export const newText = cover => ({ text: 'Tajuk', x: 0.5, y: cover ? 0.82 : 0.5, font: 'serif', color: '#ffffff', size: 0.07 });
 
@@ -77,7 +78,7 @@ export async function drawSheet(ctx, sheet, scale, info, getImage) {
     const c = cropFor({ ...meta, aspect: iw / ih }, page, s.id, w / h);
     ctx.drawImage(img, c.x * iw, c.y * ih, c.w * iw, c.h * ih, x, y, w, h);
   }
-  if (sheet.pages.some(p => p.page.texts?.length)) await ensureFonts();
+  await ensureFonts(sheet);
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   sheet.pages.forEach(({ page }, pi) => {
     for (const t of page.texts ?? []) {

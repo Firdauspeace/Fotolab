@@ -73,7 +73,7 @@ Gambar *Dibuang* tak dipadam. Ia cuma tak masuk **Export** (bila export semua) d
    - Halakan tetikus ke halaman, tekan **Tukar layout** untuk cuba susunan lain.
    - Klik spread di bawah untuk lompat, atau kekunci ← →.
    - **Klik dua kali** gambar dalam spread untuk alih crop sendiri: seret untuk alih, scroll untuk zoom (1–4×). **Crop auto** untuk kembali, **Siap** atau Esc untuk keluar.
-   - **+ Teks** pada halaman: taip tulisan, pilih jenis (**Elegan**, **Moden**, **Tangan**), warna putih atau hitam, dan saiz. Seret teks untuk alih. **Buang teks** untuk padam.
+   - **+ Teks** pada halaman: taip tulisan, pilih satu dari **50 font** (tapis ikut **Tangan** untuk wedding, **Elegan** atau **Moden**), warna putih atau hitam, dan saiz. Seret teks untuk alih. **Buang teks** untuk padam.
    - **Susun semula** untuk mula dari awal (perubahan tangan akan hilang).
 5. **Cover** ialah item pertama dalam senarai di bawah. App pilih gambar terbaik yang ada muka. Tekan **Tukar gambar** untuk pilih lain, dan **+ Teks** untuk tajuk (contoh nama pengantin dan tarikh).
 6. Tekan **Export album**: `album_cover.jpg` (satu halaman) dan satu fail JPEG setiap spread (`album_spread_01.jpg`, `02`, …), 300 DPI, dengan **bleed 3 mm** di setiap tepi. Untuk album 10×15: cover 4571×3071 px, spread 9071×3071 px.
@@ -89,7 +89,7 @@ Album disimpan dalam browser, jadi masih ada bila app dibuka semula. Gambar dala
 - **Sebahagian setting `.xmp` tak boleh ditiru**: Clarity, Texture, Dehaze, Sharpening, Vignette, Grain dan masking. App akan senaraikan setting yang dilangkau masa import. Warna, tone, HSL, curve dan color grading semua disokong.
 - Data EXIF (tarikh, kamera) tak disalin ke fail export. Orientasi gambar tetap betul.
 - Album: cover satu halaman depan sahaja (tiada cover balut dengan tulang buku). Gambar tanpa masa kamera (contoh screenshot) disusun ikut tarikh fail, dan tak dikira sebagai burst.
-- Album: teks guna 3 jenis tulisan yang dibungkus dalam app. Belum boleh pilih font sendiri.
+- Album: 50 font dibungkus dalam app (Google Fonts, percuma untuk cetakan komersial). Belum boleh tambah font sendiri.
 - Luruskan: muka yang dikesan untuk crop auto dikira dari gambar sebelum diluruskan, jadi kedudukannya lari sikit kalau sudut besar.
 
 ## Untuk developer
