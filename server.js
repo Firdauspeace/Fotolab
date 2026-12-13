@@ -43,6 +43,16 @@ export function createServer({ env = process.env, fetchImpl = fetch, modelsDir =
       let path;
       try { path = decodeURIComponent(url.pathname); } catch { res.writeHead(400); return res.end(); }
 
+      if (path.startsWith('/api/')) {
+        // Only this app may use the API: blocks other websites (CSRF) and DNS rebinding from spending API credits.
+        const host = req.headers.host || '';
+        if (!/^(127\.0\.0\.1|localhost)(:\d+)?$/.test(host)) return sendJson(res, 403, { error: 'Host tak dibenarkan' });
+        const origin = req.headers.origin;
+        if (origin && origin !== 'fotolab://app' && origin !== `http://${host}`) return sendJson(res, 403, { error: 'Origin tak dibenarkan' });
+        if (req.method === 'POST' && !/^application\/json\b/.test(req.headers['content-type'] || '')) {
+          return sendJson(res, 415, { error: 'Perlu JSON' });
+        }
+      }
       for (const r of routes) {
         if (r.method === req.method && r.path === path) return await r.handler(req, res, ctx);
       }

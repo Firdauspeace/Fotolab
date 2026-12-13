@@ -81,12 +81,13 @@ async function findFaces() {
       st.recipe.faces = faces;
       await save();
     }
+    if (!st) return;
     const n = st.recipe.faces.length;
     label.textContent = n ? `${n} muka dikesan` : 'Tiada muka dikesan';
     $('#ed-smooth').disabled = $('#ed-detail').disabled = !n;
   } catch (e) {
     console.error(e);
-    label.textContent = 'Gagal kesan muka: ' + e.message;
+    if (st) label.textContent = 'Gagal kesan muka: ' + e.message;
   }
 }
 
@@ -106,21 +107,24 @@ async function draw(showBefore = false) {
   const my = ++st.seq;
   cv.dataset.busy = '1';
   const recipe = st.pending ? { ...st.recipe, fills: [...st.recipe.fills, st.pending] } : st.recipe;
-  const out = showBefore ? st.preview : await renderRecipe(st.preview, recipe, 0);
-  if (my !== st.seq) return;
+  const mine = st;
+  let out;
+  try { out = showBefore ? st.preview : await renderRecipe(st.preview, recipe, 0); }
+  catch (e) { if (st === mine) toast('Gagal render: ' + e.message, { error: true }); return; }
+  if (st !== mine || my !== st.seq) return;
   cv.getContext('2d').drawImage(out, 0, 0);
   cv.dataset.rendered = '1';
   cv.dataset.busy = '0';
 }
 
-let saveTimer;
 async function save() {
-  clearTimeout(saveTimer);
+  if (!st) return;
   const { id, recipe } = st;
   await setRecipe(id, clone(recipe));
 }
 const debounce = (fn, ms) => { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; };
 const retouchChanged = debounce(async () => {
+  if (!st) return; // editor closed while waiting
   const smooth = +$('#ed-smooth').value, detail = +$('#ed-detail').value;
   st.recipe.retouch = smooth > 0 ? { smooth, detail } : null;
   await draw(); save();

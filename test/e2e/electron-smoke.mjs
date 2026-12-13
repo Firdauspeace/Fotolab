@@ -20,6 +20,8 @@ await page.setInputFiles('#file-input', [fx('face.jpg'), fx('portrait-orient6.jp
 await page.locator('.tile[data-name="face.jpg"] canvas[data-ready]').waitFor();
 await page.setInputFiles('#preset-input', [fx('warm.cube')]);
 await page.click('#btn-apply-all');
+const saved = await page.evaluate(async () => (await fetch('/api/settings', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ falKey: 'test' }) })).json());
+assert.deepEqual(saved, { gemini: false, fal: true }, 'settings POST works inside the app');
 await page.dblclick('.tile[data-name="face.jpg"]');
 await page.locator('#ed-faces', { hasText: '1 muka dikesan' }).waitFor({ timeout: 60_000 });
 await page.keyboard.press('Escape');

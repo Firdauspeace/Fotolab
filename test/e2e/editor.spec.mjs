@@ -23,6 +23,13 @@ export default async function ({ page, base, fx, shots }) {
   await page.keyboard.press('Escape');
   await page.locator('#editor').waitFor({ state: 'hidden' });
 
+  // closing right after moving a slider must not throw
+  await page.dblclick('.tile[data-name="face.jpg"]');
+  await page.locator('#ed-faces', { hasText: '1 muka dikesan' }).waitFor({ timeout: 60_000 });
+  await page.locator('#ed-smooth').fill('40');
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(600);
+
   // no face
   await page.dblclick('.tile[data-name="landscape-blue.jpg"]');
   await page.locator('#ed-faces', { hasText: 'Tiada muka dikesan' }).waitFor({ timeout: 60_000 });

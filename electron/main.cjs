@@ -31,9 +31,10 @@ app.whenReady().then(async () => {
   protocol.handle('fotolab', req => {
     const u = new URL(req.url);
     const hasBody = !['GET', 'HEAD'].includes(req.method);
+    const headers = new Headers(req.headers); headers.delete('host');
     // Node's own fetch: talks to 127.0.0.1 directly, never through a system proxy
     return fetch(base + u.pathname + u.search, {
-      method: req.method, headers: req.headers, body: hasBody ? req.body : undefined, duplex: hasBody ? 'half' : undefined,
+      method: req.method, headers, body: hasBody ? req.body : undefined, duplex: hasBody ? 'half' : undefined,
     });
   });
 
