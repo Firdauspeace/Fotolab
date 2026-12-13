@@ -6,7 +6,7 @@ import { presetName } from './presets-ui.js';
 import { readCaptureTime } from './core/exif.js';
 
 export const photos = new Map(); // id -> {id, name, recipe, thumb, time, aspect, lastModified, added}
-const meta = p => ({ id: p.id, name: p.name, recipe: p.recipe, thumb: p.thumb, time: p.time, aspect: p.aspect, lastModified: p.lastModified, added: p.added });
+const meta = p => ({ id: p.id, name: p.name, recipe: p.recipe, thumb: p.thumb, time: p.time, aspect: p.aspect, faces: p.faces, lastModified: p.lastModified, added: p.added });
 export const selected = new Set();
 let order = [], anchor = null;
 const OK_TYPE = /^image\/(jpeg|png)$/, OK_EXT = /\.(jpe?g|png)$/i;

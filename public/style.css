@@ -117,3 +117,31 @@ dialog::backdrop { background: #000b; }
 dialog label { display: block; margin: 14px 0 6px; color: var(--dim); font-size: 13px; }
 dialog input { width: 100%; }
 dialog .btns { display: flex; justify-content: flex-end; gap: 8px; margin-top: 20px; }
+
+/* album */
+.side.album-side { border-left: 0; border-right: 1px solid var(--line); order: -1; width: 300px; }
+.field { display: flex; flex-direction: column; gap: 6px; }
+.label { font-size: 13px; color: var(--dim); }
+.field .seg button { flex: 1; }
+select { font: inherit; color: var(--text); background: var(--card); border: 1px solid var(--line2); border-radius: 10px; min-height: 40px; padding: 0 12px; }
+.small { font-size: 12px; margin: 0; }
+.album-main { flex: 1; min-width: 0; display: flex; flex-direction: column; padding: 20px 24px; }
+.album-work { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 14px; }
+.album-head { display: flex; align-items: center; gap: 10px; font-weight: 600; }
+.album-head button.icon { width: 36px; min-height: 36px; font-size: 18px; }
+.album-wrap { flex: 1; min-height: 0; display: grid; place-items: center; }
+.album-stage { position: relative; box-shadow: 0 10px 40px #000c; }
+.album-stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.album-stage::after { content: ""; position: absolute; top: 0; bottom: 0; left: 50%; width: 1px; background: #0002; pointer-events: none; }
+.page { position: absolute; top: 0; bottom: 0; }
+.slot { position: absolute; cursor: grab; touch-action: none; }
+.slot:hover { outline: 2px solid #2563EB99; outline-offset: -2px; }
+.slot.dragging { outline: 2px solid var(--blue); outline-offset: -2px; opacity: .6; cursor: grabbing; }
+.slot.target { outline: 3px solid var(--red); outline-offset: -3px; }
+.relayout { position: absolute; z-index: 2; bottom: 12px; left: 50%; transform: translateX(-50%); min-height: 30px; padding: 0 12px; font-size: 12px; font-weight: 600; background: #0B0B0ECC; border-color: transparent; opacity: 0; transition: opacity .15s; }
+.page:hover .relayout, .relayout:focus-visible { opacity: 1; }
+.album-strip { display: flex; gap: 10px; overflow-x: auto; padding: 4px 2px 6px; flex: none; }
+.spread-thumb { flex: none; flex-direction: column; gap: 4px; padding: 6px; min-height: 0; background: var(--card); border: 2px solid transparent; }
+.spread-thumb.on { border-color: var(--blue); }
+.spread-thumb canvas { display: block; width: 150px; background: #fff; }
+.spread-thumb span { font-size: 11px; color: var(--dim); }

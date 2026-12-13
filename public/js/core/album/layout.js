@@ -5,6 +5,7 @@ export const HERO = { id: 'hero', n: 1, bleed: true, slots: [{ x: 0, y: 0, w: 1,
 export const BLANK = { id: 'blank', n: 0, slots: [] };
 export const TEMPLATES = [
   T('1', [[0, 0, 1, 1]]),
+  T('1p', [[0.28, 0, 0.44, 1]]),
   T('2v', [[0, 0, 0.5, 1], [0.5, 0, 0.5, 1]]),
   T('2h', [[0, 0, 1, 0.5], [0, 0.5, 1, 0.5]]),
   T('2s', [[0, 0.12, 0.5, 0.76], [0.5, 0.12, 0.5, 0.76]]),

@@ -37,10 +37,21 @@ $('#btn-export').onclick = async () => {
 };
 $('#btn-settings').onclick = openSettings;
 
+// Gambar / Album views
+async function showView(v) {
+  const album = v === 'album';
+  $('#view-photos').hidden = album; $('#view-album').hidden = !album;
+  $('#nav-photos').classList.toggle('on', !album); $('#nav-album').classList.toggle('on', album);
+  for (const b of ['#btn-add', '#btn-open', '#btn-export']) $(b).hidden = album;
+  if (album) (await import('./album.js')).showAlbum();
+}
+$('#nav-photos').onclick = () => showView('photos');
+$('#nav-album').onclick = () => showView('album');
+
 $('#grid').onclick = lib.handleTileClick;
 $('#grid').ondblclick = e => { const t = e.target.closest('.tile'); if (t) openEditor(t.dataset.id); };
 document.addEventListener('keydown', e => {
-  if (!$('#editor').hidden || e.target.matches('input, textarea, select')) return;
+  if (!$('#editor').hidden || $('#view-photos').hidden || e.target.matches('input, textarea, select')) return;
   if (e.key === 'Delete' || e.key === 'Backspace') lib.removeSelected();
   if ((e.ctrlKey || e.metaKey) && e.key === 'a') { e.preventDefault(); lib.photos.forEach((_, id) => lib.selected.add(id)); lib.onSelectionChange(); }
 });

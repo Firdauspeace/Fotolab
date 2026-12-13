@@ -1,5 +1,5 @@
-// IndexedDB storage for photos (original blob + recipe) and presets (compiled LUT). Works in pages and workers.
-const DB = 'fotolab', VERSION = 1;
+// IndexedDB storage for photos (original blob + recipe), presets (compiled LUT) and the album layout. Works in pages and workers.
+const DB = 'fotolab', VERSION = 2;
 let dbp;
 function db() {
   return (dbp ??= new Promise((res, rej) => {
@@ -8,8 +8,9 @@ function db() {
       const d = r.result;
       if (!d.objectStoreNames.contains('photos')) d.createObjectStore('photos', { keyPath: 'id' });
       if (!d.objectStoreNames.contains('presets')) d.createObjectStore('presets', { keyPath: 'id' });
+      if (!d.objectStoreNames.contains('albums')) d.createObjectStore('albums', { keyPath: 'id' });
     };
-    r.onsuccess = () => res(r.result);
+    r.onsuccess = () => { r.result.onversionchange = () => r.result.close(); res(r.result); };
     r.onerror = () => rej(r.error);
   }));
 }
@@ -33,3 +34,5 @@ export const putPreset = p => tx('presets', 'readwrite', s => s.put(p));
 export const getPreset = id => tx('presets', 'readonly', s => s.get(id));
 export const listPresets = () => tx('presets', 'readonly', s => s.getAll());
 export const deletePreset = id => tx('presets', 'readwrite', s => s.delete(id));
+export const putAlbum = a => tx('albums', 'readwrite', s => s.put(a));
+export const getAlbum = (id = 'current') => tx('albums', 'readonly', s => s.get(id));

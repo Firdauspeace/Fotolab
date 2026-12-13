@@ -10,6 +10,7 @@ const shots = fileURLToPath(new URL('./shots/', import.meta.url));
 const suites = {
   library: (await import('./library.spec.mjs')).default,
   editor: (await import('./editor.spec.mjs').catch(() => ({ default: null }))).default,
+  album: (await import('./album.spec.mjs')).default,
 };
 
 const srv = createServer({ env: { GEMINI_API_KEY: 'test-key' }, settingsPath: null });

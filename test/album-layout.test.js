@@ -64,3 +64,8 @@ test('nextTemplate cycles through templates with the same photo count', () => {
   assert.deepEqual([...seen].sort(), templatesFor(2).map(t => t.id).sort());
   assert.equal(nextTemplate({ tpl: 'hero', photos: ['a'] }, [P], 1.5), 'hero');
 });
+
+test('a lone portrait photo gets a portrait slot, a lone landscape the full page', () => {
+  assert.equal(pickTemplate([2 / 3], 1.536).id, '1p');
+  assert.equal(pickTemplate([1.5], 1.536).id, '1');
+});
