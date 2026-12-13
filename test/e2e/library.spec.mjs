@@ -19,7 +19,8 @@ export default async function ({ page, base, fx, shots }) {
 
   await page.setInputFiles('#preset-input', [fx('warm.cube'), fx('sample.xmp')]);
   await page.getByText('Clarity2012').first().waitFor();
-  await page.selectOption('#preset-select', { label: 'Warm Test' });
+  await page.click('.preset-card:has-text("Warm Test")');
+  assert.equal(await page.locator('.preset-card.on').textContent().then(t => t.includes('Warm Test')), true);
   await page.click('#btn-apply-all');
   await page.waitForFunction(() => document.querySelectorAll('.tile canvas[data-ready]').length === 2 && !document.querySelector('.tile canvas:not([data-ready])'));
   await page.waitForTimeout(300);
@@ -30,7 +31,12 @@ export default async function ({ page, base, fx, shots }) {
   // reload keeps library and presets
   await page.reload();
   await tile(page, 'portrait-orient6.jpg').locator('canvas[data-ready]').waitFor();
-  assert.ok((await page.locator('#preset-select option').allTextContents()).includes('Warm Test'));
+  assert.ok((await page.locator('.preset-card .pname').allTextContents()).includes('Warm Test'));
+  assert.match(await page.locator('#btn-apply-all').textContent(), /Apply ke semua \(2\)/);
+  await page.click('.tile[data-name="portrait-orient6.jpg"]');
+  assert.match(await page.locator('#btn-export').textContent(), /Export 1 gambar/);
+  assert.match(await page.locator('#btn-apply-sel').textContent(), /Apply ke 1 dipilih/);
+  await page.click('.tile[data-name="portrait-orient6.jpg"]');
 
   const [download] = await Promise.all([page.waitForEvent('download'), page.click('#btn-export')]);
   assert.match(download.suggestedFilename(), /_fotolab\.jpg$/);

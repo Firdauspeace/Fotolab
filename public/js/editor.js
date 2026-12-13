@@ -4,40 +4,57 @@ import { maskBounds, cropBox } from './core/fillgeo.js';
 import { detectFaces } from './faces.js';
 import { setRecipe, photos } from './library.js';
 import { $, toast } from './ui.js';
+import { presets } from './presets-ui.js';
 
 const PREVIEW = 1600;
 let st = null; // editor state
 
 const html = `
 <div class="ed-top">
-  <button id="ed-back">← Balik (Esc)</button>
+  <button id="ed-back" class="outline"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg>Semua gambar</button>
   <span class="title" id="ed-title"></span>
-  <button id="ed-before" title="Tekan dan tahan, atau tahan kekunci \\">Sebelum / Selepas</button>
+  <div class="seg" role="group" aria-label="Banding">
+    <button id="ed-before" title="Atau tahan kekunci \\">Sebelum</button>
+    <button id="ed-after" class="on">Selepas</button>
+  </div>
+  <button id="ed-done" class="primary">Siap</button>
 </div>
 <div class="ed-body">
   <div class="stage"><div class="wrap">
-    <canvas id="ed-canvas"></canvas><canvas id="ed-overlay" class="overlay"></canvas>
-    <span class="tag" id="ed-tag" hidden>SEBELUM</span>
+    <canvas id="ed-canvas"></canvas><canvas id="ed-overlay" class="overlay" hidden></canvas>
+    <span class="tag" id="ed-tag">SELEPAS</span>
   </div></div>
-  <aside class="side">
-    <section>
-      <h3>Retouch kulit</h3>
-      <div class="note" id="ed-faces">Mengesan muka…</div>
-      <div class="row"><label for="ed-smooth">Smooth</label><input id="ed-smooth" type="range" min="0" max="100" value="0"><output id="ed-smooth-out">0</output></div>
-      <div class="row"><label for="ed-detail">Detail</label><input id="ed-detail" type="range" min="0" max="100" value="50"><output id="ed-detail-out">50</output></div>
+  <aside class="ed-side">
+    <div class="ed-tabs" role="tablist">
+      <button id="tab-color" role="tab" class="on">Warna</button>
+      <button id="tab-skin" role="tab">Kulit</button>
+      <button id="tab-fill" role="tab">AI Fill</button>
+    </div>
+    <section class="ed-panel" id="panel-color">
+      <p class="dim">Preset untuk gambar ni sahaja.</p>
+      <label class="slider"><span>Preset</span><select id="ed-preset"></select></label>
+      <label class="slider"><span>Kekuatan <output id="ed-amount-out">100%</output></span><input id="ed-amount" type="range" min="0" max="100" value="100"></label>
     </section>
-    <section>
-      <h3>Generative fill</h3>
-      <div class="note">Conteng kawasan yang nak ditukar, tulis apa nak letak, tekan Generate.</div>
-      <div class="row"><label for="ed-brush">Berus</label><input id="ed-brush" type="range" min="5" max="200" value="40"><output id="ed-brush-out">40</output></div>
-      <div class="btns"><button id="ed-erase" class="ghost">Pemadam</button><button id="ed-clear" class="ghost">Kosongkan conteng</button></div>
-      <p><textarea id="ed-prompt" placeholder="Contoh: buang orang ni, ganti dengan rumput"></textarea></p>
-      <div class="row"><label for="ed-model">Model</label><select id="ed-model"></select></div>
-      <div class="btns">
-        <button id="ed-generate" class="primary">Generate</button>
+    <section class="ed-panel" id="panel-skin" hidden>
+      <span class="badge-blue" id="ed-faces">Mengesan muka…</span>
+      <label class="slider"><span>Licin <output id="ed-smooth-out">0</output></span><input id="ed-smooth" type="range" min="0" max="100" value="0"></label>
+      <label class="slider"><span>Tekstur kulit <output id="ed-detail-out">50</output></span><input id="ed-detail" type="range" min="0" max="100" value="50"></label>
+      <p class="dim">Mata, kening dan bibir tak disentuh.</p>
+    </section>
+    <section class="ed-panel" id="panel-fill" hidden>
+      <div class="step"><span class="st"><b>1</b>Conteng kawasan atas gambar</span>
+        <label class="row">Berus <input id="ed-brush" type="range" min="5" max="200" value="40"><output id="ed-brush-out">40</output></label>
+        <div class="two"><button id="ed-erase" class="outline">Pemadam</button><button id="ed-clear" class="outline">Kosongkan</button></div>
+      </div>
+      <div class="step"><label class="st" for="ed-prompt"><b>2</b>Tulis apa nak tukar</label>
+        <textarea id="ed-prompt" placeholder="Contoh: buang lampu tu, ganti dengan langsir putih"></textarea>
+      </div>
+      <div class="step"><label class="st" for="ed-model"><b>3</b>Pilih AI</label><select id="ed-model"></select></div>
+      <div class="two" id="ed-gen-row">
+        <button id="ed-generate" class="primary big" style="grid-column: 1 / -1">Generate</button>
         <button id="ed-accept" class="primary" hidden>Terima</button>
-        <button id="ed-retry" hidden>Cuba lagi</button>
-        <button id="ed-cancel" class="ghost" hidden>Batal</button>
+        <button id="ed-retry" class="outline" hidden>Cuba lagi</button>
+        <button id="ed-cancel" class="outline" hidden style="grid-column: 1 / -1">Batal</button>
       </div>
       <ul class="fills" id="ed-fills"></ul>
     </section>
@@ -55,10 +72,14 @@ export async function openEditor(id) {
   const full = await decode(p.blob);
   const s = Math.min(1, PREVIEW / Math.max(full.width, full.height));
   const preview = await createImageBitmap(full, { resizeWidth: Math.round(full.width * s), resizeHeight: Math.round(full.height * s), resizeQuality: 'high' });
-  st = { id, full, preview, recipe: clone(p.recipe), pending: null, erase: false, seq: 0 };
+  st = { id, full, preview, recipe: clone(p.recipe), pending: null, erase: false, seq: 0, before: false };
   const cv = $('#ed-canvas'), ov = $('#ed-overlay');
   cv.width = ov.width = preview.width; cv.height = ov.height = preview.height;
   if (st.recipe.retouch) { $('#ed-smooth').value = st.recipe.retouch.smooth; $('#ed-detail').value = st.recipe.retouch.detail; }
+  const ps = $('#ed-preset');
+  ps.replaceChildren(new Option('Tiada preset', ''), ...presets.map(x => new Option(x.name, x.id)));
+  ps.value = presets.some(x => x.id === st.recipe.presetId) ? st.recipe.presetId : '';
+  $('#ed-amount').value = Math.round((st.recipe.amount ?? 1) * 100);
   syncOutputs();
   wire();
   loadModels();
@@ -69,6 +90,7 @@ export async function openEditor(id) {
 
 function syncOutputs() {
   for (const k of ['smooth', 'detail', 'brush']) $(`#ed-${k}-out`).textContent = $(`#ed-${k}`).value;
+  $('#ed-amount-out').textContent = `${$('#ed-amount').value}%`;
 }
 
 async function findFaces() {
@@ -84,6 +106,7 @@ async function findFaces() {
     if (!st) return;
     const n = st.recipe.faces.length;
     label.textContent = n ? `${n} muka dikesan` : 'Tiada muka dikesan';
+    label.classList.toggle('badge-blue', !!n);
     $('#ed-smooth').disabled = $('#ed-detail').disabled = !n;
   } catch (e) {
     console.error(e);
@@ -102,7 +125,7 @@ async function loadModels() {
   if (first) sel.value = first.id;
 }
 
-async function draw(showBefore = false) {
+async function draw(showBefore = st?.before ?? false) {
   const cv = $('#ed-canvas'); if (!cv || !st) return;
   const my = ++st.seq;
   cv.dataset.busy = '1';
@@ -238,19 +261,40 @@ async function close() {
 function onKey(e) {
   if (e.target.matches('textarea, input[type=text]')) return;
   if (e.key === 'Escape') close();
-  if (e.key === '\\' && !e.repeat) { $('#ed-tag').hidden = false; draw(true); }
+  if (e.key === '\\' && !e.repeat) setBefore(true);
 }
-function onKeyUp(e) { if (e.key === '\\') { $('#ed-tag').hidden = true; draw(); } }
+function onKeyUp(e) { if (e.key === '\\') setBefore(false); }
+function setBefore(on) {
+  st.before = on;
+  $('#ed-before').classList.toggle('on', on); $('#ed-after').classList.toggle('on', !on);
+  $('#ed-tag').textContent = on ? 'SEBELUM' : 'SELEPAS';
+  draw(on);
+}
+function setTab(t) {
+  for (const k of ['color', 'skin', 'fill']) {
+    $(`#tab-${k}`).classList.toggle('on', k === t);
+    $(`#tab-${k}`).setAttribute('aria-selected', String(k === t));
+    $(`#panel-${k}`).hidden = k !== t;
+  }
+  $('#ed-overlay').hidden = t !== 'fill';
+}
 
 function wire() {
-  $('#ed-back').onclick = close;
+  $('#ed-back').onclick = $('#ed-done').onclick = close;
   document.addEventListener('keydown', onKey); document.addEventListener('keyup', onKeyUp);
-  const bb = $('#ed-before');
-  bb.onpointerdown = () => { $('#ed-tag').hidden = false; draw(true); };
-  bb.onpointerup = bb.onpointerleave = () => { if (!$('#ed-tag').hidden) { $('#ed-tag').hidden = true; draw(); } };
+  $('#ed-before').onclick = () => setBefore(true);
+  $('#ed-after').onclick = () => setBefore(false);
+  for (const k of ['color', 'skin', 'fill']) $(`#tab-${k}`).onclick = () => setTab(k);
+  const colorChanged = async () => {
+    st.recipe.presetId = $('#ed-preset').value || null;
+    st.recipe.amount = +$('#ed-amount').value / 100;
+    syncOutputs(); await draw(); save();
+  };
+  $('#ed-preset').onchange = colorChanged;
+  $('#ed-amount').oninput = debounce(colorChanged, 120);
   $('#ed-smooth').oninput = $('#ed-detail').oninput = () => { syncOutputs(); retouchChanged(); };
   $('#ed-brush').oninput = syncOutputs;
-  $('#ed-erase').onclick = () => { st.erase = !st.erase; $('#ed-erase').classList.toggle('primary', st.erase); };
+  $('#ed-erase').onclick = () => { st.erase = !st.erase; $('#ed-erase').classList.toggle('erase-on', st.erase); };
   $('#ed-clear').onclick = clearOverlay;
   $('#ed-generate').onclick = generate;
   $('#ed-accept').onclick = accept;

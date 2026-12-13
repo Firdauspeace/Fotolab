@@ -14,6 +14,7 @@ export default async function ({ page, base, fx, shots }) {
 
   // retouch: face detected
   await page.dblclick('.tile[data-name="face.jpg"]');
+  await page.click('#tab-skin');
   await page.locator('#ed-faces', { hasText: '1 muka dikesan' }).waitFor({ timeout: 60_000 });
   const before = await pixel(page, 0.47, 0.3);
   await page.locator('#ed-smooth').fill('100');
@@ -25,6 +26,7 @@ export default async function ({ page, base, fx, shots }) {
 
   // closing right after moving a slider must not throw
   await page.dblclick('.tile[data-name="face.jpg"]');
+  await page.click('#tab-skin');
   await page.locator('#ed-faces', { hasText: '1 muka dikesan' }).waitFor({ timeout: 60_000 });
   await page.locator('#ed-smooth').fill('40');
   await page.keyboard.press('Escape');
@@ -32,7 +34,9 @@ export default async function ({ page, base, fx, shots }) {
 
   // no face
   await page.dblclick('.tile[data-name="landscape-blue.jpg"]');
+  await page.click('#tab-skin');
   await page.locator('#ed-faces', { hasText: 'Tiada muka dikesan' }).waitFor({ timeout: 60_000 });
+  await page.click('#tab-fill');
   const corner = await pixel(page, 0.05, 0.05);
 
   // generative fill, mocked model

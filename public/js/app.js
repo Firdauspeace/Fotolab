@@ -1,5 +1,5 @@
 import { $, toast, progress } from './ui.js';
-import { refreshPresets, importPresetFiles, removeSelectedPreset } from './presets-ui.js';
+import { refreshPresets, importPresetFiles, selectedPresetId } from './presets-ui.js';
 import * as lib from './library.js';
 import { exportPhotos } from './export.js';
 
@@ -19,13 +19,11 @@ $('#btn-open').onclick = async () => {
 
 $('#btn-import-preset').onclick = () => $('#preset-input').click();
 $('#preset-input').onchange = async e => { await importPresetFiles([...e.target.files]); e.target.value = ''; };
-$('#preset-select').onchange = () => { $('#btn-del-preset').disabled = !$('#preset-select').value; };
-$('#btn-del-preset').onclick = removeSelectedPreset;
 $('#amount').oninput = () => { $('#amount-out').textContent = `${$('#amount').value}%`; };
 
 const amount = () => Number($('#amount').value) / 100;
-$('#btn-apply-all').onclick = () => lib.applyPreset([...lib.photos.keys()], $('#preset-select').value, amount());
-$('#btn-apply-sel').onclick = () => lib.applyPreset([...lib.selected], $('#preset-select').value, amount());
+$('#btn-apply-all').onclick = () => lib.applyPreset([...lib.photos.keys()], selectedPresetId(), amount());
+$('#btn-apply-sel').onclick = () => lib.applyPreset([...lib.selected], selectedPresetId(), amount());
 
 $('#btn-export').onclick = async () => {
   const ids = lib.selected.size ? [...lib.selected] : [...lib.photos.keys()];

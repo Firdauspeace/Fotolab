@@ -13,14 +13,20 @@ const OK_TYPE = /^image\/(jpeg|png)$/, OK_EXT = /\.(jpe?g|png)$/i;
 const THUMB = 480;
 
 export function onSelectionChange() {
-  $('#btn-apply-sel').disabled = selected.size === 0;
-  $('#btn-export').textContent = selected.size ? `Export (${selected.size})` : 'Export';
+  const n = selected.size;
+  $('#btn-apply-sel').disabled = n === 0;
+  $('#btn-apply-sel').textContent = n ? `Apply ke ${n} dipilih` : 'Apply ke gambar dipilih';
+  $('#btn-apply-all').textContent = `Apply ke semua (${photos.size})`;
+  $('#btn-export span').textContent = `Export ${n || photos.size} gambar`;
   for (const el of $('#grid').children) el.classList.toggle('sel', selected.has(el.dataset.id));
+  const c = $('#status-count');
+  c.textContent = `${photos.size} gambar`;
+  if (n) { const b = document.createElement('b'); b.textContent = `${n} dipilih`; c.append(' · ', b); }
 }
 
 function updateCount() {
-  $('#status-count').textContent = `${photos.size} gambar` + (selected.size ? ` · ${selected.size} dipilih` : '');
   $('#empty').hidden = photos.size > 0;
+  onSelectionChange();
 }
 
 async function makeThumb(blob) {
@@ -105,7 +111,7 @@ export function handleTileClick(e) {
     const only = selected.size === 1 && selected.has(id);
     selected.clear(); if (!only) selected.add(id); anchor = id;
   }
-  onSelectionChange(); updateCount();
+  updateCount();
 }
 
 export async function loadLibrary() {
@@ -163,7 +169,7 @@ export async function removeSelected() {
     $('#grid').querySelector(`[data-id="${id}"]`)?.remove();
   }
   order = order.filter(id => photos.has(id));
-  selected.clear(); onSelectionChange(); updateCount();
+  selected.clear(); updateCount();
 }
 
 // Collect files from a drop (supports folders).
