@@ -14,6 +14,7 @@ const launch = () => _electron.launch({ executablePath: electronPath, args: [...
 
 let app = await launch();
 let page = await app.firstWindow();
+await page.waitForFunction(() => document.querySelector('#file-input')?.onchange, null, { timeout: 30_000 }); // app modules finished loading
 const errors = []; page.on('pageerror', e => errors.push(e.message)); 
 assert.equal(new URL(page.url()).protocol, 'fotolab:');
 await page.setInputFiles('#file-input', [fx('face.jpg'), fx('portrait-orient6.jpg')]);
@@ -23,6 +24,7 @@ await page.click('#btn-apply-all');
 const saved = await page.evaluate(async () => (await fetch('/api/settings', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ falKey: 'test' }) })).json());
 assert.deepEqual(saved, { gemini: false, fal: true }, 'settings POST works inside the app');
 await page.dblclick('.tile[data-name="face.jpg"]');
+await page.click('#tab-skin');
 await page.locator('#ed-faces', { hasText: '1 muka dikesan' }).waitFor({ timeout: 60_000 });
 await page.keyboard.press('Escape');
 await page.evaluate(() => { window.showDirectoryPicker = undefined; });
@@ -37,9 +39,10 @@ await app.close();
 
 app = await launch();
 page = await app.firstWindow();
+await page.waitForFunction(() => document.querySelector('#file-input')?.onchange, null, { timeout: 30_000 }); // app modules finished loading
 await page.locator('.tile[data-name="portrait-orient6.jpg"] canvas[data-ready]').waitFor();
 assert.equal(await page.locator('.tile').count(), 2, 'library survives restart');
-assert.ok((await page.locator('#preset-select option').allTextContents()).includes('Warm Test'));
+assert.ok((await page.locator('.preset-card .pname').allTextContents()).includes('Warm Test'), 'presets survive restart');
 await app.close();
 assert.deepEqual(errors, []);
 console.log('ok - electron');
