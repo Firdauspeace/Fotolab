@@ -11,6 +11,9 @@ export const MODELS = [
   { id: 'local-forge-fill', label: 'Lokal · Stable Diffusion WebUI / Forge', provider: 'local-image', model: 'local-inpaint' },
 ];
 
+// Model Gemini (teks + penglihatan) untuk membaca contoh design album. Tukar bila ada versi baru.
+export const LAYOUT_MODEL = 'gemini-2.5-flash';
+
 export const PROVIDER_KEYS = { gemini: 'GEMINI_API_KEY', fal: 'FAL_KEY',
   openai: 'OPENAI_API_KEY', chatgpt: 'CHATGPT_API_KEY', anthropic: 'ANTHROPIC_API_KEY',
   groq: 'GROQ_API_KEY', ollama: 'OLLAMA_API_KEY', openrouter: 'OPENROUTER_API_KEY',

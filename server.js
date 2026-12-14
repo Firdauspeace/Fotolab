@@ -6,7 +6,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { OBJECT_URL, MODELS, PROVIDER_KEYS, FACE_MODEL_URL, SEGMENT_MODEL_URL } from './config.js';
 const MODEL_FILES = { 'objects.tflite': OBJECT_URL, 'face_landmarker.task': FACE_MODEL_URL, 'selfie_multiclass.tflite': SEGMENT_MODEL_URL };
 import { loadEnv } from './server/env.js';
-import { handleFill, readJson } from './server/fill.js';
+import { handleFill, handleGenerate, handleLayout, readJson } from './server/fill.js';
 
 const ROOT = dirname(fileURLToPath(import.meta.url));
 const MIME = {
@@ -132,6 +132,11 @@ export function createServer({ env = process.env, fetchImpl = fetch, modelsDir =
       }
       if (path === '/api/fill' && req.method === 'POST') {
         try { const [status, body] = await handleFill(req, ctx); return sendJson(res, status, body); }
+        catch (e) { return sendJson(res, e.status || 500, { error: e.message }); }
+      }
+      for (const [p, fn] of [['/api/generate', handleGenerate], ['/api/layout', handleLayout]]) {
+        if (path !== p || req.method !== 'POST') continue;
+        try { const [status, body] = await fn(req, ctx); return sendJson(res, status, body); }
         catch (e) { return sendJson(res, e.status || 500, { error: e.message }); }
       }
       if (path.startsWith('/vendor/libraw/')) {

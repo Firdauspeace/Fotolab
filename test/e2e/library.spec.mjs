@@ -34,7 +34,7 @@ export default async function ({ page, base, fx, shots }) {
   assert.ok((await page.locator('.preset-card .pname').allTextContents()).includes('Warm Test'));
   assert.match(await page.locator('#btn-apply-all').textContent(), /Apply ke semua \(2\)/);
   await page.click('.tile[data-name="portrait-orient6.jpg"]');
-  assert.match(await page.locator('#btn-export').textContent(), /Export 1 gambar/);
+  assert.match(await page.locator('#btn-export').textContent(), /Eksport 1 gambar/);
   assert.match(await page.locator('#btn-apply-sel').textContent(), /Apply ke 1 dipilih/);
   await page.click('.tile[data-name="portrait-orient6.jpg"]');
 

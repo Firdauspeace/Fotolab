@@ -7,12 +7,10 @@ import { exportPhotos } from './export.js';
 const openEditor = async id => (await import('./editor.js')).openEditor(id);
 const openSettings = async () => (await import('./settings-ui.js')).openSettings();
 
-$('.brand').innerHTML = icon('aperture') + '<span><b>Foto</b>Lab</span>';
 for (const [id, image] of Object.entries({photos:'images', pick:'list-checks', editor:'sliders-horizontal', album:'book-open'})) {
-  $('#nav-' + id).insertAdjacentHTML('afterbegin', icon(image));
+  const b = $('#nav-' + id); b.querySelector('svg')?.remove(); b.insertAdjacentHTML('afterbegin', icon(image));
 }
-$('#btn-settings').innerHTML = icon('settings-2');
-$('#btn-add').before($('#btn-settings'));
+$('#btn-settings').innerHTML = icon('settings-2') + '<span>Tetapan</span>';
 $('#btn-add').innerHTML = icon('plus') + 'Import';
 $('#btn-open').innerHTML = icon('folder-open');
 $('#btn-export').innerHTML = icon('download') + '<span>Eksport</span>';
@@ -63,6 +61,8 @@ async function showView(v) {
     if (!(await import('./editor.js')).closeEditor()) return;
   }
   for (const k of ['photos', 'pick', 'album']) { $(`#view-${k}`).hidden = k !== v; $(`#nav-${k}`).classList.toggle('on', k === v); }
+  $('#view-title').textContent = { photos: 'Gambar', pick: 'Pilih gambar', album: 'Album' }[v];
+  $('#nav-editor').classList.remove('on');
   for (const b of ['#btn-add', '#btn-open', '#btn-export']) $(b).hidden = v !== 'photos';
   if (v === 'photos') lib.onSelectionChange();
   if (v === 'album') (await import('./album.js')).showAlbum();

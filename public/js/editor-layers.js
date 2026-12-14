@@ -38,7 +38,7 @@ export const layerPanelHtml = () => `
     </div>
     <button id="ly-all" class="outline">Guna di semua gambar</button>
   </div>
-  <p class="dim small">Klik layer atas gambar untuk pilih, seret untuk alih, scroll untuk besar / kecil. Untuk tukar latar: tambah gambar latar, tekan ↓ sampai di bawah <b>Gambar asal</b>, pilih Gambar asal, kemudian <b>Buang latar auto</b>.</p>
+  <p class="dim small">Klik layer atas gambar untuk pilih, seret untuk alih, scroll untuk besar / kecil. Untuk tukar latar: tambah gambar latar, tekan ↓ sampai di bawah <b>Gambar asal</b>, pilih Gambar asal, kemudian <b>Buang latar</b>.</p>
 </section>`;
 
 let E = null; // {st(), draw(), save()}

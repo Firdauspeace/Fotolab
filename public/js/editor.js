@@ -104,6 +104,7 @@ export async function openEditor(id) {
   ed.dataset.photo = id;
   $('#nav-photos').classList.remove('on');
   $('#nav-editor').classList.add('on');
+  $('#view-title').textContent = 'Editor';
   ed.innerHTML = html; ed.hidden = false;
   $('#ed-title').textContent = p.name;
   let full;
@@ -369,6 +370,7 @@ function close() {
   delete $('#editor').dataset.photo;
   $('#nav-editor').classList.remove('on');
   $('#nav-photos').classList.add('on');
+  $('#view-title').textContent = 'Gambar';
   st.full.close(); st.preview.close(); st = null;
   $('#editor').hidden = true; $('#editor').innerHTML = '';
   document.removeEventListener('keydown', onKey); document.removeEventListener('keyup', onKeyUp);

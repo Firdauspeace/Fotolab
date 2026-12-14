@@ -52,6 +52,7 @@ export default async function ({ page, base, fx, shots }) {
 
   // reload keeps decisions; Gambar shows rejected tiles
   await page.reload();
+  await page.waitForFunction(n => document.querySelectorAll('.tile').length === n, FILES.length);
   assert.equal(await page.locator('.tile.rejected').count(), rejected);
   await page.click('#nav-pick');
   await countIs(page, 'reject', rejected);

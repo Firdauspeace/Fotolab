@@ -55,7 +55,7 @@ export default async function ({ page, base, fx, shots }) {
   assert.ok(!isMagenta(await px(page, 0.05, 0.05)), 'photo covers the layer below');
   await page.click('#ly-list .layer-row:has-text("Gambar asal")');
   await page.click('#ly-auto');
-  await page.waitForFunction(() => document.querySelector('#ly-auto')?.textContent === 'Buang latar auto' && !document.querySelector('#ly-auto').disabled, null, { timeout: 120_000 });
+  await page.waitForFunction(() => document.querySelector('#ly-auto')?.textContent === 'Buang latar' && !document.querySelector('#ly-auto').disabled, null, { timeout: 120_000 });
   await settle(page);
   const corner = await px(page, 0.03, 0.97), face = await px(page, 0.45, 0.22);
   assert.ok(isMagenta(corner), `background replaced: ${corner}`);

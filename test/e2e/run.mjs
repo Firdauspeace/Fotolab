@@ -17,6 +17,7 @@ const suites = {
   layer: (await import('./layer.spec.mjs')).default,
   raw: (await import('./raw.spec.mjs')).default,
   undo: (await import('./undo.spec.mjs')).default,
+  'album-design': (await import('./album-design.spec.mjs')).default,
 };
 
 const srv = createServer({ env: { GEMINI_API_KEY: 'test-key' }, settingsPath: null });

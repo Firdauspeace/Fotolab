@@ -117,9 +117,7 @@ input[type=range],.row input[type=range]{cursor:pointer;accent-color:var(--blue)
 #album-crop-panel{gap:10px}
 #album-crop-panel .panel-row button{padding:0}
 #album-tools button{min-height:38px}
-#album-stage .page-tools{opacity:1}
 #album-stage .page-tools button{background:#111314df}
-#album-stage .page:not(:hover) .page-tools:not(:focus-within){opacity:0;pointer-events:none}
 
 #looks button.on{color:var(--blue)}
 body:has(#settings[open]) .toasts{visibility:hidden}

@@ -18,7 +18,7 @@ export function onSelectionChange() {
   $('#btn-apply-sel').disabled = n === 0;
   $('#btn-apply-sel').textContent = n ? `Apply ke ${n} dipilih` : 'Apply ke gambar dipilih';
   $('#btn-apply-all').textContent = `Apply ke semua (${photos.size})`;
-  $('#btn-export span').textContent = 'Eksport';
+  $('#btn-export span').textContent = `Eksport ${n || keptIds().length} gambar`;
   for (const el of $('#grid').children) {
     el.classList.toggle('sel', selected.has(el.dataset.id));
     el.classList.toggle('rejected', photos.get(el.dataset.id)?.pick === 'reject');
