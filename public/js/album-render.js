@@ -3,12 +3,13 @@
 import { pageRects, pageBox, spreadPx, coverPx, sizeById } from './core/album/geometry.js';
 import { smartCrop, faceBoxes, adjustedCrop } from './core/album/crop.js';
 import { FONTS } from './core/fonts.js';
+import { drawDesign, designFonts } from './design-render.js';
 
 // ---- fonts (bundled, so text prints the same offline; each loads only when a text uses it) ----
 export { FONTS };
 import { ensureFont, fontCss } from './font-load.js';
 export { ensureFont, fontCss };
-export const fontsOf = sheet => [...new Set(sheet.pages.flatMap(p => (p.page.texts ?? []).map(t => t.font)))];
+export const fontsOf = sheet => sheet.design ? designFonts(sheet.design) : [...new Set(sheet.pages.flatMap(p => (p.page.texts ?? []).map(t => t.font)))];
 export const ensureFonts = sheet => Promise.all(fontsOf(sheet).map(ensureFont));
 export const newText = cover => ({ text: 'Tajuk', x: 0.5, y: cover ? 0.82 : 0.5, font: 'serif', color: '#ffffff', size: 0.07 });
 
@@ -20,7 +21,9 @@ export function sheetOf(album, index) {
     const c = album.cover ?? { photo: null, texts: [] };
     return { sp: coverPx(size), pages: [{ side: 'C', page: { tpl: 'cover', photos: c.photo ? [c.photo] : [], texts: c.texts ?? [], crops: c.crops } }] };
   }
-  return { sp: spreadPx(size), pages: album.spreads[index].pages.map((page, i) => ({ side: i ? 'R' : 'L', page })) };
+  const s = album.spreads[index];
+  if (s.design) return { sp: spreadPx(size), pages: [], design: s.design };
+  return { sp: spreadPx(size), pages: s.pages.map((page, i) => ({ side: i ? 'R' : 'L', page })) };
 }
 
 // Slot rectangles in print pixels: [{side, page (index), slot, id, rect}].
@@ -56,7 +59,8 @@ export function textRect(ctx, sheet, pi, t) {
 }
 
 // info: Map id -> {aspect, faces}; getImage(id, maxSide) -> image source (or null), may be async.
-export async function drawSheet(ctx, sheet, scale, info, getImage) {
+export async function drawSheet(ctx, sheet, scale, info, getImage, opts) {
+  if (sheet.design) return drawDesign(ctx, sheet, scale, info, getImage, opts);
   const { sp } = sheet;
   ctx.fillStyle = '#fff';
   ctx.fillRect(0, 0, Math.round(sp.W * scale), Math.round(sp.H * scale));

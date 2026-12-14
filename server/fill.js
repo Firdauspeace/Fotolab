@@ -1,5 +1,5 @@
-import { MODELS } from '../config.js';
-import { geminiFill } from './providers/gemini.js';
+import { MODELS, LAYOUT_MODEL } from '../config.js';
+import { geminiFill, geminiGenerate, geminiLayout } from './providers/gemini.js';
 import { falFill } from './providers/fal.js';
 
 const LIMIT = 25 * 1024 * 1024;
@@ -34,5 +34,40 @@ export async function handleFill(req, ctx) {
   } catch (e) {
     const msg = e.name === 'TimeoutError' ? 'Model ambil masa terlalu lama (lebih 2 minit)' : e.message;
     return [502, { error: `Ralat dari ${m.label}: ${msg}` }];
+  }
+}
+
+const BG_PROMPT =
+  'Create a background for one open spread of a printed wedding photo album (two pages side by side). ' +
+  'No people, no photos, no text, no letters, no watermark, no frame lines. Keep the middle calm so photos can be placed on top. ';
+const REF_NOTE = 'Use the attached image only as a style reference: copy its colours, paper texture and ornament style, ' +
+  'but leave out its photos, people and text: those areas become plain background. ';
+
+export async function handleGenerate(req, ctx) {
+  const body = await readJson(req);
+  const m = MODELS.find(x => x.id === body.modelId);
+  if (!m || m.provider !== 'gemini') return [400, { error: 'Jana latar perlukan model Nano Banana (Gemini)' }];
+  const apiKey = ctx.keyFor('gemini');
+  if (!apiKey) return [400, { error: 'Tiada API key Gemini. Isi dalam Tetapan.' }];
+  const ref = b64of(body.ref), aspect = Number(body.aspect) || 1;
+  const prompt = BG_PROMPT + (ref ? REF_NOTE : '') + 'Style: ' + (String(body.prompt || '').trim() || 'soft, elegant, light');
+  try {
+    const out = await geminiGenerate({ apiKey, model: m.model, prompt, refB64: ref, aspect, fetchImpl: ctx.fetchImpl });
+    return [200, { image: `data:${out.mime};base64,${out.data.toString('base64')}` }];
+  } catch (e) {
+    return [502, { error: `Ralat dari ${m.label}: ${e.name === 'TimeoutError' ? 'terlalu lama' : e.message}` }];
+  }
+}
+
+export async function handleLayout(req, ctx) {
+  const body = await readJson(req);
+  const image = b64of(body.image);
+  if (!image) return [400, { error: 'Perlu gambar' }];
+  const apiKey = ctx.keyFor('gemini');
+  if (!apiKey) return [400, { error: 'Baca contoh design perlukan API key Gemini. Isi dalam Tetapan.' }];
+  try {
+    return [200, { slots: await geminiLayout({ apiKey, model: LAYOUT_MODEL, imageB64: image, fetchImpl: ctx.fetchImpl }) }];
+  } catch (e) {
+    return [502, { error: `Ralat dari Gemini: ${e.name === 'TimeoutError' ? 'terlalu lama' : e.message}` }];
   }
 }

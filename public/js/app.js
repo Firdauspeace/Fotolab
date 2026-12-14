@@ -40,6 +40,7 @@ $('#btn-settings').onclick = openSettings;
 // Gambar / Album views
 async function showView(v) {
   for (const k of ['photos', 'pick', 'album']) { $(`#view-${k}`).hidden = k !== v; $(`#nav-${k}`).classList.toggle('on', k === v); }
+  $('#view-title').textContent = { photos: 'Gambar', pick: 'Pilih gambar', album: 'Album' }[v];
   for (const b of ['#btn-add', '#btn-open', '#btn-export']) $(b).hidden = v !== 'photos';
   if (v === 'photos') lib.onSelectionChange();
   if (v === 'album') (await import('./album.js')).showAlbum();

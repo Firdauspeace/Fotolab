@@ -5,6 +5,9 @@ export const MODELS = [
   { id: 'flux-fill', label: 'Flux Fill', provider: 'fal', model: 'fal-ai/flux-pro/v1/fill' },
 ];
 
+// Model Gemini (teks + penglihatan) untuk membaca contoh design album. Tukar bila ada versi baru.
+export const LAYOUT_MODEL = 'gemini-2.5-flash';
+
 export const PROVIDER_KEYS = { gemini: 'GEMINI_API_KEY', fal: 'FAL_KEY' };
 
 export const FACE_MODEL_URL =

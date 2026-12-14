@@ -80,6 +80,24 @@ Gambar *Dibuang* tak dipadam. Ia cuma tak masuk **Export** (bila export semua) d
 5. **Cover** ialah item pertama dalam senarai di bawah. App pilih gambar terbaik yang ada muka. Tekan **Tukar gambar** untuk pilih lain, dan **+ Teks** untuk tajuk (contoh nama pengantin dan tarikh).
 6. Tekan **Export album**: `album_cover.jpg` (satu halaman) dan satu fail JPEG setiap spread (`album_spread_01.jpg`, `02`, …), 300 DPI, dengan **bleed 3 mm** di setiap tepi. Untuk album 10×15: cover 4571×3071 px, spread 9071×3071 px.
 
+#### Gaya album dan Design Creator
+
+Di bawah **Saiz album** ada **Gaya** untuk Susun auto:
+- **Kemas**: kotak tersusun macam di atas.
+- **Collage**: gambar ikut bentuk sendiri, saiz berbeza, kedudukan bebas, condong sedikit, dengan bingkai putih dan bayang. Enjin cuba ratusan susunan dan pilih yang paling cantik ikut peraturan komposisi: gambar utama di titik 1/3, seimbang kiri-kanan, ada ruang kosong, tiada muka tertutup atau jatuh di lipatan tengah.
+- **Template**: guna template awak sendiri dan template sedia ada.
+
+Panel kanan (**Gaya spread**) tukar gaya untuk spread yang sedang dibuka sahaja: Kemas, Collage (**Acak lagi** untuk susunan lain), Template, atau **Bebas** (rupa sama, tapi semua jadi layer).
+
+- **Layer**: macam Photoshop. Klik untuk pilih, seret untuk alih, scroll atau pemegang bucu untuk saiz, pemegang bulat untuk putar. Setiap layer ada opacity, blend, tunjuk/sorok, naik/turun, salin, buang, kunci. Gambar: tukar gambar, segi/oval, bingkai putih, bayang, klik dua kali untuk alih crop. **+ Teks** (50 font), **+ Gambar** (slot baru), **+ PNG** (hiasan), dan warna **Latar**. Undo/Redo dengan ↶ ↷ atau Ctrl+Z / Ctrl+Y.
+- **Template**:
+  - **Dari sketch**: lukis layout atas kertas (kotak = gambar, kotak nipis panjang = teks, bulat = oval; kotak luar = tepi spread), ambil gambar dengan telefon, pilih fail tu. App cari kotak-kotak, luruskan dan samakan saiz, lepas tu simpan sebagai template dan terus guna pada spread.
+  - **Dari contoh (AI)**: gambar contoh design (contoh dari Pinterest). AI Gemini baca kedudukan gambar dan teks. Perlu API key Gemini.
+  - **Simpan spread ni jadi template** untuk guna semula.
+- **AI**:
+  - **Jana latar**: Nano Banana jana latar belakang (kertas, bunga, tekstur) untuk seluruh spread, sebagai layer paling bawah yang dikunci. Tanda **Ikut gaya contoh design** untuk tiru gaya contoh terakhir yang dibaca.
+  - **AI Fill kawasan**: tekan **Pilih kawasan**, seret kotak atas spread, tulis prompt, **Generate**. Hasil jadi layer baru (boleh buang atau undo).
+
 Album disimpan dalam browser, jadi masih ada bila app dibuka semula. Gambar dalam album guna versi yang dah diedit (preset, retouch, AI fill).
 
 ## Had versi ni
@@ -95,7 +113,8 @@ Album disimpan dalam browser, jadi masih ada bila app dibuka semula. Gambar dala
 - Album: 50 font dibungkus dalam app (Google Fonts, percuma untuk cetakan komersial). Belum boleh tambah font sendiri.
 - Layer: kedudukan layer ikut gambar akhir (selepas crop). Kalau crop ditukar selepas buat mask pada *Gambar asal*, tekan **Buang latar auto** semula.
 - Buang latar auto dilatih untuk **orang**. Untuk objek lain (kereta, kek), guna berus. Kali pertama ia memuat turun model ~16 MB.
-- Belum ada: adjustment layer, kumpulan layer (group), dan undo. Layer yang dibuang boleh ditambah semula.
+- Belum ada: adjustment layer dan kumpulan layer (group).
+- Design Creator: latar AI dan AI Fill dijana sekitar 1000–1500 px, jadi lebih lembut daripada gambar bila dicetak besar (sesuai untuk latar dan hiasan). Jana latar hanya dengan Nano Banana. Sketch perlu garisan gelap yang tertutup atas kertas cerah.
 - Luruskan: muka yang dikesan untuk crop auto dikira dari gambar sebelum diluruskan, jadi kedudukannya lari sikit kalau sudut besar.
 
 ## Untuk developer
