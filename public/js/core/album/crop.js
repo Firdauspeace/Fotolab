@@ -31,6 +31,7 @@ export function adjustedCrop(imgAspect, slotAspect, { cx, cy, z }) {
   if (!ok(cx)) cx = 0.5; if (!ok(cy)) cy = 0.5; if (!ok(z)) z = 1;
   const w0 = slotAspect >= imgAspect ? 1 : slotAspect / imgAspect;
   const h0 = slotAspect >= imgAspect ? imgAspect / slotAspect : 1;
-  const w = w0 / Math.max(1, z), h = h0 / Math.max(1, z);
-  return { x: clamp(cx - w / 2, 0, 1 - w), y: clamp(cy - h / 2, 0, 1 - h), w, h };
+  const w = w0 / Math.max(0.2, z), h = h0 / Math.max(0.2, z);
+  const start = (center, span) => clamp(center - span / 2, Math.min(0, 1 - span), Math.max(0, 1 - span));
+  return { x: start(cx, w), y: start(cy, h), w, h };
 }

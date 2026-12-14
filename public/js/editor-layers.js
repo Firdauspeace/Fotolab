@@ -1,8 +1,9 @@
 // Editor tab "Layer": photos, PNGs and text over (or under) the edited photo, with masks and "Buang latar".
 import { renderBase } from './render-browser.js';
 import { compositeLayers, boxOf, bitmapOf } from './layers-render.js';
-import { BLENDS, newLayer, newText, addLayer, moveLayer, tidy, toLocal, coverScale, copyToPhoto } from './core/layers.js';
+import { withBase, BLENDS, newLayer, newText, addLayer, moveLayer, tidy, toLocal, coverScale, copyToPhoto } from './core/layers.js';
 import { injectFontPreviews, fontPickerHtml, wireFontCats } from './font-load.js';
+import { cloudMask } from './cloud-mask.js';
 import { personMask } from './segment.js';
 import { photos, selected, keptIds, setRecipe } from './library.js';
 import { $, toast } from './ui.js';
@@ -28,7 +29,9 @@ export const layerPanelHtml = () => `
     </div>
     <div id="ly-mask-box" class="step">
       <span class="st">Mask</span>
-      <button id="ly-auto" class="outline">Buang latar auto</button>
+      <label class="slider"><span>Model buang latar</span><select id="ly-model"><option value="local">Orang · model tempatan</option></select></label>
+      <button id="ly-auto" class="primary">Buang latar</button>
+      <button id="ly-png" class="outline">Simpan PNG lutsinar</button>
       <div class="seg" id="ly-mode"><button data-m="move" class="on">Alih</button><button data-m="hide">Berus sorok</button><button data-m="show">Berus tunjuk</button></div>
       <label class="row">Berus <input id="ly-brush" type="range" min="5" max="250" value="60"><output id="ly-brush-out">60</output></label>
       <button id="ly-mask-reset" class="outline">Buang mask</button>
@@ -57,7 +60,7 @@ async function base() {
 export async function layerView() {
   const s = st(), b = await base();
   if (!L().length) return b;
-  const out = await compositeLayers(b, L(), s.lmask);
+  const out = await compositeLayers(b, L(), s.lmask, true);
   const l = sel();
   if (l && l.kind !== 'base' && !s.hideOutline) {
     const bx = await boxOf(measure, l, b.width, b.height), g = out.getContext('2d');
@@ -86,6 +89,9 @@ export function layerUi() {
   if (!L().length) {
     const li = document.createElement('li'); li.className = 'dim small'; li.textContent = 'Belum ada layer. Tambah gambar, PNG atau teks.';
     list.append(li);
+  }
+  if ($('#panel-layer').classList.contains('background-only') && !sel()) {
+    s.recipe.layers = withBase(L()); s.layerSel = 'base';
   }
   const l = sel();
   $('#ly-props').hidden = !l;
@@ -118,7 +124,11 @@ export function layerUi() {
 const redraw = () => { layerUi(); E.draw(); };
 const commit = async () => { tidy(st().recipe); redraw(); await E.save(); };
 let tm;
-const commitSoon = () => { E.draw(); clearTimeout(tm); tm = setTimeout(() => { layerUi(); E.save(); }, 250); };
+const commitSoon = () => {
+  const owner = st();
+  E.draw(); clearTimeout(tm);
+  tm = setTimeout(() => { if (owner === st()) { layerUi(); E.save(); } }, 250);
+};
 
 async function addImage(file) {
   if (!file) return;
@@ -154,16 +164,24 @@ async function setMask(l, canvas) {
   await commit();
 }
 
+export function selectBase() {
+  st().recipe.layers = withBase(L());
+  st().layerSel = 'base';
+  redraw();
+  $('#ly-model').focus();
+}
+
 async function autoMask() {
   const l = sel(); if (!l || l.kind === 'text') return;
-  const btn = $('#ly-auto'); btn.disabled = true; btn.innerHTML = '<span class="spinner"></span> Sedang kesan orang…';
+  const btn = $('#ly-auto'); btn.disabled = true; btn.innerHTML = '<span class="spinner"></span> Sedang bina mask…';
   try {
+    const model = $('#ly-model').value;
     const src = l.kind === 'base' ? await base() : await bitmapOf(l.blob);
-    const m = await personMask(src);
+    const m = model === 'local' ? await personMask(src) : await cloudMask(src, model);
     if (!st() || sel() !== l) return;
     await setMask(l, m);
   } catch (e) { toast('Gagal buang latar: ' + e.message, { error: true }); }
-  finally { if ($('#ly-auto')) { btn.disabled = false; btn.textContent = 'Buang latar auto'; } }
+  finally { if ($('#ly-auto')) { btn.disabled = false; btn.textContent = 'Buang latar'; } }
 }
 
 async function useOnAll() {
@@ -222,6 +240,16 @@ export function wireLayers(api) {
   $('#ly-mode').onclick = e => { const b = e.target.closest('button'); if (b) { st().lmode = b.dataset.m; layerUi(); } };
   $('#ly-brush').oninput = e => { $('#ly-brush-out').textContent = e.target.value; };
   $('#ly-auto').onclick = autoMask;
+  $('#ly-png').onclick = async () => {
+    try {
+      const s = st(), b = await renderBase(s.full, s.recipe, 0);
+      const out = await compositeLayers(b, s.recipe.layers || [], null, true);
+      const url = URL.createObjectURL(await toBlob(out));
+      const a = document.createElement('a');
+      a.href = url; a.download = photos.get(s.id).name.replace(/\.[^.]+$/, '') + '_fotolab.png';
+      a.click(); setTimeout(() => URL.revokeObjectURL(url), 30000);
+    } catch (e) { toast(e.message, { error: true }); }
+  };
   $('#ly-mask-reset').onclick = () => { const l = sel(); if (l) setMask(l, null); };
   $('#ly-all').onclick = useOnAll;
 
@@ -239,6 +267,7 @@ export function wireLayers(api) {
       paint(l, box, p.x, p.y, (+$('#ly-brush').value / 2) * p.k); E.draw();
       return;
     }
+    if ($('#panel-layer').classList.contains('background-only')) return;
     const target = await hit(p.x, p.y);
     if (!target) return;
     if (target.id !== s.layerSel) { s.layerSel = target.id; layerUi(); }

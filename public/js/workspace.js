@@ -1,0 +1,131 @@
+import { icon } from './icons.js';
+import { $, toast } from './ui.js';
+import { libraryOrder, photos, setRecipe, setPick } from './library.js';
+import { presets, importPresetFiles } from './presets-ui.js';
+import { applyLut } from './core/lut.js';
+
+const controls = { light:'Kecerahan', contrast:'Kontras', warmth:'Suhu', saturation:'Ketepuan' };
+const tools = {
+  color:['Warna','sliders-horizontal'], skin:['Kulit','scan-face'], compose:['Crop','crop'],
+  fill:['AI Fill','sparkles'], bg:['Latar','scan-line'], layer:['Layer','layers'],
+};
+const button = (id, name, glyph, show=false) => `<button id="${id}" title="${name}" aria-label="${name}">${icon(glyph)}${show?name:''}</button>`;
+export const rail = '<div class="rail">' + Object.entries(tools).map(([id,[name,glyph]]) =>
+  button(id==='bg'?'ed-bg':'tab-'+id,name,glyph,true)).join('') + '</div>';
+export const top = `<div class="ed-top">
+  ${button('ed-back','Semua gambar','arrow-left')}<span class="title" id="ed-title"></span>
+  ${button('ed-undo','Undo','undo-2')}${button('ed-redo','Redo','redo-2')}
+  <div class="seg">${button('ed-before','Sebelum','columns-2',true)}<button id="ed-after" class="on">Selepas</button></div>
+  ${button('ed-full','Skrin penuh','maximize')}</div>`;
+export const bottom = `<div class="ed-info"><span id="dimensions"></span>
+  <div>${button('zoom-out','Kecilkan','minus')}<button id="zoom" title="Muat pada skrin">100%</button>${button('zoom-in','Besarkan','plus')}</div>
+  <div>${button('favorite','Tandakan untuk disimpan','star')}<span id="position"></span></div></div>
+  <div class="film">${button('previous','Sebelumnya','chevron-left')}<div id="frames"></div>${button('next','Seterusnya','chevron-right')}</div>`;
+export const adjustments = '<h3>Pelarasan</h3>' + Object.entries(controls).map(([id,label]) =>
+  `<label class="slider"><span>${label}<output id="out-${id}">0</output></span><input id="adj-${id}" min="-100" max="100" type="range" value="0"></label>`).join('');
+export function syncColor(recipe) {
+  for (const id of Object.keys(controls)) {
+    const val = recipe.adjustments?.[id] || 0;
+    $('#adj-'+id).value = val;
+    $('#out-'+id).value = val;
+  }
+  for (const b of $('#looks').children) b.classList.toggle('on', b.dataset.id === (recipe.presetId || ''));
+}
+function renderLooks(s) {
+  const root = $('#looks');
+  root.replaceChildren();
+  const source = document.createElement('canvas');
+  source.width = 150; source.height = 100;
+  const ctx = source.getContext('2d'), scale = Math.max(150/s.preview.width,100/s.preview.height);
+  const w = s.preview.width*scale, h = s.preview.height*scale;
+  ctx.drawImage(s.preview,(150-w)/2,(100-h)/2,w,h);
+  const base = ctx.getImageData(0,0,150,100);
+  for (const preset of [{id:'',name:'Asal'}, ...presets]) {
+    const b = document.createElement('button'), cv = source.cloneNode();
+    b.dataset.id = preset.id; b.title = preset.name;
+    const data = new ImageData(base.data.slice(),150,100);
+    if (preset.lut) applyLut(data,preset.lut);
+    cv.getContext('2d').putImageData(data,0,0);
+    b.append(cv,document.createTextNode(preset.name));
+    b.onclick = () => {
+      $('#ed-preset').value = preset.id;
+      $('#ed-preset').onchange();
+    };
+    root.append(b);
+  }
+  syncColor(s.recipe);
+}
+
+export function workspace(s, draw, save, changePhoto) {
+  const ids = libraryOrder(), i = ids.indexOf(s.id);
+  $('#dimensions').textContent = s.full.width + ' × ' + s.full.height + ' px';
+  $('#position').textContent = (i+1) + ' / ' + ids.length;
+  s.urls=[];
+  const start = Math.max(0,Math.min(i-5,ids.length-11));
+  for (const id of ids.slice(start,start+11)) {
+    const p = photos.get(id), b = document.createElement('button'), img = new Image();
+    img.src = URL.createObjectURL(p.thumb); s.urls.push(img.src);
+    img.alt = p.name; b.title = p.name;
+    b.classList.toggle('on',id===s.id); b.append(img);
+    b.onclick = () => changePhoto(id);
+    $('#frames').append(b);
+  }
+  $('#frames .on')?.scrollIntoView({inline:'center',block:'nearest'});
+  $('#previous').disabled = !i; $('#next').disabled = i===ids.length-1;
+  $('#previous').onclick = () => changePhoto(ids[i-1]);
+  $('#next').onclick = () => changePhoto(ids[i+1]);
+  const star = $('#favorite');
+  star.classList.toggle('on',photos.get(s.id).pick==='keep');
+  star.onclick = () => setPick([s.id],star.classList.toggle('on')?'keep':null);
+  $('#ed-full').onclick = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
+  let zoom = 100;
+  function resize(n) {
+    zoom = Math.max(30,Math.min(300,n));
+    $('#zoom').textContent = zoom+'%';
+    const cv = $('#ed-canvas');
+    cv.style.maxWidth = zoom + 'cqw';
+    cv.style.maxHeight = zoom + 'cqh';
+    cv.style.width = cv.width * zoom/100 + 'px';
+  }
+  $('#zoom-in').onclick = () => resize(zoom+10);
+  $('#zoom-out').onclick = () => resize(zoom-10);
+  $('#zoom').onclick = () => resize(100);
+  $('#ed-import').onclick = () => $('#ed-import-file').click();
+  $('#ed-import-file').onchange = async e => {
+    await importPresetFiles([...e.target.files]);
+    if (!e.target.isConnected) return;
+    e.target.value = '';
+    const sel = $('#ed-preset');
+    sel.replaceChildren(new Option('Asal',''), ...presets.map(x => new Option(x.name,x.id)));
+    sel.value = s.recipe.presetId || '';
+    renderLooks(s);
+  };
+  for (const id of Object.keys(controls)) {
+    const field = $('#adj-'+id);
+    field.oninput = () => {
+      s.recipe.adjustments = {...s.recipe.adjustments, [id]:+field.value};
+      $('#out-'+id).value = field.value;
+      draw();
+    };
+    field.onchange = save;
+  }
+  $('#ed-reset').onclick = () => {
+    s.recipe.adjustments = null;
+    $('#ed-preset').value = '';
+    $('#ed-amount').value = 100;
+    $('#ed-preset').onchange();
+  };
+  $('#ed-all').onclick = async e => {
+    const others = ids.filter(id=>id!==s.id && photos.has(id));
+    if (!others.length) return toast('Tiada gambar lain.');
+    if (!confirm('Guna preset dan pelarasan warna ini pada '+others.length+' gambar lain?')) return;
+    const b=e.currentTarget;
+    b.disabled=true;
+    try {
+      const {presetId,amount,adjustments} = s.recipe;
+      for (const id of others) await setRecipe(id,{...photos.get(id).recipe,presetId,amount,adjustments});
+      toast('Warna digunakan pada '+others.length+' gambar.');
+    } finally { b.disabled=false; }
+  };
+  renderLooks(s);
+}

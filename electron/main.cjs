@@ -1,7 +1,7 @@
 // Electron shell: runs the FotoLab server inside the app and shows it in a window.
 // Pages are served under a fixed custom origin (fotolab://app) so the photo library in IndexedDB
 // survives restarts even though the local server port changes every launch.
-const { app, BrowserWindow, protocol, shell, session } = require('electron');
+const { app, BrowserWindow, protocol, shell, session, dialog } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
 const { pathToFileURL } = require('node:url');
@@ -14,7 +14,21 @@ protocol.registerSchemesAsPrivileged([{
 // Face detection needs WebGL; on PCs whose GPU is blocked, fall back to software WebGL instead of failing.
 app.commandLine.appendSwitch('enable-unsafe-swiftshader');
 
-if (!app.requestSingleInstanceLock()) app.quit();
+if (!app.requestSingleInstanceLock()) {
+  app.quit();
+  return;
+}
+
+function startupError(error) {
+  const details = error?.stack || String(error);
+  console.error(details);
+  try {
+    fs.mkdirSync(app.getPath('userData'), { recursive: true });
+    fs.appendFileSync(path.join(app.getPath('userData'), 'startup.log'), `${new Date().toISOString()}\n${details}\n`);
+  } catch {}
+  dialog.showErrorBox('FotoLab tidak dapat dibuka', `Sila cuba buka semula FotoLab.\n\n${error?.message || error}`);
+  app.exit(1);
+}
 
 let win;
 app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
@@ -25,7 +39,10 @@ app.whenReady().then(async () => {
   const bundled = app.isPackaged ? path.join(process.resourcesPath, 'models') : path.join(__dirname, '..', 'models');
   const modelsDir = fs.existsSync(path.join(bundled, 'face_landmarker.task')) ? bundled : path.join(app.getPath('userData'), 'models');
   const server = createServer({ env: process.env, settingsPath: path.join(app.getPath('userData'), 'settings.json'), modelsDir });
-  await new Promise(r => server.listen(0, '127.0.0.1', r));
+  await new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', resolve);
+  });
   const base = `http://127.0.0.1:${server.address().port}`;
 
   protocol.handle('fotolab', req => {
@@ -51,6 +68,6 @@ app.whenReady().then(async () => {
   // links (where to get API keys) open in the normal browser
   win.webContents.setWindowOpenHandler(({ url }) => { if (/^https:\/\//.test(url)) shell.openExternal(url); return { action: 'deny' }; });
   win.webContents.on('will-navigate', (e, url) => { if (!url.startsWith('fotolab://')) { e.preventDefault(); if (/^https:\/\//.test(url)) shell.openExternal(url); } });
-  win.loadURL('fotolab://app/');
   app.on('window-all-closed', () => { server.close(); app.quit(); });
-});
+  await win.loadURL('fotolab://app/');
+}).catch(startupError);

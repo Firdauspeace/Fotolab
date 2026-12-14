@@ -1,3 +1,4 @@
+import { looks } from './render-browser.js';
 import { parseCube, applyLut } from './core/lut.js';
 import { parseXmp } from './core/xmp.js';
 import { developToLut } from './core/develop.js';
@@ -25,11 +26,11 @@ function card(p) {
   for (const c of strip(p.lut)) { const i = document.createElement('i'); i.style.background = c; st.append(i); }
   const meta = document.createElement('span'); meta.className = 'meta';
   const n = document.createElement('span'); n.className = 'pname'; n.textContent = p.name;
-  const k = document.createElement('span'); k.className = 'kind'; k.textContent = p.kind === 'xmp' ? 'Lightroom .xmp' : p.kind === 'cube' ? 'LUT .cube' : 'Warna asal';
+  const k = document.createElement('span'); k.className = 'kind'; k.textContent = p.kind === 'xmp' ? 'Lightroom .xmp' : p.kind === 'cube' ? 'LUT .cube' : p.kind === 'studio' ? 'FotoLab' : 'Warna asal';
   meta.append(n, k); pick.append(st, meta);
   pick.onclick = () => { selected = p.id; renderCards(); };
   wrap.append(pick);
-  if (p.id) {
+  if (p.id && p.kind !== 'studio') {
     const del = document.createElement('button');
     del.className = 'del danger'; del.setAttribute('aria-label', `Buang preset ${p.name}`); del.textContent = '✕';
     del.onclick = () => removePreset(p);
@@ -44,6 +45,7 @@ function renderCards() {
 
 export async function refreshPresets(selectId) {
   presets = (await listPresets()).sort((a, b) => a.name.localeCompare(b.name));
+  presets.push(...looks);
   if (selectId !== undefined) selected = selectId;
   if (!presets.some(p => p.id === selected)) selected = '';
   renderCards();

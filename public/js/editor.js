@@ -1,3 +1,7 @@
+import { rail, top, bottom, adjustments, workspace, syncColor } from './workspace.js';
+import { detectionPanel, assistantPanel, wireDetection, loadAssistants } from './detect.js';
+import { icon } from './icons.js';
+import { sendFill } from './ai-client.js';
 import { getPhoto } from './store.js';
 import { decode, renderRecipe } from './render-browser.js';
 import { maskBounds, cropBox } from './core/fillgeo.js';
@@ -6,43 +10,34 @@ import { setRecipe, photos } from './library.js';
 import { $, toast } from './ui.js';
 import { presets } from './presets-ui.js';
 import { History } from './core/history.js';
-import { layerPanelHtml, layerView, layerUi, wireLayers } from './editor-layers.js';
+import { selectBase, layerPanelHtml, layerView, layerUi, wireLayers } from './editor-layers.js';
 import { RATIOS, cropFrame, expandFrame, moveFrame, isExpand, frameAspect, framedSize, rotateFill } from './core/frame.js';
 
 const PREVIEW = 1600;
 let st = null; // editor state
 
 const html = `
-<div class="ed-top">
-  <button id="ed-back" class="outline"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg>Semua gambar</button>
-  <div class="undo-row"><button id="ed-undo" class="outline" title="Undo (Ctrl+Z)" disabled>↶ Undo</button><button id="ed-redo" class="outline" title="Redo (Ctrl+Y)" disabled>↷ Redo</button></div>
-  <span class="title" id="ed-title"></span>
-  <div class="seg" role="group" aria-label="Banding">
-    <button id="ed-before" title="Atau tahan kekunci \\">Sebelum</button>
-    <button id="ed-after" class="on">Selepas</button>
-  </div>
-  <button id="ed-done" class="primary">Siap</button>
-</div>
 <div class="ed-body">
+  ${rail}
+  <div class="desk">${top}
   <div class="stage"><div class="wrap">
     <canvas id="ed-canvas"></canvas><canvas id="ed-overlay" class="overlay" hidden></canvas>
     <span class="tag" id="ed-tag">SELEPAS</span>
   </div></div>
+  ${bottom}</div>
   <aside class="ed-side">
-    <div class="ed-tabs" role="tablist">
-      <button id="tab-color" role="tab" class="on">Warna</button>
-      <button id="tab-skin" role="tab">Kulit</button>
-      <button id="tab-compose" role="tab">Komposisi</button>
-      <button id="tab-fill" role="tab">AI Fill</button>
-      <button id="tab-layer" role="tab">Layer</button>
-    </div>
+    <div class="panel-head"><h2 id="panel-title">Warna</h2>
+    <button id="ed-reset" title="Set semula warna">${icon('rotate-ccw')}</button>
+    <button id="ed-keys" title="Tetapan API key">${icon('key-round')}</button></div>
     <section class="ed-panel" id="panel-color">
-      <p class="dim">Preset untuk gambar ni sahaja.</p>
-      <label class="slider"><span>Preset</span><select id="ed-preset"></select></label>
+      <div class="panel-row"><h3>Preset warna</h3><button id="ed-import">${icon('plus')} Import</button></div>
+      <input id="ed-import-file" type="file" accept=".cube,.xmp" multiple hidden>
+      <div id="looks"></div><select hidden id="ed-preset"></select>
       <label class="slider"><span>Kekuatan <output id="ed-amount-out">100%</output></span><input id="ed-amount" type="range" min="0" max="100" value="100"></label>
+      <hr>${adjustments}
     </section>
     <section class="ed-panel" id="panel-skin" hidden>
-      <span class="badge-blue" id="ed-faces">Mengesan muka…</span>
+      <button class="outline" id="ed-skin-auto" disabled>Retouch auto</button><span class="badge-blue" id="ed-faces">Mengesan muka…</span>
       <label class="slider"><span>Licin <output id="ed-smooth-out">0</output></span><input id="ed-smooth" type="range" min="0" max="100" value="0"></label>
       <label class="slider"><span>Tekstur kulit <output id="ed-detail-out">50</output></span><input id="ed-detail" type="range" min="0" max="100" value="50"></label>
       <p class="dim">Mata, kening dan bibir tak disentuh.</p>
@@ -75,14 +70,17 @@ const html = `
       <button id="ed-compose-reset" class="danger">Buang komposisi</button>
     </section>
     <section class="ed-panel" id="panel-fill" hidden>
-      <div class="step"><span class="st"><b>1</b>Conteng kawasan atas gambar</span>
+      ${detectionPanel}
+      <div class="step"><span class="st">Kemaskan pilihan</span>
         <label class="row">Berus <input id="ed-brush" type="range" min="5" max="200" value="40"><output id="ed-brush-out">40</output></label>
         <div class="two"><button id="ed-erase" class="outline">Pemadam</button><button id="ed-clear" class="outline">Kosongkan</button></div>
       </div>
-      <div class="step"><label class="st" for="ed-prompt"><b>2</b>Tulis apa nak tukar</label>
+      <div class="step"><label class="st" for="ed-prompt">Arahan AI</label>
         <textarea id="ed-prompt" placeholder="Contoh: buang lampu tu, ganti dengan langsir putih"></textarea>
       </div>
-      <div class="step"><label class="st" for="ed-model"><b>3</b>Pilih AI</label><select id="ed-model"></select></div>
+      <button id="ed-remove" class="outline">Buang objek yang dipilih</button>
+      ${assistantPanel}
+      <div class="step"><label class="st" for="ed-model">Model gambar</label><select id="ed-model"></select></div>
       <div class="two" id="ed-gen-row">
         <button id="ed-generate" class="primary big" style="grid-column: 1 / -1">Generate</button>
         <button id="ed-accept" class="primary" hidden>Terima</button>
@@ -92,6 +90,7 @@ const html = `
       <ul class="fills" id="ed-fills"></ul>
     </section>
     ${layerPanelHtml()}
+    <div class="ed-bottom"><button id="ed-all">${icon('copy')} Guna semua</button><button id="ed-done" class="primary">${icon('check')} Siap</button></div>
   </aside>
 </div>`;
 
@@ -99,13 +98,21 @@ const clone = r => ({ ...r, retouch: r.retouch && { ...r.retouch }, fills: [...(
 
 export async function openEditor(id) {
   const p = await getPhoto(id);
+  if (!$('#editor').hidden || $('#view-photos').hidden) return;
   if (!p) return;
   const ed = $('#editor');
+  ed.dataset.photo = id;
+  $('#nav-photos').classList.remove('on');
+  $('#nav-editor').classList.add('on');
   ed.innerHTML = html; ed.hidden = false;
   $('#ed-title').textContent = p.name;
-  const full = await decode(p.blob);
+  let full;
+  try { full = await decode(p.blob); }
+  catch (error) { close(); toast('Gagal buka gambar: ' + error.message, { error: true }); return; }
+  if (ed.dataset.photo !== id) { full.close(); return; }
   const s = Math.min(1, PREVIEW / Math.max(full.width, full.height));
   const preview = await createImageBitmap(full, { resizeWidth: Math.round(full.width * s), resizeHeight: Math.round(full.height * s), resizeQuality: 'high' });
+  if (ed.dataset.photo !== id) { full.close(); preview.close(); return; }
   st = { id, full, preview, recipe: clone(p.recipe), pending: null, pendingExpand: null, erase: false, seq: 0, before: false, tab: 'color', aspect: preview.width / preview.height };
   st.hist = new History(clone(st.recipe));
   initCompose();
@@ -118,10 +125,14 @@ export async function openEditor(id) {
   $('#ed-amount').value = Math.round((st.recipe.amount ?? 1) * 100);
   syncOutputs();
   wire();
+  undoUi();
+  workspace(st, draw, save, changePhoto);
+  wireDetection(st, clearOverlay);
+  document.addEventListener('keys-changed', loadModels);
   loadModels();
   renderFills();
+  st.faceReady = findFaces();
   await draw();
-  findFaces();
 }
 
 function syncOutputs() {
@@ -143,7 +154,7 @@ async function findFaces() {
     const n = st.recipe.faces.length;
     label.textContent = n ? `${n} muka dikesan` : 'Tiada muka dikesan';
     label.classList.toggle('badge-blue', !!n);
-    $('#ed-smooth').disabled = $('#ed-detail').disabled = !n;
+    $('#ed-skin-auto').disabled = $('#ed-smooth').disabled = $('#ed-detail').disabled = !n;
   } catch (e) {
     console.error(e);
     if (st) label.textContent = 'Gagal kesan muka: ' + e.message;
@@ -151,21 +162,29 @@ async function findFaces() {
 }
 
 async function loadModels() {
-  const { models } = await (await fetch('/api/config')).json();
   if (!st) return;
+  const { models, profiles } = await (await fetch('/api/config')).json();
+  if (!st) return;
+  loadAssistants(profiles);
   const first = models.find(m => m.enabled);
   for (const sel of [$('#ed-model'), $('#ed-model2')]) {
+    const previous = sel.value;
     sel.replaceChildren(...models.map(m => {
-      const o = new Option(m.enabled ? m.label : `${m.label} (tiada API key)`, m.id);
+      const o = new Option(m.enabled ? m.label + (m.slot ? ' · Slot ' + m.slot : ' · tanpa key') : `${m.label} (tiada API key)`, m.id);
       o.disabled = !m.enabled; return o;
     }));
-    if (first) sel.value = first.id;
+    sel.value = models.find(m => m.enabled && m.id === previous)?.id || first?.id || '';
   }
+  const bg = $('#ly-model'), old = bg.value;
+  bg.length = 1;
+  for (const option of $('#ed-model').options) bg.add(option.cloneNode(true));
+  bg.value = models.some(m => m.enabled && m.id === old) ? old : 'local';
 }
 
 async function draw(showBefore = st?.before ?? false) {
   const cv = $('#ed-canvas'); if (!cv || !st) return;
   const my = ++st.seq;
+  $('#ed-overlay').style.visibility = showBefore ? 'hidden' : '';
   cv.dataset.busy = '1';
   const recipe = effective();
   const mine = st;
@@ -179,6 +198,7 @@ async function draw(showBefore = st?.before ?? false) {
   } catch (e) { if (st === mine) toast('Gagal render: ' + e.message, { error: true }); return; }
   if (st !== mine || my !== st.seq) return;
   if (cv.width !== out.width || cv.height !== out.height) { cv.width = out.width; cv.height = out.height; }
+  cv.getContext('2d').clearRect(0, 0, cv.width, cv.height);
   cv.getContext('2d').drawImage(out, 0, 0);
   cv.dataset.rendered = '1';
   cv.dataset.busy = '0';
@@ -211,6 +231,7 @@ function refreshControls() {
   $('#ed-preset').value = presets.some(x => x.id === r.presetId) ? r.presetId : '';
   $('#ed-amount').value = Math.round((r.amount ?? 1) * 100);
   $('#ed-smooth').value = r.retouch?.smooth ?? 0; $('#ed-detail').value = r.retouch?.detail ?? 50;
+  syncColor(r);
   syncOutputs();
   showChoice(false); $('#ed-overlay').style.opacity = '1';
   renderFills();
@@ -218,11 +239,9 @@ function refreshControls() {
   layerUi();
 }
 const debounce = (fn, ms) => { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; };
-const retouchChanged = debounce(async () => {
-  if (!st) return; // editor closed while waiting
-  const smooth = +$('#ed-smooth').value, detail = +$('#ed-detail').value;
-  st.recipe.retouch = smooth > 0 ? { smooth, detail } : null;
-  await draw(); save();
+const retouchChanged = debounce(async owner => {
+  if (!st || owner !== st) return;
+  save(); await draw();
 }, 150);
 
 // ---- brush ----
@@ -251,6 +270,7 @@ const toBlob = c => c.convertToBlob ? c.convertToBlob({ type: 'image/png' }) : n
 const toDataUrl = b => new Promise(r => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.readAsDataURL(b); });
 
 async function generate() {
+  const owner = st;
   const ov = $('#ed-overlay'), m = overlayMask(), b = maskBounds(m, ov.width, ov.height);
   if (!b) return toast('Conteng dulu kawasan yang nak ditukar.');
   const prompt = $('#ed-prompt').value.trim();
@@ -272,11 +292,13 @@ async function generate() {
   sg.putImageData(md, 0, 0);
   mg.drawImage(solid, box.x / k, box.y / k, box.w / k, box.h / k, 0, 0, sw, sh);
   const maskPng = await toBlob(mc);
+  if (owner !== st) return;
 
   const btn = $('#ed-generate');
+  if (btn.disabled) return;
   btn.disabled = true; btn.innerHTML = '<span class="spinner"></span> Sedang jana…';
   try {
-    const r = await fetch('/api/fill', {
+    const r = await sendFill({
       method: 'POST', headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ modelId, prompt, image: await toDataUrl(await toBlob(img)), mask: await toDataUrl(maskPng) }),
     });
@@ -286,13 +308,15 @@ async function generate() {
     const res = await createImageBitmap(await (await fetch(j.image)).blob());
     const pc = new OffscreenCanvas(sw, sh);
     pc.getContext('2d').drawImage(res, 0, 0, sw, sh); res.close();
-    st.pending = {
+    if (st !== owner) return;
+    owner.pending = {
       box: { x: box.x / F.width, y: box.y / F.height, w: box.w / F.width, h: box.h / F.height },
       maskPng, patchPng: await toBlob(pc), prompt, modelId,
     };
+    if (st !== owner) return;
     ov.style.opacity = '0';
     await draw();
-    showChoice(true);
+    if (owner === st) showChoice(true);
   } catch (e) {
     toast(e.message, { error: true });
   } finally {
@@ -324,14 +348,34 @@ function renderFills() {
   }));
 }
 
-async function close() {
-  if (!st) return;
+let switching = false;
+async function changePhoto(id) {
+  if (switching || !st || id === st.id || !close()) return;
+  switching = true;
+  try { await openEditor(id); } finally { switching = false; }
+}
+export const closeEditor = () => close();
+function close() {
+  if (!st) {
+    delete $('#editor').dataset.photo;
+    $('#editor').hidden = true;
+    $('#nav-editor').classList.remove('on');
+    return true;
+  }
+  if ((st.pending || st.pendingExpand) && !confirm('Keluar tanpa menerima hasil AI ini?')) return false;
+  document.removeEventListener('keys-changed', loadModels);
+  if (st.hist.push(clone(st.recipe))) setRecipe(st.id, clone(st.recipe));
+  for (const url of st.urls || []) URL.revokeObjectURL(url);
+  delete $('#editor').dataset.photo;
+  $('#nav-editor').classList.remove('on');
+  $('#nav-photos').classList.add('on');
   st.full.close(); st.preview.close(); st = null;
   $('#editor').hidden = true; $('#editor').innerHTML = '';
   document.removeEventListener('keydown', onKey); document.removeEventListener('keyup', onKeyUp);
+  return true;
 }
 function onKey(e) {
-  if (e.target.matches('textarea, input[type=text]')) return;
+  if ($('#settings').open || e.target.matches('textarea, input[type=text], select')) return;
   const mod = e.ctrlKey || e.metaKey, k = e.key.toLowerCase();
   if (mod && k === 'z') { e.preventDefault(); return e.shiftKey ? redo() : undo(); }
   if (mod && k === 'y') { e.preventDefault(); return redo(); }
@@ -345,10 +389,16 @@ function setBefore(on) {
   $('#ed-tag').textContent = on ? 'SEBELUM' : 'SELEPAS';
   draw(on);
 }
-function setTab(t) {
+function setTab(t, background = false) {
   st.tab = t;
+  $('#panel-title').textContent = background ? 'Buang latar' : {color:'Warna', skin:'Retouch kulit', compose:'Komposisi', fill:'AI Fill', layer:'Layer'}[t];
+  $('#ed-reset').hidden = $('#ed-all').hidden = t !== 'color';
+  $('#ed-keys').hidden = !['compose','fill','layer'].includes(t);
+  $('#ed-bg').classList.toggle('on', background);
+  $('#panel-layer').classList.toggle('background-only', background);
+  if (t !== 'layer') st.lmode = 'move';
   for (const k of ['color', 'skin', 'compose', 'fill', 'layer']) {
-    $(`#tab-${k}`).classList.toggle('on', k === t);
+    $(`#tab-${k}`).classList.toggle('on', k === t && !background);
     $(`#tab-${k}`).setAttribute('aria-selected', String(k === t));
     $(`#panel-${k}`).hidden = k !== t;
   }
@@ -367,16 +417,37 @@ function wire() {
   $('#ed-undo').onclick = undo; $('#ed-redo').onclick = redo;
   $('#ed-after').onclick = () => setBefore(false);
   for (const k of ['color', 'skin', 'compose', 'fill', 'layer']) $(`#tab-${k}`).onclick = () => setTab(k);
+  $('#ed-keys').hidden = true;
+  $('#tab-color').classList.add('on');
   wireLayers({ st: () => st, draw: () => draw(), save });
+  $('#ed-keys').onclick = async () => {
+    const { openSettings } = await import('./settings-ui.js');
+    await openSettings();
+  };
+  $('#ed-bg').onclick = () => { setTab('layer', true); selectBase(); };
+  $('#ed-remove').onclick = () => {
+    $('#ed-prompt').value = 'Buang objek yang ditanda dan sambungkan latar sekeliling.';
+  };
+  $('#ed-skin-auto').onclick = async () => {
+    if (!st.recipe.faces?.length) return toast('Tiada muka dikesan.');
+    st.recipe.retouch = { smooth: 45, detail: 65 };
+    $('#ed-smooth').value = 45; $('#ed-detail').value = 65;
+    syncOutputs(); await draw(); await save();
+  };
   wireCompose();
   const colorChanged = async () => {
     st.recipe.presetId = $('#ed-preset').value || null;
     st.recipe.amount = +$('#ed-amount').value / 100;
-    syncOutputs(); await draw(); save();
+    syncColor(st.recipe); syncOutputs(); save(); await draw();
   };
   $('#ed-preset').onchange = colorChanged;
-  $('#ed-amount').oninput = debounce(colorChanged, 120);
-  $('#ed-smooth').oninput = $('#ed-detail').oninput = () => { syncOutputs(); retouchChanged(); };
+  $('#ed-amount').oninput = () => { st.recipe.amount = +$('#ed-amount').value / 100; syncOutputs(); draw(); };
+  $('#ed-amount').onchange = colorChanged;
+  $('#ed-smooth').oninput = $('#ed-detail').oninput = () => {
+    const smooth = +$('#ed-smooth').value, detail = +$('#ed-detail').value;
+    st.recipe.retouch = smooth > 0 ? { smooth, detail } : null;
+    syncOutputs(); retouchChanged(st);
+  };
   $('#ed-brush').oninput = syncOutputs;
   $('#ed-erase').onclick = () => { st.erase = !st.erase; $('#ed-erase').classList.toggle('erase-on', st.erase); };
   $('#ed-clear').onclick = clearOverlay;
@@ -487,7 +558,7 @@ async function composeView() {
 }
 
 async function generateExpand() {
-  const c = st.compose, f = c.draft;
+  const owner = st, c = st.compose, f = c.draft;
   if (!f || !isExpand(f)) return;
   const modelId = $('#ed-model2').value;
   if (!modelId) return toast('Tiada model aktif. Isi API key dalam Tetapan (⚙).', { error: true });
@@ -511,7 +582,7 @@ async function generateExpand() {
   const btn = $('#ed-expand-gen');
   btn.disabled = true; btn.innerHTML = '<span class="spinner"></span> Sedang jana…';
   try {
-    const r = await fetch('/api/fill', {
+    const r = await sendFill({
       method: 'POST', headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ modelId, prompt, image: await toDataUrl(await toBlob(img)), mask: await toDataUrl(await toBlob(mc)) }),
     });
@@ -521,7 +592,8 @@ async function generateExpand() {
     const res = await createImageBitmap(await (await fetch(j.image)).blob());
     const pc = new OffscreenCanvas(w, h);
     pc.getContext('2d').drawImage(res, 0, 0, w, h); res.close();
-    st.pendingExpand = { frame: f, patchPng: await toBlob(pc), prompt: user, modelId };
+    if (owner !== st) return;
+    owner.pendingExpand = { frame: f, patchPng: await toBlob(pc), prompt: user, modelId };
   } catch (e) {
     toast(e.message, { error: true });
   } finally {

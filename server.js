@@ -1,9 +1,10 @@
+import { assist } from './server/providers/assist.js';
 import http from 'node:http';
-import { createReadStream, existsSync, statSync, mkdirSync, writeFileSync, readFileSync } from 'node:fs';
+import { createReadStream, existsSync, statSync, renameSync, mkdirSync, writeFileSync, readFileSync } from 'node:fs';
 import { join, normalize, extname, dirname, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { MODELS, PROVIDER_KEYS, FACE_MODEL_URL, SEGMENT_MODEL_URL } from './config.js';
-const MODEL_FILES = { 'face_landmarker.task': FACE_MODEL_URL, 'selfie_multiclass.tflite': SEGMENT_MODEL_URL };
+import { OBJECT_URL, MODELS, PROVIDER_KEYS, FACE_MODEL_URL, SEGMENT_MODEL_URL } from './config.js';
+const MODEL_FILES = { 'objects.tflite': OBJECT_URL, 'face_landmarker.task': FACE_MODEL_URL, 'selfie_multiclass.tflite': SEGMENT_MODEL_URL };
 import { loadEnv } from './server/env.js';
 import { handleFill, readJson } from './server/fill.js';
 
@@ -36,7 +37,26 @@ function readSettings(path) {
 export function createServer({ env = process.env, fetchImpl = fetch, modelsDir = join(ROOT, 'models'), settingsPath = null, routes = [] } = {}) {
   const ctx = { env, fetchImpl, modelsDir, settings: readSettings(settingsPath) };
   // keys saved in the app (settings.json) win over .env / environment
-  ctx.keyFor = provider => (ctx.settings[PROVIDER_KEYS[provider]] || ctx.env[PROVIDER_KEYS[provider]] || '').trim();
+  const providers = Object.keys(PROVIDER_KEYS);
+  const slots = provider => PROVIDER_KEYS[provider]
+    ? Array.from({ length: 5 }, (_, i) => PROVIDER_KEYS[provider] + (i ? '_' + (i + 1) : '')) : [];
+  const stored = name => (ctx.settings[name] || ctx.env[name] || '').trim();
+  function profile(provider) {
+    const used = slots(provider).map(name => !!stored(name));
+    const chosen = ctx.settings[provider + 'Slot'] || 1;
+    return { slots: used, active: used[chosen - 1] ? chosen : Math.max(1, used.indexOf(true) + 1) };
+  }
+  ctx.keyFor = provider => stored(slots(provider)[profile(provider).active - 1]);
+  ctx.settings = ctx.settings || {};
+  const localImageUrl = () => {
+    const value = String(ctx.settings.localImageUrl || 'http://127.0.0.1:7860').trim();
+    try {
+      const u = new URL(value);
+      if (u.protocol === 'http:' && ['127.0.0.1', 'localhost', '[::1]'].includes(u.hostname)) return u.origin;
+    } catch {}
+    return 'http://127.0.0.1:7860';
+  };
+  ctx.localImageUrl = localImageUrl;
 
   return http.createServer(async (req, res) => {
     try {
@@ -59,7 +79,15 @@ export function createServer({ env = process.env, fetchImpl = fetch, modelsDir =
       }
       if (path === '/api/config') {
         return sendJson(res, 200, {
-          models: MODELS.map(m => ({ id: m.id, label: m.label, enabled: !!ctx.keyFor(m.provider) })),
+          profiles: Object.fromEntries(providers.map(id => [id, profile(id)])),
+          localImageUrl: localImageUrl(),
+          cloudflareAccountIdConfigured: !!stored('CLOUDFLARE_ACCOUNT_ID'),
+          models: MODELS.map(m => ({
+            id: m.id, label: m.label, slot: profile(m.provider).active || null,
+            enabled: m.provider === 'local-image' || (m.provider === 'cloudflare'
+              ? !!ctx.keyFor(m.provider) && /^[a-f0-9]{32}$/i.test(stored('CLOUDFLARE_ACCOUNT_ID') || ctx.env.CLOUDFLARE_ACCOUNT_ID || '')
+              : !!ctx.keyFor(m.provider)),
+          })),
         });
       }
       if (path === '/api/settings') {
@@ -68,15 +96,39 @@ export function createServer({ env = process.env, fetchImpl = fetch, modelsDir =
           const body = await readJson(req).catch(e => ({ __err: e }));
           if (body.__err) return sendJson(res, 400, { error: body.__err.message });
           const next = { ...ctx.settings };
-          for (const [field, key] of [['geminiKey', 'GEMINI_API_KEY'], ['falKey', 'FAL_KEY']]) {
-            if (typeof body[field] !== 'string') continue;
-            if (body[field].trim()) next[key] = body[field].trim(); else delete next[key];
+          for (const provider of providers) {
+            for (const [i, name] of slots(provider).entries()) {
+              const value = body[provider + 'Key' + (i ? i + 1 : '')];
+              if (typeof value !== 'string') continue;
+              if (value.trim()) next[name] = value.trim(); else delete next[name];
+            }
+            const slot = body[provider + 'Slot'];
+            if (Number.isInteger(slot) && slot >= 1 && slot <= 5) next[provider + 'Slot'] = slot;
+          }
+          if (typeof body.cloudflareAccountId === 'string') {
+            const id = body.cloudflareAccountId.trim();
+            if (id && !/^[a-f0-9]{32}$/i.test(id)) return sendJson(res, 400, { error: 'Account ID Cloudflare perlu 32 aksara heksadesimal.' });
+            if (id) next.CLOUDFLARE_ACCOUNT_ID = id; else delete next.CLOUDFLARE_ACCOUNT_ID;
+          }
+          if (typeof body.localImageUrl === 'string') {
+            const value = body.localImageUrl.trim();
+            try {
+              const u = new URL(value);
+              if (u.protocol !== 'http:' || !['127.0.0.1', 'localhost', '[::1]'].includes(u.hostname)) throw new Error();
+              next.localImageUrl = u.origin;
+            } catch { return sendJson(res, 400, { error: 'Alamat enjin lokal perlu guna http://127.0.0.1 atau localhost.' }); }
           }
           mkdirSync(dirname(settingsPath), { recursive: true });
-          writeFileSync(settingsPath, JSON.stringify(next, null, 2));
+          writeFileSync(settingsPath + '.tmp', JSON.stringify(next, null, 2), { mode: 0o600 });
+          renameSync(settingsPath + '.tmp', settingsPath);
           ctx.settings = next;
         }
+        if (url.searchParams.has('slots')) return sendJson(res, 200, { ...profile('gemini'), fal: !!ctx.keyFor('fal') });
         return sendJson(res, 200, { gemini: !!ctx.keyFor('gemini'), fal: !!ctx.keyFor('fal') });
+      }
+      if (path === '/api/assist' && req.method === 'POST') {
+        try { return sendJson(res, 200, await assist(await readJson(req), ctx)); }
+        catch (e) { return sendJson(res, e.status || 502, { error: e.message }); }
       }
       if (path === '/api/fill' && req.method === 'POST') {
         try { const [status, body] = await handleFill(req, ctx); return sendJson(res, status, body); }

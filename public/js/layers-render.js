@@ -34,9 +34,9 @@ export async function boxOf(g, l, W, H) {
 }
 
 // base: the rendered photo. live: {id, mask (canvas)} while a mask is being painted.
-export async function compositeLayers(base, layers, live = null) {
+export async function compositeLayers(base, layers, live = null, transparent = false) {
   const W = base.width, H = base.height, out = canvas(W, H), g = out.getContext('2d');
-  g.fillStyle = '#ffffff'; g.fillRect(0, 0, W, H);
+  if (!transparent) { g.fillStyle = '#ffffff'; g.fillRect(0, 0, W, H); }
   g.imageSmoothingQuality = 'high';
   for (const l of layers) {
     if (l.visible === false) continue;

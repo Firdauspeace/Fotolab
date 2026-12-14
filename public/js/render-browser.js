@@ -1,6 +1,6 @@
 // Browser glue: decode photo + fill assets, run the pure renderer on a canvas. Works in pages and workers.
 import { renderPixels } from './core/render.js';
-import { applyLut } from './core/lut.js';
+import { applyLut, buildLut } from './core/lut.js';
 import { framedSize, isExpand, blendOriginal, rotateFill } from './core/frame.js';
 import { getPreset } from './store.js';
 import { compositeLayers } from './layers-render.js';
@@ -20,6 +20,27 @@ async function pixelsOf(blob, w, h) {
 }
 
 const lutCache = new Map();
+export const looks = [
+  ['Hangat', (r,g,b) => [r*1.08+.025,g*1.025,b*.92]],
+  ['Lembut', (r,g,b) => [r*.86+.115,g*.87+.10,b*.9+.09]],
+  ['Mono', (r,g,b) => Array(3).fill(.213*r+.715*g+.072*b)],
+  ['Filem', (r,g,b) => [r*1.05+.015,g*.98+.018,b*.9+.055]],
+  ['Sepia', (r,g,b) => [.393*r+.769*g+.189*b,.349*r+.686*g+.168*b,.272*r+.534*g+.131*b]],
+].map(([name, transform], i) => ({ id:'studio-'+i, name, kind:'studio', lut:buildLut(transform, 17) }));
+for (const p of looks) lutCache.set(p.id,p.lut);
+
+function adjust(pixels, settings) {
+  if (!settings) return;
+  const { light=0, contrast=0, warmth=0, saturation=0 } = settings;
+  const d = pixels.data;
+  const k = 1 + contrast / 100, offset = light * 1.4 + 128*(1-k);
+  for (let i=0; i<d.length; i+=4) {
+    const y = .213*d[i] + .715*d[i+1] + .072*d[i+2];
+    d[i] = (d[i] + (d[i]-y)*saturation/100)*k + offset + warmth*.45;
+    d[i+1] = (d[i+1] + (d[i+1]-y)*saturation/100)*k + offset;
+    d[i+2] = (d[i+2] + (d[i+2]-y)*saturation/100)*k + offset - warmth*.45;
+  }
+}
 async function lutFor(presetId) {
   if (!presetId) return null;
   if (!lutCache.has(presetId)) lutCache.set(presetId, (await getPreset(presetId))?.lut ?? null);
@@ -56,6 +77,7 @@ export async function renderBase(bitmap, recipe, maxSide = 0) {
   const lut = await lutFor(recipe.presetId), rot = recipe.rotate || 0;
   if (!f && !rot) {
     renderPixels(img, recipe, { lut, fills });
+    adjust(img, recipe.adjustments);
     g.putImageData(img, 0, 0);
     return c;
   }
@@ -86,6 +108,7 @@ export async function renderBase(bitmap, recipe, maxSide = 0) {
     o = og.getImageData(0, 0, OW, OH);
   }
   if (lut && recipe.presetId) applyLut(o, lut, recipe.amount ?? 1);
+  adjust(o, recipe.adjustments);
   og.putImageData(o, 0, 0);
   return out;
 }

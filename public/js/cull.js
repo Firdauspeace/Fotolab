@@ -205,7 +205,7 @@ $('#pick-reject').onclick = () => decide('reject', true);
 $('#pick-unsure').onclick = () => decide(null, false);
 $('#pick-filters').onclick = e => { const b = e.target.closest('.chip'); if (b) { filter = b.dataset.f; curIdx = 0; curId = null; render(); } };
 document.addEventListener('keydown', e => {
-  if (view.hidden || !$('#editor').hidden || e.target.matches('input, textarea, select') || e.ctrlKey || e.metaKey || e.altKey) return;
+  if ($('#settings').open || view.hidden || !$('#editor').hidden || e.target.matches('input, textarea, select') || e.ctrlKey || e.metaKey || e.altKey) return;
   const k = e.key.toLowerCase();
   if (k === 'p') decide('keep', true);
   else if (k === 'x') decide('reject', true);

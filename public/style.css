@@ -227,3 +227,9 @@ select { font: inherit; color: var(--text); background: var(--card); border: 1px
 .undo-row { display: flex; gap: 6px; }
 .undo-row button { min-height: 36px; padding: 0 12px; font-size: 13px; }
 .undo-row button:disabled { opacity: .4; cursor: default; }
+
+.quick-tools { display: grid; grid-template-columns: 1fr 1.45fr auto; gap: 6px; padding: 12px; border-bottom: 1px solid var(--line); }
+#ed-canvas.layering { background: repeating-conic-gradient(#ddd 0% 25%, #fff 0% 50%) 0 0 / 18px 18px; }
+#ly-mask-box { display: grid; gap: 8px; }
+#ly-mask-box[hidden] { display: none; }
+#settings { max-height: 88vh; overflow-y: auto; }

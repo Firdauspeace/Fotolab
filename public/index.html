@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>FotoLab</title>
   <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/studio.css">
 </head>
 <body>
   <header class="bar">
@@ -12,10 +13,11 @@
     <nav class="tabs-top" aria-label="Bahagian">
       <button id="nav-photos" class="on">Gambar</button>
       <button id="nav-pick">Pilih</button>
+      <button id="nav-editor">Editor</button>
       <button id="nav-album">Album</button>
     </nav>
     <span class="grow"></span>
-    <button id="btn-add" class="outline"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 16V4M6 10l6-6 6 6M4 20h16"/></svg>Import gambar</button>
+    <button id="btn-add" class="outline"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 16V4M6 10l6-6 6 6M4 20h16"/></svg>Import</button>
     <button id="btn-open" class="outline icon" aria-label="Import satu folder" title="Import satu folder"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 7h6l2 2h10v10H3z"/></svg></button>
     <input id="file-input" type="file" accept="image/jpeg,image/png,.jpg,.jpeg,.png,.cr3,.cr2,.nef,.nrw,.arw,.dng,.raf,.orf,.rw2,.pef,.srw" multiple hidden>
     <button id="btn-export" class="primary"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 4v12M6 10l6 6 6-6M4 20h16"/></svg><span>Export</span></button>
@@ -42,7 +44,7 @@
         <p class="dim">Pilih satu, kemudian apply.</p>
       </div>
       <div id="preset-list" class="preset-list"></div>
-      <button id="btn-import-preset" class="dashed">+ Import preset (.xmp / .cube)</button>
+      <button id="btn-import-preset" class="dashed">+ Import preset (.xmp / .cube) · Ctrl+V</button>
       <input id="preset-input" type="file" accept=".xmp,.cube" multiple hidden>
       <label class="slider"><span>Kekuatan <output id="amount-out">100%</output></span>
         <input id="amount" type="range" min="0" max="100" value="100"></label>

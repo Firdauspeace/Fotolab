@@ -38,9 +38,13 @@ view.innerHTML = `
       <button id="album-text-del" class="danger">Buang teks</button>
     </div>
     <div id="album-crop-panel" class="field tool-panel" hidden>
-      <span class="label">Crop gambar dalam slot</span>
-      <p class="dim small">Seret untuk alih, scroll untuk zoom.</p>
+      <div class="panel-row"><span class="label">Crop gambar</span><button id="album-replace">Tukar gambar</button></div>
+      <p class="dim small">Seret gambar untuk alih kedudukan.</p><label class="slider"><span>Saiz gambar <output id="album-zoom-out"></output></span><input id="album-zoom" type="range" min="20" max="400" value="100"></label>
       <div class="two-btn"><button id="album-crop-auto" class="outline">Crop auto</button><button id="album-crop-done" class="primary">Siap</button></div>
+    </div>
+    <div id="album-tools" class="step" hidden>
+      <button id="album-relayout">Tukar layout</button>
+      <button id="album-add-text">+ Tambah teks</button>
     </div>
     <div class="side-actions">
       <button id="album-export" class="outline big" disabled>Export album</button>
@@ -61,7 +65,7 @@ view.innerHTML = `
         <div id="album-stage" class="album-stage"><canvas id="album-canvas"></canvas></div>
       </div>
       <div id="album-strip" class="album-strip"></div>
-      <div id="album-picker" class="album-picker" hidden><div class="picker-head"><b>Pilih gambar cover</b><button id="album-picker-close" class="outline">Tutup</button></div><div class="picker-grid"></div></div>
+      <div id="album-picker" class="album-picker" hidden><div class="picker-head"><b>Pilih gambar</b><button id="album-picker-close" class="outline">Tutup</button></div><div class="picker-grid"></div></div>
     </div>
   </main>`;
 
@@ -74,7 +78,7 @@ const shape = p => ({ aspect: frameAspect(p.aspect || 1.5, p.recipe.frame), face
 const info = () => new Map([...lib.photos.values()].map(p => [p.id, shape(p)]));
 const previews = new Map(); // key -> Promise<canvas>, oldest first
 const MAX_PREVIEWS = 150;    // ~0.6 MB each
-const recipeKey = (id, r) => `${id}|${r.presetId}|${r.amount}|${JSON.stringify(r.retouch)}|${r.fills?.length ?? 0}|${r.faces?.length ?? -1}|${JSON.stringify(r.frame)}|${r.rotate ?? 0}|${r.expand?.patchPng?.size ?? 0}|${layersKey(r.layers)}`;
+const recipeKey = (id, r) => `${id}|${r.presetId}|${JSON.stringify(r.adjustments)}|${r.amount}|${JSON.stringify(r.retouch)}|${r.fills?.length ?? 0}|${r.faces?.length ?? -1}|${JSON.stringify(r.frame)}|${r.rotate ?? 0}|${r.expand?.patchPng?.size ?? 0}|${layersKey(r.layers)}`;
 function preview(id) {
   const p = lib.photos.get(id);
   if (!p) return null;
@@ -96,8 +100,9 @@ let drawToken = 0;
 async function draw() {
   const token = ++drawToken, cv = $('#album-canvas'), stage = $('#album-stage');
   cv.dataset.drawn = '0';
+  $('#album-picker').hidden = true;
   $('#album-empty').hidden = !!album;
-  $('#album-work').hidden = !album;
+  $('#album-work').hidden = $('#album-tools').hidden = !album;
   $('#album-export').disabled = !album;
   $('#album-size').value = size().id;
   showInfo();
@@ -115,6 +120,12 @@ async function draw() {
   await ensureFonts(sheet);
   if (token !== drawToken) return;
   overlays(sheet, scale);
+  const pages = [...stage.querySelectorAll('.page')];
+  const chosen = pages[adjust?.page ?? selText?.page ?? 0];
+  const layout = adjust ? chosen?.querySelector('.relayout') : stage.querySelector('.relayout');
+  $('#album-relayout').hidden = !layout;
+  $('#album-relayout').onclick = () => layout?.click();
+  $('#album-add-text').onclick = () => chosen?.querySelector('.add-text')?.click();
   strip();
   const off = new OffscreenCanvas(Math.round(sp.W * scale * dpr), Math.round(sp.H * scale * dpr));
   await drawSheet(off.getContext('2d'), sheet, scale * dpr, info(), safePreview);
@@ -140,7 +151,7 @@ function overlays(sheet, scale) {
       const d = document.createElement('div');
       d.className = 'slot'; d.dataset.page = pi; d.dataset.slot = s.slot; d.dataset.id = s.id;
       d.dataset.name = lib.photos.get(s.id)?.name ?? '';
-      d.title = d.dataset.name;
+      d.title = d.dataset.name + ' · Klik untuk crop atau ubah saiz';
       d.classList.toggle('adjusting', adjust?.page === pi && adjust?.id === s.id);
       Object.assign(d.style, { left: `${s.rect.x * scale - left}px`, top: `${s.rect.y * scale}px`, width: `${s.rect.w * scale}px`, height: `${s.rect.h * scale}px` });
       el.append(d);
@@ -180,6 +191,11 @@ function toolPanels() {
   if (!t) selText = null;
   $('#album-text-panel').hidden = !t;
   $('#album-crop-panel').hidden = !adjust;
+  if (adjust) {
+    const pct = Math.round((adjustPage()?.crops?.[adjust.id]?.z ?? 1) * 100);
+    $('#album-zoom').value = pct;
+    $('#album-zoom-out').textContent = pct + '%';
+  }
   if (!t) return;
   if (document.activeElement !== $('#album-text-input')) $('#album-text-input').value = t.text;
   for (const b of $('#album-font').children) b.classList.toggle('on', b.dataset.f === t.font);
@@ -200,19 +216,42 @@ $('#album-text-del').onclick = () => {
   list.splice(selText.ti, 1); selText = null; save(); draw();
 };
 const adjustPage = () => (cur < 0 ? album.cover : pageAt(adjust.page));
+$('#album-zoom').oninput = e => {
+  const slot = $('#album-stage .slot.adjusting');
+  if (!slot || !adjust) return;
+  const z = adjustPage().crops?.[adjust.id]?.z ?? 1;
+  panCrop(slot, 0, 0, Number(e.target.value) / (100 * z));
+  $('#album-zoom-out').textContent = e.target.value + '%';
+  redrawSoon();
+};
+$('#album-zoom').onchange = () => save();
 $('#album-crop-auto').onclick = () => { if (adjust) { delete adjustPage().crops?.[adjust.id]; save(); draw(); } };
 $('#album-crop-done').onclick = () => { adjust = null; draw(); };
 
 // ---- cover photo picker ----
+$('#album-replace').onclick = () => openPicker();
 function openPicker() {
-  const ids = [...new Set(album.spreads.flatMap(s => s.pages.flatMap(p => p.photos)))].filter(id => lib.photos.has(id));
+  const ids = lib.keptIds();
   const grid = $('#album-picker .picker-grid');
   grid.replaceChildren(...ids.map(id => {
     const b = document.createElement('button'), img = new Image();
     b.dataset.name = lib.photos.get(id).name; b.title = b.dataset.name;
     img.src = URL.createObjectURL(lib.photos.get(id).thumb); img.onload = () => URL.revokeObjectURL(img.src);
     b.append(img);
-    b.onclick = () => { album.cover.photo = id; delete album.cover.crops; $('#album-picker').hidden = true; save(); draw(); };
+    b.onclick = () => {
+      if (cur < 0) { album.cover.photo = id; delete album.cover.crops; }
+      else if (adjust) {
+        const page = adjustPage();
+        const at = page.photos.indexOf(adjust.id);
+        if (at < 0) return;
+        const other = page.photos.indexOf(id);
+        if (other >= 0) page.photos[other] = adjust.id;
+        page.photos[at] = id;
+        delete page.crops?.[id];
+      }
+      adjust = null;
+      $('#album-picker').hidden = true; save(); draw();
+    };
     return b;
   }));
   $('#album-picker').hidden = false;
@@ -342,7 +381,7 @@ function panCrop(slotEl, dxPx, dyPx, zoom = 1) {
   if (!r.width || !r.height) return;
   const c = cropFor(meta, page, id, r.width / r.height);
   const old = page.crops?.[id] ?? { cx: c.x + c.w / 2, cy: c.y + c.h / 2, z: 1 };
-  const z = Math.max(1, Math.min(4, old.z * zoom));
+  const z = Math.max(0.2, Math.min(4, old.z * zoom));
   const cx = old.cx - (dxPx / r.width) * c.w, cy = old.cy - (dyPx / r.height) * c.h;
   page.crops = { ...page.crops, [id]: { cx, cy, z } };
   const n = cropFor(meta, page, id, r.width / r.height);           // keep the stored centre inside the photo
@@ -378,7 +417,12 @@ addEventListener('pointerup', () => {
   if (d.kind !== 'swap') { save(); draw(); return; }
   const { from, over } = d;
   from.classList.remove('dragging'); over?.classList.remove('target');
-  if (!over || cur < 0) return;
+  if (!over) {
+    adjust = { page: +from.dataset.page, id: from.dataset.id };
+    selText = null; draw(); return;
+  }
+  if (cur < 0) return;
+  adjust = null;
   const pages = album.spreads[cur].pages;
   const a = pages[from.dataset.page].photos, ai = +from.dataset.slot;
   const b = pages[over.dataset.page].photos, bi = +over.dataset.slot;
@@ -442,7 +486,7 @@ $('#album-size').onchange = e => {
 };
 addEventListener('resize', () => { if (!view.hidden) draw(); });
 document.addEventListener('keydown', e => {
-  if (view.hidden || !album || e.target.matches('input, textarea, select') || !$('#editor').hidden) return;
+  if ($('#settings').open || view.hidden || !album || e.target.matches('input, textarea, select') || !$('#editor').hidden) return;
   if (e.key === 'Escape' && (adjust || selText)) { adjust = null; selText = null; draw(); return; }
   if (e.key === 'ArrowLeft' && cur > -1) { cur--; selText = null; adjust = null; draw(); }
   if (e.key === 'ArrowRight' && cur < album.spreads.length - 1) { cur++; selText = null; adjust = null; draw(); }
