@@ -107,7 +107,7 @@ Album disimpan dalam browser, jadi masih ada bila app dibuka semula. Gambar dala
 2. Double-click dan install (sekali sahaja). Kalau keluar amaran biru, tekan **More info**, kemudian **Run anyway**.
 3. Lepas tu FotoLab semak versi baru sendiri setiap kali dibuka. Bila siap dimuat turun, logo di atas kiri dapat titik merah: klik logo, kemudian **Mula semula & update**. Gambar, album, preset dan key kekal.
 
-Untuk terbitkan versi baru (developer): naikkan `version` dalam `package.json`, commit, kemudian `git tag vX.Y.Z && git push origin main --tags`. GitHub Actions bina installer di Windows dan terbitkan Release.
+Untuk terbitkan versi baru (developer): naikkan `version` dalam `package.json`, commit dan push ke `main`. GitHub Actions bina installer di Windows dan terbitkan Release `vX.Y.Z` (sekali untuk setiap versi).
 
 ## Tetapan, Semak AI dan Tentang
 
