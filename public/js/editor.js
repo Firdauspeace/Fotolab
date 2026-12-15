@@ -266,7 +266,7 @@ function paintAt(e, last) {
 function overlayMask() {
   const ov = $('#ed-overlay'), d = ov.getContext('2d').getImageData(0, 0, ov.width, ov.height).data;
   const m = new Uint8Array(ov.width * ov.height);
-  for (let i = 0; i < m.length; i++) m[i] = d[i * 4 + 3] > 10 ? 1 : 0;
+  for (let i = 0; i < m.length; i++) m[i] = d[i * 4 + 3] > 50 ? 1 : 0; // the faint outer edge of a soft selection doesn't count
   return m;
 }
 const clearOverlay = () => { const ov = $('#ed-overlay'); ov.getContext('2d').clearRect(0, 0, ov.width, ov.height); };

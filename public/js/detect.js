@@ -3,7 +3,7 @@ import { providers } from './ai-client.js';
 import { toast } from './ui.js';
 
 let detector;
-async function objects(source) {
+async function boxes(source) {
   if (!detector) {
     const { ObjectDetector, FilesetResolver } = await import('/vendor/mediapipe/vision_bundle.mjs');
     const vision = await FilesetResolver.forVisionTasks('/vendor/mediapipe/wasm');
@@ -12,9 +12,42 @@ async function objects(source) {
       maxResults: 20, scoreThreshold: 0.32,
     });
   }
-  return detector.detect(source).detections.map(({ boundingBox: box, categories: [category] }, i) => ({
-    name: (category.categoryName === 'person' ? 'Orang' : category.categoryName) + ' ' + (i + 1),
-    draw(g) { g.fillRect(box.originX, box.originY, box.width, box.height); },
+  return detector.detect(source).detections.map(({ boundingBox: b, categories: [c] }) => ({ person: c.categoryName === 'person', label: c.categoryName, x: b.originX, y: b.originY, w: b.width, h: b.height }));
+}
+// soft, slightly widened edge: the AI blends the new picture in without a hard, jagged border
+const soft = (g, px, fn) => { g.save(); g.filter = `blur(${Math.max(1, px)}px)`; fn(); g.restore(); fn(); };
+const edge = W => Math.round(W * 0.004);
+// the person mask in the selection colour (red, half see-through), soft alpha kept
+function tint(mask) {
+  const c = new OffscreenCanvas(mask.width, mask.height), g = c.getContext('2d');
+  g.drawImage(mask, 0, 0); g.globalCompositeOperation = 'source-in'; g.fillStyle = 'rgba(255,60,60,0.55)'; g.fillRect(0, 0, c.width, c.height);
+  return c;
+}
+
+// people: the cut-out of each person (segmentation inside their box), not a rectangle
+async function people(source, W, H) {
+  const [raw, found] = await Promise.all([personMask(source, 1600), boxes(source)]), mask = tint(raw);
+  const sx = W / source.width, sy = H / source.height;
+  const draw = (g, box) => soft(g, edge(W), () => {
+    if (!box) return g.drawImage(mask, 0, 0, W, H);
+    g.save(); g.beginPath(); g.rect(box.x * sx, box.y * sy, box.w * sx, box.h * sy); g.clip(); g.drawImage(mask, 0, 0, W, H); g.restore();
+  });
+  const persons = found.filter(b => b.person).sort((a, b) => a.x - b.x).map(b => {
+    const m = 0.08; return { x: b.x - b.w * m, y: b.y - b.h * m, w: b.w * (1 + 2 * m), h: b.h * (1 + 2 * m) };
+  });
+  const items = persons.map((box, i) => ({ name: `Orang ${i + 1}`, draw: g => draw(g, box) }));
+  return items.length ? items : [{ name: 'Semua orang', draw: g => draw(g, null) }];
+}
+async function objects(source, W, H) {
+  const sx = W / source.width, sy = H / source.height, raw = await personMask(source, 1600).catch(() => null), mask = raw && tint(raw);
+  return (await boxes(source)).map((b, i) => ({
+    name: (b.person ? 'Orang' : b.label) + ' ' + (i + 1),
+    draw(g) {
+      soft(g, edge(W), () => {
+        if (b.person && mask) { g.save(); g.beginPath(); g.rect(b.x * sx, b.y * sy, b.w * sx, b.h * sy); g.clip(); g.drawImage(mask, 0, 0, W, H); g.restore(); }
+        else { g.beginPath(); g.roundRect(b.x * sx, b.y * sy, b.w * sx, b.h * sy, Math.min(b.w * sx, b.h * sy) * 0.08); g.fill(); }
+      });
+    },
   }));
 }
 
@@ -80,33 +113,27 @@ export function wireDetection(state, clear) {
     clear(); subject = '';
     try {
       let items;
+      const W = overlay.width, H = overlay.height;
       if (kind === 'face') {
         await state.faceReady;
+        // the face outline, a little wider and up to the hairline, with a soft edge
         items = (state.recipe.faces || []).map((face, i) => ({
           name: 'Muka ' + (i + 1),
           draw(g) {
-            g.beginPath();
-            for (const [x,y] of face.oval) g.lineTo(x * overlay.width, y * overlay.height);
-            g.closePath(); g.fill();
+            const xs = face.oval.map(p => p[0]), ys = face.oval.map(p => p[1]);
+            const cx = (Math.min(...xs) + Math.max(...xs)) / 2, cy = (Math.min(...ys) + Math.max(...ys)) / 2, top = Math.min(...ys), hgt = Math.max(...ys) - top;
+            soft(g, edge(W), () => {
+              g.beginPath();
+              face.oval.forEach(([x, y], k) => { const px = (cx + (x - cx) * 1.08) * W, py = (cy + (y - cy) * 1.08 - (y < cy ? hgt * 0.06 * (cy - y) / (cy - top || 1) : 0)) * H; k ? g.lineTo(px, py) : g.moveTo(px, py); });
+              g.closePath(); g.fill();
+            });
           },
         }));
-      } else if (kind === 'people') {
-        const mask = await personMask(state.preview);
-        const g = mask.getContext('2d');
-        const data = g.getImageData(0, 0, mask.width, mask.height);
-        let count = 0;
-        for (let i = 0; i < data.data.length; i += 4) {
-          const on = data.data[i + 3] > 128;
-          if (on) count++;
-          data.data[i] = 255; data.data[i+1] = data.data[i+2] = 60;
-          data.data[i+3] = on ? 140 : 0;
-        }
-        g.putImageData(data, 0, 0);
-        items = count > 25 ? [{ name:'Semua orang', draw: ctx => ctx.drawImage(mask, 0, 0, overlay.width, overlay.height) }] : [];
-      } else items = await objects(state.preview);
+      } else if (kind === 'people') items = await people(state.preview, W, H);
+      else items = await objects(state.preview, W, H);
       if (!overlay.isConnected || state.pending) return;
       if (!items.length) { status.textContent = 'Tiada padanan. Cuba berus manual.'; return; }
-      status.textContent = kind === 'object' ? 'Kotak anggaran. Kemaskan tepi dengan pemadam.' : 'Semak kawasan merah sebelum menjana.';
+      status.textContent = kind === 'object' ? 'Orang ikut bentuk badan; objek lain ikut kotak. Kemaskan dengan berus atau pemadam.' : 'Semak kawasan merah sebelum menjana. Tepi dilembutkan supaya hasil AI bercantum.';
       const add = (label, selection) => {
         const b = document.createElement('button');
         b.textContent = label;
