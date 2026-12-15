@@ -26,7 +26,7 @@ export function pickSettings(recipe, groups) {
     const g = byId[id]; if (!g) continue;
     if (g.develop) { s.develop ??= {}; for (const k of g.develop) s.develop[k] = dev[k] || 0; }
     if (id === 'look') Object.assign(s, { presetId: recipe.presetId ?? null, amount: recipe.amount ?? 1, adjustments: copy(recipe.adjustments ?? null) });
-    if (id === 'skin') s.retouch = copy(recipe.retouch ?? null);
+    if (id === 'skin') { s.retouch = copy(recipe.retouch ?? null); if (s.retouch) delete s.retouch.people; } // faces differ per photo: shared values only
     if (id === 'crop') {
       const f = recipe.frame && !isExpand(recipe.frame) ? { ...recipe.frame } : null;
       Object.assign(s, { frame: f, rotate: recipe.rotate || 0 });

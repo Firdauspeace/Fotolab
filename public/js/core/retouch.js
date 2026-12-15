@@ -128,3 +128,70 @@ export function smoothSkin(img, mask, { smooth = 50, detail = 50, radius = 4 } =
     }
   }
 }
+
+// ---- per person: settings, shine, blemishes ----
+const KEYS = ['smooth', 'detail', 'shine', 'blemish'];
+const DEF = { smooth: 0, detail: 50, shine: 0, blemish: 0 };
+// retouch: {smooth, detail, shine, blemish, people: [override | {on:false} | null per face]} -> settings for face i, or null
+export function personSettings(r, i) {
+  if (!r) return null;
+  const p = r.people?.[i];
+  if (p?.on === false) return null;
+  const s = Object.fromEntries(KEYS.map(k => [k, p?.[k] ?? r[k] ?? DEF[k]]));
+  return s.smooth > 0 || s.shine > 0 || s.blemish > 0 ? s : null;
+}
+export const hasRetouch = r => !!r && (KEYS.some(k => k !== 'detail' && r[k] > 0) || !!r.people?.some(p => p && p.on !== false && (p.smooth > 0 || p.shine > 0 || p.blemish > 0)));
+// faces with identical settings are done in one pass: [{settings, faces: [index]}]
+export function retouchGroups(r, n) {
+  const groups = new Map();
+  for (let i = 0; i < n; i++) {
+    const s = personSettings(r, i); if (!s) continue;
+    const k = JSON.stringify(s);
+    if (!groups.has(k)) groups.set(k, { settings: s, faces: [] });
+    groups.get(k).faces.push(i);
+  }
+  return [...groups.values()];
+}
+
+function maskBox(mask, W, H, margin) {
+  let x0 = W, y0 = H, x1 = -1, y1 = -1;
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (mask[y * W + x] > 0) {
+    if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+  }
+  if (x1 < 0) return null;
+  x0 = Math.max(0, x0 - margin); y0 = Math.max(0, y0 - margin); x1 = Math.min(W - 1, x1 + margin); y1 = Math.min(H - 1, y1 + margin);
+  return { x0, y0, w: x1 - x0 + 1, h: y1 - y0 + 1 };
+}
+// channels of the box as floats 0..1, plus blurred copies at the given radii
+function channels(img, b, radii) {
+  const { width: W, data } = img, n = b.w * b.h;
+  const ch = [0, 1, 2].map(c => { const a = new Float32Array(n); for (let y = 0; y < b.h; y++) for (let x = 0; x < b.w; x++) a[y * b.w + x] = data[((y + b.y0) * W + x + b.x0) * 4 + c] / 255; return a; });
+  return { ch, blur: radii.map(r => ch.map(a => boxBlur(Float32Array.from(a), b.w, b.h, r))) };
+}
+const lum = (c, i) => 0.299 * c[0][i] + 0.587 * c[1][i] + 0.114 * c[2][i];
+
+// Kurangkan kilat: bright, flat hot spots on skin are pulled to the skin colour around them.
+export function reduceShine(img, mask, amount = 50, radius = 4) {
+  const amt = clamp01(amount / 100); if (!amt) return;
+  const R = Math.max(2, Math.round(radius * 3)), b = maskBox(mask, img.width, img.height, R + 2); if (!b) return;
+  const { ch, blur: [bl] } = channels(img, b, [R]);
+  for (let y = 0; y < b.h; y++) for (let x = 0; x < b.w; x++) {
+    const i = y * b.w + x, gi = (y + b.y0) * img.width + x + b.x0, m = mask[gi]; if (m <= 0) continue;
+    const L = lum(ch, i), hot = clamp01((L - lum(bl, i) - 0.04) / 0.1) * clamp01((L - 0.5) / 0.2), k = hot * amt * m;
+    if (k > 0) for (let c = 0; c < 3; c++) img.data[gi * 4 + c] = (ch[c][i] + (bl[c][i] - ch[c][i]) * k) * 255;
+  }
+}
+
+// Jerawat sementara: small spots darker or redder than the skin around them are lifted to it; texture stays.
+export function healBlemish(img, mask, amount = 50, radius = 4) {
+  const amt = clamp01(amount / 100); if (!amt) return;
+  const r1 = Math.max(1, Math.round(radius / 4)), r2 = Math.max(r1 + 1, Math.round(radius * 2));
+  const b = maskBox(mask, img.width, img.height, r2 + 2); if (!b) return;
+  const { blur: [s, l] } = channels(img, b, [r1, r2]);
+  for (let y = 0; y < b.h; y++) for (let x = 0; x < b.w; x++) {
+    const i = y * b.w + x, gi = (y + b.y0) * img.width + x + b.x0, m = mask[gi]; if (m <= 0) continue;
+    const dark = lum(l, i) - lum(s, i), red = (s[0][i] - s[1][i]) - (l[0][i] - l[1][i]);
+    const k = Math.min(1, clamp01((dark - 0.02) / 0.06) + clamp01((red - 0.03) / 0.08)) * amt * m;
+    if (k > 0) for (let c = 0; c < 3; c++) img.data[gi * 4 + c] += (l[c][i] - s[c][i]) * k * 255;
+  }
+}
