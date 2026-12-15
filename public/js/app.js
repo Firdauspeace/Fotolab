@@ -109,3 +109,18 @@ addEventListener('drop', async e => {
   const rest = files.filter(f => !presetsIn.includes(f));
   if (rest.length) await lib.importFiles(rest);
 });
+
+// tell once when a new version has been downloaded (installed desktop app only)
+let updTold = false;
+async function watchUpdate() {
+  try {
+    const r = await fetch('/api/update');
+    if (!r.ok) return; // browser mode / portable: nothing to watch
+    const st = await r.json();
+    if (!st.supported) return;
+    $('#btn-about').classList.toggle('has-update', st.status === 'ready');
+    if (st.status === 'ready' && !updTold) { updTold = true; toast(`Versi ${st.available} sedia. Klik logo FotoLab di atas kiri untuk update.`); }
+  } catch { return; }
+  setTimeout(watchUpdate, 60_000);
+}
+setTimeout(watchUpdate, 15_000);

@@ -5,6 +5,7 @@ const { app, BrowserWindow, protocol, shell, session, dialog } = require('electr
 const path = require('node:path');
 const fs = require('node:fs');
 const { pathToFileURL } = require('node:url');
+const { createUpdater } = require('./updater.cjs');
 
 protocol.registerSchemesAsPrivileged([{
   scheme: 'fotolab',
@@ -38,7 +39,8 @@ app.whenReady().then(async () => {
   // packaged: model bundled in resources/models; dev: repo models/; otherwise downloaded once into userData
   const bundled = app.isPackaged ? path.join(process.resourcesPath, 'models') : path.join(__dirname, '..', 'models');
   const modelsDir = fs.existsSync(path.join(bundled, 'face_landmarker.task')) ? bundled : path.join(app.getPath('userData'), 'models');
-  const server = createServer({ env: process.env, settingsPath: path.join(app.getPath('userData'), 'settings.json'), modelsDir });
+  const updater = createUpdater();
+  const server = createServer({ env: process.env, settingsPath: path.join(app.getPath('userData'), 'settings.json'), modelsDir, routes: updater.routes });
   await new Promise((resolve, reject) => {
     server.once('error', reject);
     server.listen(0, '127.0.0.1', resolve);
@@ -70,4 +72,7 @@ app.whenReady().then(async () => {
   win.webContents.on('will-navigate', (e, url) => { if (!url.startsWith('fotolab://')) { e.preventDefault(); if (/^https:\/\//.test(url)) shell.openExternal(url); } });
   app.on('window-all-closed', () => { server.close(); app.quit(); });
   await win.loadURL('fotolab://app/');
+  // look for a new version shortly after start, then every 6 hours while the app stays open
+  setTimeout(updater.check, 8000);
+  setInterval(updater.check, 6 * 3600 * 1000);
 }).catch(startupError);

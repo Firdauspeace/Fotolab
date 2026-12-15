@@ -1,6 +1,6 @@
 {
   "name": "fotolab",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "released": "2026-12-15",
   "description": "FotoLab - editor gambar peribadi",
   "type": "module",
@@ -11,11 +11,13 @@
     "e2e": "node test/e2e/run.mjs",
     "app": "electron .",
     "fetch-model": "node scripts/fetch-model.mjs",
-    "dist": "node scripts/fetch-model.mjs && electron-builder --win portable --x64",
+    "dist": "node scripts/fetch-model.mjs && electron-builder --win nsis --x64 --publish never",
+    "dist:portable": "node scripts/fetch-model.mjs && electron-builder --win portable --x64 --publish never",
     "e2e:app": "node test/e2e/electron-smoke.mjs"
   },
   "dependencies": {
     "@mediapipe/tasks-vision": "^1.4.0",
+    "electron-updater": "^6.8.11",
     "libraw-wasm": "^1.6.0"
   },
   "author": "FotoLab",
@@ -28,6 +30,7 @@
       "server/**",
       "public/**",
       "electron/**",
+      "node_modules/electron-updater/**",
       "package.json",
       "node_modules/@mediapipe/tasks-vision/**",
       "node_modules/libraw-wasm/dist/**"
@@ -42,6 +45,14 @@
         ]
       }
     ],
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "Firdauspeace",
+        "repo": "Fotolab",
+        "releaseType": "release"
+      }
+    ],
     "directories": {
       "output": "dist"
     },
@@ -52,7 +63,7 @@
       "artifactName": "FotoLab-${version}-portable.exe"
     },
     "nsis": {
-      "artifactName": "FotoLab-${version}-setup.exe",
+      "artifactName": "FotoLab-Setup-${version}.exe",
       "oneClick": false,
       "allowToChangeInstallationDirectory": true
     }

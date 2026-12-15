@@ -24,6 +24,7 @@ export async function openSettings(tab = 'keys') {
   dlg.querySelector('.set-tabs').onclick = e => { const b = e.target.closest('[data-t]'); if (b) showTab(b.dataset.t); };
   $('#set-x').onclick = () => dlg.close();
   checkUi(profiles);
+  updateUi();
   const select = $('#provider');
   const drafts = {};
   for (const [id, label] of Object.entries(providers)) {
@@ -162,6 +163,7 @@ function aboutHtml(c) {
   return `
     <div class="about-head"><span class="about-logo" aria-hidden="true"><span class="mark"></span></span>
       <div><b class="about-name">FotoLab</b><div class="dim">Versi ${esc(c.version)}${date ? ' · ' + date : ''}</div></div></div>
+    <div id="upd-box" class="upd-box"><span id="upd-text" class="dim">Menyemak versi…</span><button id="upd-btn" class="outline" hidden>Semak update</button></div>
     <dl class="about-facts">
       <dt>Mod</dt><dd>${desktop ? 'App desktop (.exe)' : 'Browser (Mula FotoLab)'}</dd>
       <dt>Data & key</dt><dd>${c.dataDir ? `<code>${esc(c.dataDir)}</code>` : 'Dalam folder app'}<br><span class="dim small">Gambar, preset dan album disimpan dalam app pada komputer ini. Fail asal tak diubah.</span></dd>
@@ -178,9 +180,41 @@ function aboutHtml(c) {
     <ul class="about-list"><li>Pengesan muka</li><li>Buang latar (orang)</li><li>Pengesan objek</li></ul>
     <h3>Apa baru</h3>
     <ul class="about-list">
+      <li><b>0.6.0</b>: update automatik dari GitHub (FotoLab-Setup)</li>
       <li><b>0.5.0</b>: Tetapan di atas kiri, Semak AI, halaman Tentang</li>
       <li><b>0.4.0</b>: editor baru dari ChatGPT digabung dengan Design Creator album</li>
     </ul>
     <h3>Kredit</h3>
     <p class="dim small">MediaPipe (Apache 2.0) · LibRaw (LGPL 2.1 / CDDL) · Electron (MIT) · ikon Lucide (ISC) · font Google Fonts (OFL / Apache 2.0) · Plus Jakarta Sans dan Inter (OFL)</p>`;
+}
+
+// ---- update (installed desktop app only) ----
+const UPD_TEXT = {
+  idle: 'Tekan Semak update untuk cari versi baru.', checking: 'Sedang mencari versi baru…', latest: 'Ini versi terkini.',
+};
+async function updateUi() {
+  const text = $('#upd-text'), btn = $('#upd-btn');
+  const call = async (body) => {
+    const r = await fetch('/api/update', body ? { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) } : {});
+    return r.ok ? r.json() : null;
+  };
+  const show = st => {
+    if (!$('#upd-text')) return;
+    if (!st || !st.supported) {
+      text.textContent = /Electron/.test(navigator.userAgent)
+        ? 'Update automatik hanya untuk FotoLab yang di-install (FotoLab-Setup). Versi portable perlu dimuat turun semula.'
+        : 'Mod browser: muat turun FotoLab.zip yang baru untuk update.';
+      btn.hidden = true; return;
+    }
+    btn.hidden = false; btn.disabled = ['checking', 'downloading'].includes(st.status);
+    if (st.status === 'downloading') text.textContent = `Memuat turun versi ${st.available}… ${st.percent}%`;
+    else if (st.status === 'ready') text.textContent = `Versi ${st.available} sedia dipasang.`;
+    else if (st.status === 'error') text.textContent = `Tak dapat semak update: ${st.error}`;
+    else text.textContent = UPD_TEXT[st.status] ?? UPD_TEXT.idle;
+    btn.textContent = st.status === 'ready' ? 'Mula semula & update' : 'Semak update';
+    btn.classList.toggle('primary', st.status === 'ready'); btn.classList.toggle('outline', st.status !== 'ready');
+    btn.onclick = async () => show(await call(st.status === 'ready' ? { install: true } : {}));
+    if (['checking', 'downloading'].includes(st.status)) setTimeout(async () => show(await call()), 1000);
+  };
+  try { show(await call()); } catch { show(null); }
 }

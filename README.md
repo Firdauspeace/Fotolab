@@ -101,6 +101,14 @@ Panel kanan (**Gaya spread**) tukar gaya untuk spread yang sedang dibuka sahaja:
 Album disimpan dalam browser, jadi masih ada bila app dibuka semula. Gambar dalam album guna versi yang dah diedit (preset, retouch, AI fill).
 
 
+## Install dan update automatik
+
+1. Muat turun **FotoLab-Setup-x.y.z.exe** dari halaman Releases: https://github.com/Firdauspeace/Fotolab/releases/latest
+2. Double-click dan install (sekali sahaja). Kalau keluar amaran biru, tekan **More info**, kemudian **Run anyway**.
+3. Lepas tu FotoLab semak versi baru sendiri setiap kali dibuka. Bila siap dimuat turun, logo di atas kiri dapat titik merah: klik logo, kemudian **Mula semula & update**. Gambar, album, preset dan key kekal.
+
+Untuk terbitkan versi baru (developer): naikkan `version` dalam `package.json`, commit, kemudian `git tag vX.Y.Z && git push origin main --tags`. GitHub Actions bina installer di Windows dan terbitkan Release.
+
 ## Tetapan, Semak AI dan Tentang
 
 - **Logo di atas kiri** buka **Tentang**: versi, tarikh, lokasi data, model AI, apa baru, kredit.

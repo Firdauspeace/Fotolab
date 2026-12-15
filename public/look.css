@@ -167,3 +167,8 @@ button.rail-brand:hover { filter: brightness(1.15); }
 .check-out p { margin: 8px 0 0; }
 .good { color: #4ADE80; }
 .bad { color: var(--red-text); }
+.upd-box { display: flex; align-items: center; gap: 12px; margin-top: 16px; padding: 10px 12px; border: 1px solid var(--line2); border-radius: 12px; }
+.upd-box span { flex: 1; }
+.upd-box button { min-height: 34px; }
+.rail-brand.has-update::after { content: ""; position: absolute; right: -2px; top: -2px; width: 12px; height: 12px; border-radius: 50%; background: var(--red); box-shadow: 0 0 0 3px var(--bg), 0 0 10px var(--red); }
+.rail-brand { position: relative; }
