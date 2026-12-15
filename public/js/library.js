@@ -3,13 +3,15 @@ import { defaultRecipe } from './core/render.js';
 import { renderRecipe } from './render-browser.js';
 import { $, toast, progress, pool, startJob, endJob } from './ui.js';
 import { presetName } from './presets-ui.js';
-import { readCaptureTime, readExif, formatInfo } from './core/exif.js';
+import { readCaptureTime, readExif, formatInfo, imageSize } from './core/exif.js';
 import { groupPhotos, SORTS, whenLabel } from './core/groups.js';
+import { isEdited } from './core/edited.js';
+import { icon } from './icons.js';
 import { chooseImports, isRaw, rawErrorText } from './core/rawfiles.js';
 import { developRaw } from './raw.js';
 
 export const photos = new Map(); // id -> {id, name, recipe, thumb, time, aspect, lastModified, added}
-const meta = p => ({ id: p.id, name: p.name, recipe: p.recipe, thumb: p.thumb, time: p.time, aspect: p.aspect, faces: p.faces, pick: p.pick, cull: p.cull, lastModified: p.lastModified, added: p.added, raw: p.raw, meta: p.meta, source: p.source });
+const meta = p => ({ id: p.id, name: p.name, recipe: p.recipe, thumb: p.thumb, time: p.time, aspect: p.aspect, faces: p.faces, pick: p.pick, cull: p.cull, lastModified: p.lastModified, added: p.added, raw: p.raw, meta: p.meta, source: p.source, w: p.w, h: p.h });
 export const selected = new Set();
 let order = [], anchor = null;
 const THUMB = 480;
@@ -18,7 +20,7 @@ export function onSelectionChange() {
   const n = selected.size;
   $('#btn-apply-sel').disabled = n === 0;
   $('#btn-apply-sel').textContent = n ? `Apply ke ${n} dipilih` : 'Apply ke gambar dipilih';
-  $('#btn-apply-all').textContent = `Apply ke semua (${photos.size})`;
+  $('#btn-apply-all').textContent = `Apply ke semua (${visibleIds().length})`;
   $('#btn-export span').textContent = `Eksport ${n || keptIds().length} gambar`;
   for (const el of $('#grid').children) {
     el.classList.toggle('sel', selected.has(el.dataset.id));
@@ -107,6 +109,17 @@ export async function setCull(id, cull) {
   const full = await getPhoto(id); full.cull = cull; await putPhoto(full);
 }
 
+// Pixel size of the photo (imported before 0.9: read from the file header once, then kept).
+export async function ensureSize(id) {
+  const p = photos.get(id); if (!p) return null;
+  if (p.w && p.h) return { w: p.w, h: p.h };
+  const full = await getPhoto(id);
+  let sz = imageSize(await head(full.blob));
+  if (!sz) { const b = await createImageBitmap(full.blob, { imageOrientation: 'from-image' }); sz = { w: b.width, h: b.height }; b.close(); }
+  full.w = p.w = sz.w; full.h = p.h = sz.h; await putPhoto(full);
+  return sz;
+}
+
 // Fill time/aspect for photos imported before phase 2.
 export async function ensureMeta(id) {
   const p = photos.get(id);
@@ -134,7 +147,8 @@ async function renderTile(id) {
   const p = photos.get(id), tile = $('#grid').querySelector(`[data-id="${id}"]`);
   if (!p || !tile) return;
   const bmp = await createImageBitmap(p.thumb);
-  const off = await renderRecipe(bmp, p.recipe, THUMB); bmp.close();
+  const off = await renderRecipe(bmp, beforeMode ? defaultRecipe() : p.recipe, THUMB); bmp.close();
+  tile.classList.toggle('edited', isEdited(p.recipe));
   let cv = tile.querySelector('canvas');
   if (!cv) { cv = document.createElement('canvas'); tile.prepend(cv); }
   cv.width = off.width; cv.height = off.height;
@@ -147,18 +161,59 @@ const io = new IntersectionObserver(entries => {
   for (const e of entries) if (e.isIntersecting) { io.unobserve(e.target); scheduleRender(e.target.dataset.id); }
 }, { root: $('#library'), rootMargin: '400px' });
 
+// ---- Semua / Dah edit / Belum edit, and Sebelum / Selepas on the tiles ----
+const FILTER_KEY = 'fotolab.filter';
+let filter = ['all', 'edited', 'unedited'].includes(localStorage.getItem(FILTER_KEY)) ? localStorage.getItem(FILTER_KEY) : 'all';
+let beforeMode = false;
+const shows = p => filter === 'all' || (filter === 'edited') === isEdited(p.recipe);
+export const visibleIds = () => order.filter(id => photos.has(id) && shows(photos.get(id)));
+export function applyFilter(f = filter) {
+  filter = f; localStorage.setItem(FILTER_KEY, f);
+  const grid = $('#grid');
+  let head = null, any = false;
+  const closeHead = () => { if (head) head.hidden = !any; };
+  for (const el of grid.children) {
+    if (el.classList.contains('grp-head')) { closeHead(); head = el; any = false; continue; }
+    const p = photos.get(el.dataset.id), on = !!p && shows(p);
+    el.hidden = !on; if (on) any = true;
+    if (!on) selected.delete(el.dataset.id);
+  }
+  closeHead();
+  const all = [...photos.values()], ed = all.filter(p => isEdited(p.recipe)).length;
+  const n = { all: all.length, edited: ed, unedited: all.length - ed };
+  for (const b of document.querySelectorAll('#lib-filter [data-f]')) {
+    b.classList.toggle('on', b.dataset.f === f); b.setAttribute('aria-pressed', String(b.dataset.f === f));
+    b.querySelector('b').textContent = n[b.dataset.f];
+  }
+  const empty = $('#filter-empty');
+  if (empty) empty.hidden = !(all.length && !visibleIds().length);
+}
+export function setBefore(on) {
+  if (beforeMode === on) return;
+  beforeMode = on;
+  $('#lib-before')?.classList.toggle('on', on); $('#lib-after')?.classList.toggle('on', !on);
+  $('#grid').classList.toggle('before', on);
+  refreshTiles(order);
+}
+export function wireFilter() {
+  $('#lib-filter').onclick = e => { const b = e.target.closest('[data-f]'); if (b) { applyFilter(b.dataset.f); onSelectionChange(); } };
+  $('#lib-before').onclick = () => setBefore(true);
+  $('#lib-after').onclick = () => setBefore(false);
+}
+
 export function refreshTiles(ids) {
   for (const id of ids) {
     const cv = $('#grid').querySelector(`[data-id="${id}"] canvas`);
     if (cv) delete cv.dataset.ready;
     scheduleRender(id);
   }
+  applyFilter();
 }
 
 function addTile(p) {
   const el = document.createElement('div');
   el.className = 'tile'; el.dataset.id = p.id; el.dataset.name = p.name;
-  el.innerHTML = '<span class="badge" hidden></span><span class="name"></span>';
+  el.innerHTML = `<span class="badge" hidden></span><span class="name"></span><i class="edit-dot" title="Dah edit"></i><button class="view-btn" title="Lihat besar (Space)" aria-label="Lihat besar">${icon('eye')}</button>`;
   el.querySelector('.name').textContent = p.name;
   el.title = p.name;
   $('#grid').append(el);
@@ -188,6 +243,7 @@ export async function loadLibrary() {
     addTile(p);
   }
   applySort();
+  applyFilter();
   updateCount();
 }
 
@@ -215,9 +271,9 @@ export async function importFiles(files) {
       if (job.cancelled) return;
       const blob = dev?.blob ?? f;
       const t = await makeThumb(blob);
-      const info = dev ? dev.meta : readExif(await head(f));
+      const hd = dev ? null : await head(f), info = dev ? dev.meta : readExif(hd), sz = dev ? { w: dev.w, h: dev.h } : imageSize(hd);
       const rec = { id: crypto.randomUUID(), name: f.name, blob, raw: !!dev, thumb: t.blob, aspect: t.aspect, time: info?.time ?? null,
-        meta: info, source: sourceOf(f), w: dev?.w, h: dev?.h, lastModified: f.lastModified, recipe: defaultRecipe(), added: Date.now() + done };
+        meta: info, source: sourceOf(f), w: sz?.w, h: sz?.h, lastModified: f.lastModified, recipe: defaultRecipe(), added: Date.now() + done };
       if (job.cancelled) return;
       await putPhoto(rec);
       photos.set(rec.id, meta(rec));
@@ -233,6 +289,7 @@ export async function importFiles(files) {
   if (job.cancelled) toast(`Import dibatalkan. ${saved} gambar sempat diimport.`);
   if (errors.length) toast(errors.length === 1 ? errors[0] : `${errors.length} fail gagal dibuka. ${errors[0]}`, { error: true, ms: 8000 });
   applySort();
+  applyFilter();
   updateCount();
 }
 
@@ -274,7 +331,7 @@ export async function removeSelected() {
     $('#grid').querySelector(`[data-id="${id}"]`)?.remove();
   }
   order = order.filter(id => photos.has(id));
-  selected.clear(); applySort(); updateCount();
+  selected.clear(); applySort(); applyFilter(); updateCount();
 }
 
 // Collect files from a drop (supports folders).

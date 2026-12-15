@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { exportNow } from './export-helper.mjs';
 
 const FILES = ['face.jpg', 'pick/face_blur.jpg', 'album/a1_burst.jpg', 'album/a2_burst.jpg', 'album/a4.jpg', 'album/b2.jpg'];
 const countIs = (page, f, n) => page.waitForFunction(([f, n]) => document.querySelector(`#pick-filters [data-f="${f}"] .n`)?.textContent === String(n), [f, n]);
@@ -61,13 +62,13 @@ export default async function ({ page, base, fx, shots }) {
   await page.click('#nav-photos');
   const downloads = [];
   page.on('download', d => downloads.push(d));
-  await page.click('#btn-export');
+  await exportNow(page);
   await page.waitForFunction(() => [...document.querySelectorAll('.toast')].some(t => /siap export/.test(t.textContent)));
   await page.waitForTimeout(300);
   assert.equal(downloads.length, kept);
   assert.ok(!downloads.some(d => d.suggestedFilename().startsWith('face_blur')));
   await page.click('.tile[data-name="face_blur.jpg"]');
-  const [one] = await Promise.all([page.waitForEvent('download'), page.click('#btn-export')]);
+  const [one] = await Promise.all([page.waitForEvent('download'), exportNow(page)]);
   assert.equal(one.suggestedFilename(), 'face_blur_fotolab.jpg');
   await page.click('.tile[data-name="face_blur.jpg"]');
 

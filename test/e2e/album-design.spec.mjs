@@ -134,7 +134,7 @@ export default async function ({ page, base, fx, shots }) {
   await page.reload();
   await page.click('#nav-album');
   await waitDrawn(page);
-  assert.ok(await page.locator('#album-stage .ditem').count() >= 1);
+  await page.locator('#album-stage .ditem').first().waitFor(); // the saved album loads just after the first draw
   await page.click('#dz-tabs [data-t="tpl"]');
   assert.ok(await page.locator('.tpl[data-id^="t"]').count() >= 2);
 

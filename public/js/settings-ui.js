@@ -180,6 +180,7 @@ function aboutHtml(c) {
     <ul class="about-list"><li>Pengesan muka</li><li>Buang latar (orang)</li><li>Pengesan objek</li></ul>
     <h3>Apa baru</h3>
     <ul class="about-list">
+      <li><b>0.9.0</b>: skrin Export (saiz, DPI, nama fail, EXIF, watermark, folder, semakan), tapis Dah edit / Belum edit, Sebelum / Selepas di grid, lihat besar</li>
       <li><b>0.8.0</b>: Sync setting terpilih, Samakan warna satu majlis, preset sendiri, pratonton dan Undo untuk edit pukal</li>
       <li><b>0.7.0</b>: RAW sebenar dari cakera, tab Develop (12 slider), maklumat kamera, susun ikut folder / tarikh / kamera / babak, Pause dan Batal</li>
       <li><b>0.6.0</b>: update automatik dari GitHub (FotoLab-Setup)</li>

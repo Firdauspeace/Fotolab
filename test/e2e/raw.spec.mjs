@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { exportNow } from './export-helper.mjs';
 import { readFileSync } from 'node:fs';
 
 const tilePx = (page, name, fx, fy) => page.locator(`.tile[data-name="${name}"] canvas`).evaluate((c, [fx, fy]) => [...c.getContext('2d').getImageData(Math.round((c.width - 1) * fx), Math.round((c.height - 1) * fy), 1, 1).data].slice(0, 3), [fx, fy]);
@@ -24,7 +25,7 @@ export default async function ({ page, base, fx }) {
 
   // the developed photo edits and exports like a JPEG, at full size
   await page.click('.tile[data-name="tiny.dng"]');
-  const [dl] = await Promise.all([page.waitForEvent('download'), page.click('#btn-export')]);
+  const [dl] = await Promise.all([page.waitForEvent('download'), exportNow(page)]);
   assert.equal(dl.suggestedFilename(), 'tiny_fotolab.jpg');
   assert.deepEqual(jpegSize(readFileSync(await dl.path())), [160, 96]);
 
@@ -54,7 +55,7 @@ export default async function ({ page, base, fx }) {
   }, [fx('tiny.dng')]);
   let reads = 0;
   await page.route('**/api/file?**', r => { reads++; r.continue(); });
-  const [dl2] = await Promise.all([page.waitForEvent('download'), page.click('#btn-export')]);
+  const [dl2] = await Promise.all([page.waitForEvent('download'), exportNow(page)]);
   assert.equal(reads, 1, 'RAW original read from disk');
   assert.deepEqual(jpegSize(readFileSync(await dl2.path())), [160, 96]);
   const bright = await meanOf(await dl2.path());
@@ -62,7 +63,7 @@ export default async function ({ page, base, fx }) {
   // original gone (drive unplugged): export still works from the stored copy, still brighter
   await page.unroute('**/api/file?**');
   await page.route('**/api/file?**', r => r.fulfill({ status: 404, body: '{}' }));
-  const [dl3] = await Promise.all([page.waitForEvent('download'), page.click('#btn-export')]);
+  const [dl3] = await Promise.all([page.waitForEvent('download'), exportNow(page)]);
   const fallback = await meanOf(await dl3.path());
   assert.ok(fallback > base0 + 8, `fallback also developed: ${fallback}`);
   await page.unroute('**/api/file?**');

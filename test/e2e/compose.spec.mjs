@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { exportNow } from './export-helper.mjs';
 import { readFileSync } from 'node:fs';
 
 function jpegSize(buf) {
@@ -34,7 +35,7 @@ export default async function ({ page, base, fx, shots }) {
   await page.click('#ed-done');
   await waitTileAspect(page, 1);
   await page.click('.tile[data-name="landscape-blue.jpg"]');
-  const [dl] = await Promise.all([page.waitForEvent('download'), page.click('#btn-export')]);
+  const [dl] = await Promise.all([page.waitForEvent('download'), exportNow(page)]);
   assert.deepEqual(jpegSize(readFileSync(await dl.path())), [160, 160]);
   await page.click('.tile[data-name="landscape-blue.jpg"]');
 
@@ -76,7 +77,7 @@ export default async function ({ page, base, fx, shots }) {
   await page.reload();
   await waitTileAspect(page, 2 / 3);
   await page.click('.tile[data-name="landscape-blue.jpg"]');
-  const [dl2] = await Promise.all([page.waitForEvent('download'), page.click('#btn-export')]);
+  const [dl2] = await Promise.all([page.waitForEvent('download'), exportNow(page)]);
   assert.deepEqual(jpegSize(readFileSync(await dl2.path())), [240, 360]);
   await page.click('.tile[data-name="landscape-blue.jpg"]');
 

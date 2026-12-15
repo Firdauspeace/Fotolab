@@ -1,5 +1,5 @@
 // IndexedDB storage for photos (original blob + recipe), presets (compiled LUT) and the album layout. Works in pages and workers.
-const DB = 'fotolab', VERSION = 2;
+const DB = 'fotolab', VERSION = 3;
 let dbp;
 function db() {
   return (dbp ??= new Promise((res, rej) => {
@@ -9,6 +9,7 @@ function db() {
       if (!d.objectStoreNames.contains('photos')) d.createObjectStore('photos', { keyPath: 'id' });
       if (!d.objectStoreNames.contains('presets')) d.createObjectStore('presets', { keyPath: 'id' });
       if (!d.objectStoreNames.contains('albums')) d.createObjectStore('albums', { keyPath: 'id' });
+      if (!d.objectStoreNames.contains('kv')) d.createObjectStore('kv'); // small settings that hold blobs / folder handles
     };
     r.onsuccess = () => { r.result.onversionchange = () => r.result.close(); res(r.result); };
     r.onerror = () => rej(r.error);
@@ -36,3 +37,6 @@ export const listPresets = () => tx('presets', 'readonly', s => s.getAll());
 export const deletePreset = id => tx('presets', 'readwrite', s => s.delete(id));
 export const putAlbum = a => tx('albums', 'readwrite', s => s.put(a));
 export const getAlbum = (id = 'current') => tx('albums', 'readonly', s => s.get(id));
+
+export const getKv = key => tx('kv', 'readonly', s => s.get(key));
+export const setKv = (key, value) => tx('kv', 'readwrite', s => s.put(value, key));

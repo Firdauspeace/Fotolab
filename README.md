@@ -52,7 +52,12 @@ Guna Chrome atau Edge: kedua-duanya boleh simpan export terus ke folder yang awa
 | Logo / watermark ke semua gambar | Tab **Layer**: tambah logo PNG, letak di tempat yang awak nak, tekan **Guna di semua gambar** (atau yang dipilih sahaja). Tekan sekali lagi lepas ubah: salinan lama diganti |
 | Undo / Redo | Butang **↶ Undo** / **↷ Redo** di atas editor, atau `Ctrl+Z` / `Ctrl+Y` (`Ctrl+Shift+Z`). Sampai 100 langkah, selagi editor gambar tu terbuka |
 | Banding sebelum/selepas | Butang **Sebelum / Selepas** di atas, atau kekunci `\` |
-| Export | **Export N gambar** (semua, atau yang dipilih sahaja), kemudian pilih folder |
+| Tengok gambar dah edit / belum | Butang **Semua / Dah edit / Belum edit** di atas grid. Gambar yang dah diedit ada titik biru di bucu |
+| Sebelum / Selepas di grid | Butang **Sebelum / Selepas** di atas grid, atau tahan kekunci `\` |
+| Lihat besar | Butang mata pada gambar, atau pilih gambar dan tekan **Space**. ← → untuk gambar lain, **Sebelum / Selepas**, **Edit**, Esc untuk tutup |
+| Export | Butang **Eksport**: pilih gambar (dipilih / dah edit / semua kecuali Dibuang), **Guna untuk** (Client resolusi penuh, WhatsApp, Facebook, Instagram, Cetak album, Custom), saiz (penuh / sisi panjang px / ikut inci cetak), **DPI**, kualiti, nama fail (nama asal + akhiran, atau turutan dengan nombor), maklumat kamera (EXIF), watermark logo PNG, dan **folder** tempat simpan. Setting diingat |
+| Semakan sebelum export | Lepas tekan **Semak & export**, app tanda gambar yang terlalu gelap, highlight terbakar (sebab edit), crop potong muka, belum diedit, atau terlalu kecil untuk saiz cetak. Pilih **Export semua** atau **Langkau yang bertanda**, atau klik gambar untuk buka dalam editor |
+| Sambung export yang terhenti | Export semula ke folder yang sama dengan **Langkau fail yang dah ada** ditanda |
 
 Semua edit tak memusnahkan fail asal. Fail asal tak pernah diubah. Export menghasilkan `namafail_fotolab.jpg`.
 
@@ -134,7 +139,7 @@ Untuk terbitkan versi baru (developer): naikkan `version` dalam `package.json`, 
 - **Samakan warna** padankan kecerahan, white balance dan warna kulit secara keseluruhan (bukan setiap warna satu-satu). Gambar yang suasananya sangat lain (contoh dalam dewan vs luar) mungkin perlu dilaras sikit lagi.
 - **Undo** hanya untuk editor yang sedang terbuka. Tutup editor, sejarah undo gambar tu hilang (edit tetap disimpan).
 - **Sebahagian setting `.xmp` tak boleh ditiru**: Clarity, Texture, Dehaze, Sharpening, Vignette, Grain dan masking. App akan senaraikan setting yang dilangkau masa import. Warna, tone, HSL, curve dan color grading semua disokong.
-- Data EXIF (tarikh, kamera) tak disalin ke fail export. Orientasi gambar tetap betul.
+- Export: ruang warna sRGB sahaja buat masa ni (Adobe RGB dan profil cetak dalam fasa cetakan).
 - Album: cover satu halaman depan sahaja (tiada cover balut dengan tulang buku). Gambar tanpa masa kamera (contoh screenshot) disusun ikut tarikh fail, dan tak dikira sebagai burst.
 - Album: 50 font dibungkus dalam app (Google Fonts, percuma untuk cetakan komersial). Belum boleh tambah font sendiri.
 - Layer: kedudukan layer ikut gambar akhir (selepas crop). Kalau crop ditukar selepas buat mask pada *Gambar asal*, tekan **Buang latar** semula.

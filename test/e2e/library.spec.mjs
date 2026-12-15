@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { exportNow } from './export-helper.mjs';
 
 const tile = (page, name) => page.locator(`.tile[data-name="${name}"]`);
 const centre = (page, name) => tile(page, name).locator('canvas').evaluate(c => {
@@ -44,7 +45,7 @@ export default async function ({ page, base, fx, shots }) {
   assert.match(await page.locator('#btn-apply-sel').textContent(), /Apply ke 1 dipilih/);
   await page.click('.tile[data-name="portrait-orient6.jpg"]');
 
-  const [download] = await Promise.all([page.waitForEvent('download'), page.click('#btn-export')]);
+  const [download] = await Promise.all([page.waitForEvent('download'), exportNow(page)]);
   assert.match(download.suggestedFilename(), /_fotolab\.jpg$/);
   await page.screenshot({ path: `${shots}library.png` });
 }

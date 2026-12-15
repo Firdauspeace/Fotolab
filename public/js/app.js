@@ -4,7 +4,6 @@ import { refreshPresets, importPresetFiles, selectedPresetId, presets } from './
 import { openBulk, ensureFaces } from './bulk.js';
 import { applySettings } from './core/sync.js';
 import * as lib from './library.js';
-import { exportPhotos } from './export.js';
 
 const openEditor = async id => (await import('./editor.js')).openEditor(id);
 const openSettings = async (tab = 'keys') => (await import('./settings-ui.js')).openSettings(tab);
@@ -18,6 +17,7 @@ $('#btn-open').innerHTML = icon('folder-open');
 $('#btn-export').innerHTML = icon('download') + '<span>Eksport</span>';
 await refreshPresets();
 lib.wireSort();
+lib.wireFilter();
 await lib.loadLibrary();
 
 $('#btn-add').onclick = () => $('#file-input').click();
@@ -56,22 +56,12 @@ function applyChosen(ids) {
   return openBulk({ title: p ? `Preset "${p.name}"` : 'Buang preset warna', ids, action: 'Apply',
     note: p ? `Kekuatan ${Math.round(a * 100)}%.` : '', make: (pid, r) => ({ ...r, presetId: id || null, amount: a }) });
 }
-$('#btn-apply-all').onclick = () => applyChosen([...lib.photos.keys()]);
+$('#btn-apply-all').onclick = () => applyChosen(lib.visibleIds());
 $('#btn-apply-sel').onclick = () => applyChosen([...lib.selected]);
 
 $('#btn-export').onclick = async () => {
-  const current = $('#editor').dataset.photo;
-  const ids = current ? [current] : lib.selected.size ? [...lib.selected] : lib.keptIds(); // Dibuang photos only when picked by hand
-  if (!ids.length) return toast('Tiada gambar untuk export.');
-  progress(0, ids.length, 'Export');
-  const job = startJob('Export');
-  const heavy = ids.some(id => lib.photos.get(id)?.raw && lib.photos.get(id)?.source?.path);
-  const r = await exportPhotos(ids, { onProgress: (d, t) => progress(d, t, 'Export'), job, heavy });
-  progress(1, 1); endJob();
-  if (r.cancelled) return;
-  if (r.stopped) return toast(`Export dihentikan. ${r.done - r.errors.length} gambar sempat disimpan.`);
-  if (r.errors.length) toast(`${r.errors.length} gagal: ${r.errors[0]}`, { error: true });
-  toast(`${r.done - r.errors.length} gambar siap export.`);
+  if (!lib.photos.size) return toast('Tiada gambar untuk export.');
+  (await import('./export-ui.js')).openExport({ current: $('#editor').dataset.photo || null });
 };
 $('#btn-settings').onclick = () => openSettings('keys');
 $('#btn-about').onclick = () => openSettings('about');
@@ -99,13 +89,25 @@ $('#nav-editor').onclick = async () => {
   await openEditor(id);
 };
 
-$('#grid').onclick = lib.handleTileClick;
-$('#grid').ondblclick = e => { const t = e.target.closest('.tile'); if (t) openEditor(t.dataset.id); };
+const openView = async id => (await import('./viewer.js')).openViewer(id, { edit: openEditor });
+$('#grid').onclick = e => {
+  const v = e.target.closest('.view-btn');
+  if (v) { e.stopPropagation(); return openView(v.closest('.tile').dataset.id); }
+  lib.handleTileClick(e);
+};
+$('#grid').ondblclick = e => { if (e.target.closest('.view-btn')) return; const t = e.target.closest('.tile'); if (t) openEditor(t.dataset.id); };
 document.addEventListener('keydown', e => {
-  if ($('#settings').open || !$('#editor').hidden || $('#view-photos').hidden || e.target.matches('input, textarea, select')) return;
+  if (document.querySelector('dialog[open]') || !$('#editor').hidden || $('#view-photos').hidden || e.target.matches('input, textarea, select')) return;
   if (e.key === 'Delete' || e.key === 'Backspace') lib.removeSelected();
-  if ((e.ctrlKey || e.metaKey) && e.key === 'a') { e.preventDefault(); lib.photos.forEach((_, id) => lib.selected.add(id)); lib.onSelectionChange(); }
+  if ((e.ctrlKey || e.metaKey) && e.key === 'a') { e.preventDefault(); lib.visibleIds().forEach(id => lib.selected.add(id)); lib.onSelectionChange(); }
+  if (e.key === ' ' && !e.target.closest('button')) { // Space: large view of the selected (or first shown) photo
+    e.preventDefault();
+    const id = [...lib.selected].find(x => lib.visibleIds().includes(x)) || lib.visibleIds()[0];
+    if (id) openView(id);
+  }
+  if (e.key === '\\' && !e.repeat) lib.setBefore(true);
 });
+document.addEventListener('keyup', e => { if (e.key === '\\') lib.setBefore(false); });
 
 document.addEventListener('paste', e => {
   if (e.target.closest('input, textarea, [contenteditable=true]') || !$('#editor').hidden) return;

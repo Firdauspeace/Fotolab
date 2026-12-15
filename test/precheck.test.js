@@ -23,4 +23,6 @@ test('checkFlags lists every problem in order', () => {
   assert.deepEqual(checkFlags({ stats: { median: 0.5, burnt: 0 }, edited: true }), []);
   assert.deepEqual(checkFlags({ stats: { median: 0.1, burnt: 0.05 }, edited: false, faceCut: true, upscale: true }), ['gelap', 'terbakar', 'muka', 'belum', 'kecil']);
   assert.equal(FLAG_TEXT.terbakar, 'Highlight terbakar');
+  assert.deepEqual(checkFlags({ stats: { median: 0.5, burnt: 0.05 }, base: { burnt: 0.045 }, edited: true }), [], 'already burnt in camera');
+  assert.deepEqual(checkFlags({ stats: { median: 0.5, burnt: 0.08 }, base: { burnt: 0.01 }, edited: true }), ['terbakar']);
 });

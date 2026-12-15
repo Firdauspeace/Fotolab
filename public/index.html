@@ -36,12 +36,19 @@
       <div class="lib-head">
         <h1>Semua gambar</h1>
         <span id="status-count" class="dim">0 gambar</span>
+        <div class="seg lib-filter" id="lib-filter" role="group" aria-label="Tapis gambar">
+          <button data-f="all">Semua <b>0</b></button><button data-f="edited">Dah edit <b>0</b></button><button data-f="unedited">Belum edit <b>0</b></button>
+        </div>
+        <div class="seg lib-ba" role="group" aria-label="Sebelum atau selepas">
+          <button id="lib-before" title="Tunjuk gambar asal (tahan kekunci \)">Sebelum</button><button id="lib-after" class="on">Selepas</button>
+        </div>
         <label class="lib-sort">Susun <select id="lib-sort" aria-label="Susun gambar"></select></label>
       </div>
       <div id="empty" class="empty">
         <p>Seret folder atau gambar (JPEG/PNG) ke sini,<br>atau tekan <b>Import gambar</b>.</p>
       </div>
       <div id="grid" class="grid"></div>
+      <p id="filter-empty" class="empty" hidden>Tiada gambar dalam tapisan ni. Tekan <b>Semua</b>.</p>
       <p class="hint">Klik untuk pilih · Ctrl/Shift untuk pilih banyak · Klik dua kali untuk edit · Delete untuk buang dari senarai</p>
     </main>
     <aside class="side presets">

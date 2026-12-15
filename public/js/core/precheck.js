@@ -28,10 +28,11 @@ export function faceCut(faces, frame) {
   });
 }
 
-export function checkFlags({ stats, edited, faceCut: cut = false, upscale = false }) {
+// base: stats of the photo before editing; burnt light that was already in the camera file isn't blamed on the edit
+export function checkFlags({ stats, base = null, edited, faceCut: cut = false, upscale = false }) {
   const f = [];
   if (stats?.median < DARK) f.push('gelap');
-  if (stats?.burnt > BURNT) f.push('terbakar');
+  if (stats?.burnt > BURNT && (!base || stats.burnt > base.burnt + 0.02)) f.push('terbakar');
   if (cut) f.push('muka');
   if (!edited) f.push('belum');
   if (upscale) f.push('kecil');

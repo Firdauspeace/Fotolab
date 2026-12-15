@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { exportNow } from './export-helper.mjs';
 import { readFileSync } from 'node:fs';
 
 const rendered = page => page.waitForFunction(() => document.querySelector('#ed-canvas')?.dataset.busy === '0');
@@ -98,7 +99,7 @@ export default async function ({ page, base, fx, shots }) {
 
   // export (worker) has the layers too: magenta background, and the text band differs from a no-text render
   await page.click('.tile[data-name="face.jpg"]');
-  const [dl] = await Promise.all([page.waitForEvent('download'), page.click('#btn-export')]);
+  const [dl] = await Promise.all([page.waitForEvent('download'), exportNow(page)]);
   const bytes = readFileSync(await dl.path()).toString('base64');
   const probe = await page.evaluate(async b64 => {
     const bmp = await createImageBitmap(await (await fetch('data:image/jpeg;base64,' + b64)).blob());
