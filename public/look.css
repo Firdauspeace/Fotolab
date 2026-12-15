@@ -290,3 +290,20 @@ button.rail-brand:hover { filter: brightness(1.15); }
 .ex-list li div { display: grid; gap: 4px; font-size: 13px; }
 .flag { font-style: normal; font-size: 11px; padding: 2px 8px; margin-right: 6px; border-radius: 999px; background: rgba(220, 38, 38, .18); color: #ffd4d4; }
 @media (max-width: 760px) { .ex-cols { grid-template-columns: 1fr; } }
+
+/* Kulit: people chips and face boxes */
+.people { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 4px; }
+.people button { height: 28px; padding: 0 10px; font-size: 12px; border-radius: 999px; }
+.people button.on { background: var(--blue, #2563eb); color: #fff; border-color: transparent; }
+.people button.own::after { content: ' •'; color: #9cc0ff; }
+.people button.off { text-decoration: line-through; opacity: .6; }
+#panel-skin .check { display: flex; align-items: center; gap: 8px; margin: 8px 0; font-size: 13px; }
+#panel-skin .check input { width: auto; }
+#ed-person-reset { width: 100%; margin-top: 8px; }
+.face-marks { position: absolute; inset: 0; pointer-events: none; }
+.face-marks[hidden] { display: none; }
+.face-mark { position: absolute; padding: 0; background: none; border: 2px dashed #ffffffaa; border-radius: 40%; pointer-events: auto; cursor: pointer; }
+.face-mark span { position: absolute; left: -2px; top: -22px; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 6px; font-size: 11px; line-height: 20px; background: #0b0c10dd; color: #fff; }
+.face-mark.on { border: 2px solid var(--blue, #2563eb); }
+.face-mark.on span { background: var(--blue, #2563eb); }
+.face-mark.off { border-color: #f8717188; }

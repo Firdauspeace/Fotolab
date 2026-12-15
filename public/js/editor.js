@@ -13,6 +13,7 @@ import { History } from './core/history.js';
 import { selectBase, layerPanelHtml, layerView, layerUi, wireLayers } from './editor-layers.js';
 import { developPanelHtml, syncDevelop, wireDevelop, loadDevelopSource, redevelop } from './editor-develop.js';
 import { applySettings } from './core/sync.js';
+import { skinPanelHtml, syncSkin, wireSkin, marks } from './editor-skin.js';
 import { RATIOS, cropFrame, expandFrame, moveFrame, isExpand, frameAspect, framedSize, rotateFill } from './core/frame.js';
 
 const PREVIEW = 1600;
@@ -38,12 +39,7 @@ const html = `
       <div id="looks"></div><select hidden id="ed-preset"></select>
       <label class="slider"><span>Kekuatan <output id="ed-amount-out">100%</output></span><input id="ed-amount" type="range" min="0" max="100" value="100"></label>
     </section>
-    <section class="ed-panel" id="panel-skin" hidden>
-      <button class="outline" id="ed-skin-auto" disabled>Retouch auto</button><span class="badge-blue" id="ed-faces">Mengesan muka…</span>
-      <label class="slider"><span>Licin <output id="ed-smooth-out">0</output></span><input id="ed-smooth" type="range" min="0" max="100" value="0"></label>
-      <label class="slider"><span>Tekstur kulit <output id="ed-detail-out">50</output></span><input id="ed-detail" type="range" min="0" max="100" value="50"></label>
-      <p class="dim">Mata, kening dan bibir tak disentuh.</p>
-    </section>
+    ${skinPanelHtml}
     <section class="ed-panel" id="panel-compose" hidden>
       <div class="step"><span class="st">Nisbah</span>
         <div class="ratios" id="ed-ratios">${RATIOS.map(([l]) => `<button data-r="${l}">${l}</button>`).join('')}</div></div>
@@ -96,7 +92,7 @@ const html = `
   </aside>
 </div>`;
 
-const clone = r => ({ ...r, retouch: r.retouch && { ...r.retouch }, fills: [...(r.fills || [])], layers: r.layers ? r.layers.map(l => ({ ...l })) : r.layers });
+const clone = r => ({ ...r, retouch: r.retouch && { ...r.retouch, people: r.retouch.people?.map(p => p && { ...p }) }, fills: [...(r.fills || [])], layers: r.layers ? r.layers.map(l => ({ ...l })) : r.layers });
 
 export async function openEditor(id) {
   const p = await getPhoto(id);
@@ -121,7 +117,6 @@ export async function openEditor(id) {
   initCompose();
   const cv = $('#ed-canvas'), ov = $('#ed-overlay');
   cv.width = ov.width = preview.width; cv.height = ov.height = preview.height;
-  if (st.recipe.retouch) { $('#ed-smooth').value = st.recipe.retouch.smooth; $('#ed-detail').value = st.recipe.retouch.detail; }
   const ps = $('#ed-preset');
   ps.replaceChildren(new Option('Tiada preset', ''), ...presets.map(x => new Option(x.name, x.id)));
   ps.value = presets.some(x => x.id === st.recipe.presetId) ? st.recipe.presetId : '';
@@ -142,7 +137,7 @@ export async function openEditor(id) {
 }
 
 function syncOutputs() {
-  for (const k of ['smooth', 'detail', 'brush']) $(`#ed-${k}-out`).textContent = $(`#ed-${k}`).value;
+  $('#ed-brush-out').textContent = $('#ed-brush').value;
   $('#ed-amount-out').textContent = `${$('#ed-amount').value}%`;
 }
 
@@ -151,7 +146,7 @@ async function findFaces() {
   try {
     if (!st.recipe.faces) {
       const mine = st;
-      const faces = await detectFaces(st.preview);
+      const faces = await detectFaces(st.preview, { tiles: true });
       if (st !== mine) return;
       st.recipe.faces = faces;
       await save();
@@ -160,7 +155,8 @@ async function findFaces() {
     const n = st.recipe.faces.length;
     label.textContent = n ? `${n} muka dikesan` : 'Tiada muka dikesan';
     label.classList.toggle('badge-blue', !!n);
-    $('#ed-skin-auto').disabled = $('#ed-smooth').disabled = $('#ed-detail').disabled = !n;
+    $('#ed-skin-auto').disabled = !n;
+    syncSkin(st);
   } catch (e) {
     console.error(e);
     if (st) label.textContent = 'Gagal kesan muka: ' + e.message;
@@ -197,7 +193,7 @@ async function draw(showBefore = st?.before ?? false) {
   let out;
   try {
     if (showBefore) out = st.basePreview || st.preview;
-    else if (st.tab === 'fill') out = await renderRecipe(st.preview, { ...recipe, frame: null, expand: null, rotate: 0, layers: null }, 0); // fills are painted on the whole photo
+    else if (st.tab === 'fill' || st.tab === 'skin') out = await renderRecipe(st.preview, { ...recipe, frame: null, expand: null, rotate: 0, layers: null }, 0); // whole photo: fills are painted on it, face marks line up
     else if (st.tab === 'layer') out = await layerView();
     else if (st.tab === 'compose') out = await composeView();
     else out = await renderRecipe(st.preview, recipe, 0);
@@ -207,6 +203,7 @@ async function draw(showBefore = st?.before ?? false) {
   cv.getContext('2d').clearRect(0, 0, cv.width, cv.height);
   cv.getContext('2d').drawImage(out, 0, 0);
   cv.dataset.rendered = '1';
+  marks();
   cv.dataset.busy = '0';
 }
 
@@ -237,7 +234,7 @@ function refreshControls() {
   const r = st.recipe;
   $('#ed-preset').value = presets.some(x => x.id === r.presetId) ? r.presetId : '';
   $('#ed-amount').value = Math.round((r.amount ?? 1) * 100);
-  $('#ed-smooth').value = r.retouch?.smooth ?? 0; $('#ed-detail').value = r.retouch?.detail ?? 50;
+  syncSkin(st);
   syncColor(r);
   syncDevelop(r);
   syncOutputs();
@@ -247,10 +244,6 @@ function refreshControls() {
   layerUi();
 }
 const debounce = (fn, ms) => { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; };
-const retouchChanged = debounce(async owner => {
-  if (!st || owner !== st) return;
-  save(); await draw();
-}, 150);
 
 // ---- brush ----
 function paintAt(e, last) {
@@ -437,6 +430,7 @@ function wire() {
   $('#tab-develop').classList.add('on');
   wireLayers({ st: () => st, draw: () => draw(), save });
   wireDevelop({ st: () => st, draw: () => draw(), save });
+  wireSkin(st, { draw: () => draw(), save });
   $('#ed-keys').onclick = async () => {
     const { openSettings } = await import('./settings-ui.js');
     await openSettings();
@@ -444,12 +438,6 @@ function wire() {
   $('#ed-bg').onclick = () => { setTab('layer', true); selectBase(); };
   $('#ed-remove').onclick = () => {
     $('#ed-prompt').value = 'Buang objek yang ditanda dan sambungkan latar sekeliling.';
-  };
-  $('#ed-skin-auto').onclick = async () => {
-    if (!st.recipe.faces?.length) return toast('Tiada muka dikesan.');
-    st.recipe.retouch = { smooth: 45, detail: 65 };
-    $('#ed-smooth').value = 45; $('#ed-detail').value = 65;
-    syncOutputs(); await draw(); await save();
   };
   wireCompose();
   const colorChanged = async () => {
@@ -460,11 +448,6 @@ function wire() {
   $('#ed-preset').onchange = colorChanged;
   $('#ed-amount').oninput = () => { st.recipe.amount = +$('#ed-amount').value / 100; syncOutputs(); draw(); };
   $('#ed-amount').onchange = colorChanged;
-  $('#ed-smooth').oninput = $('#ed-detail').oninput = () => {
-    const smooth = +$('#ed-smooth').value, detail = +$('#ed-detail').value;
-    st.recipe.retouch = smooth > 0 ? { smooth, detail } : null;
-    syncOutputs(); retouchChanged(st);
-  };
   $('#ed-brush').oninput = syncOutputs;
   $('#ed-erase').onclick = () => { st.erase = !st.erase; $('#ed-erase').classList.toggle('erase-on', st.erase); };
   $('#ed-clear').onclick = clearOverlay;
