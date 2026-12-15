@@ -24,7 +24,10 @@ $('#file-input').onchange = async e => {
   if (files.length && !$('#editor').hidden) await showView('photos');
   if ($('#editor').hidden) await lib.importFiles(files);
 };
+$('#folder-input').onchange = $('#file-input').onchange;
 $('#btn-open').onclick = async () => {
+  // desktop app: a folder input gives File objects whose disk paths are known (RAW is re-read from there)
+  if (window.fotolabDesktop) return $('#folder-input').click();
   if (!window.showDirectoryPicker) return $('#file-input').click();
   try {
     const files = await lib.filesFromDirectory(await window.showDirectoryPicker({ id: 'fotolab-open' }));

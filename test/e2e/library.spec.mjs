@@ -11,7 +11,8 @@ export default async function ({ page, base, fx, shots }) {
   await page.setInputFiles('#file-input', [fx('portrait-orient6.jpg'), fx('landscape-blue.jpg'), fx('fake.CR3')]);
   await tile(page, 'landscape-blue.jpg').locator('canvas[data-ready]').waitFor();
   await tile(page, 'portrait-orient6.jpg').locator('canvas[data-ready]').waitFor();
-  await page.getByText('gagal dibaca').first().waitFor(); // fake.CR3 is tried as RAW and fails cleanly
+  await page.getByText('Adobe DNG Converter').first().waitFor(); // fake.CR3 is tried as RAW and fails with clear advice
+  assert.match(await page.locator('.toast.error').first().textContent(), /fake\.CR3.*belum disokong/);
   assert.equal(await page.locator('.tile').count(), 2);
 
   const before = await centre(page, 'portrait-orient6.jpg');

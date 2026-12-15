@@ -1,7 +1,8 @@
 import { assist } from './server/providers/assist.js';
 import http from 'node:http';
 import { createReadStream, existsSync, statSync, renameSync, mkdirSync, writeFileSync, readFileSync } from 'node:fs';
-import { join, normalize, extname, dirname, sep } from 'node:path';
+import { join, normalize, extname, dirname, sep, isAbsolute } from 'node:path';
+import { RAW_EXT } from './public/js/core/rawfiles.js';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { OBJECT_URL, MODELS, PROVIDER_KEYS, FACE_MODEL_URL, SEGMENT_MODEL_URL } from './config.js';
 const MODEL_FILES = { 'objects.tflite': OBJECT_URL, 'face_landmarker.task': FACE_MODEL_URL, 'selfie_multiclass.tflite': SEGMENT_MODEL_URL };
@@ -16,6 +17,8 @@ const MIME = {
   '.css': 'text/css', '.json': 'application/json', '.wasm': 'application/wasm', '.woff2': 'font/woff2',
   '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.task': 'application/octet-stream',
 };
+
+const IMAGE_EXT = /\.(jpe?g|png|webp|tiff?|heic|heif|avif)$/i;
 
 function sendJson(res, status, obj) {
   res.writeHead(status, { 'content-type': 'application/json' });
@@ -75,6 +78,17 @@ export function createServer({ env = process.env, fetchImpl = fetch, modelsDir =
         if (req.method === 'POST' && !/^application\/json\b/.test(req.headers['content-type'] || '')) {
           return sendJson(res, 415, { error: 'Perlu JSON' });
         }
+      }
+      // Original photos by absolute path (desktop app re-reads RAW files). Never writes; images only.
+      if (path === '/api/file' && req.method === 'GET') {
+        if (req.headers['x-fotolab'] !== '1') return sendJson(res, 403, { error: 'Tak dibenarkan' });
+        const p = url.searchParams.get('path') || '';
+        if (!p || !isAbsolute(p) || /(^|[\\/])\.\.([\\/]|$)/.test(p) || !(IMAGE_EXT.test(p) || RAW_EXT.test(p))) return sendJson(res, 400, { error: 'Laluan tak sah' });
+        let st;
+        try { st = statSync(p); } catch { return sendJson(res, 404, { error: 'Fail tiada' }); }
+        if (!st.isFile()) return sendJson(res, 404, { error: 'Fail tiada' });
+        res.writeHead(200, { 'content-type': 'application/octet-stream', 'content-length': st.size, 'cache-control': 'no-store' });
+        return createReadStream(p).pipe(res);
       }
       for (const r of routes) {
         if (r.method === req.method && r.path === path) return await r.handler(req, res, ctx);

@@ -10,10 +10,31 @@ export function toast(msg, { error = false, ms = 5000 } = {}) {
 
 export function progress(done, total, label = '') {
   const bar = $('#progress');
-  if (done >= total) { bar.hidden = true; return; }
+  if (done >= total) { bar.hidden = true; if (job && job.label === label) endJob(); return; }
   bar.hidden = false;
   bar.querySelector('div').style.width = `${(done / total) * 100}%`;
   bar.querySelector('span').textContent = `${label} ${done}/${total}`;
+}
+
+// Pause / Batal on the progress bar for long jobs (import, export).
+let job = null;
+export function startJob(label) {
+  const waiters = [];
+  const j = job = { label, paused: false, cancelled: false,
+    // resolves true to go on, false once cancelled; waits while paused
+    async gate() { while (j.paused && !j.cancelled) await new Promise(r => waiters.push(r)); return !j.cancelled; },
+    wake() { waiters.splice(0).forEach(r => r()); } };
+  const bar = $('#progress'), pause = bar.querySelector('#prog-pause'), cancel = bar.querySelector('#prog-cancel');
+  pause.hidden = cancel.hidden = false; pause.textContent = 'Pause';
+  pause.onclick = () => { j.paused = !j.paused; pause.textContent = j.paused ? 'Sambung' : 'Pause'; bar.classList.toggle('paused', j.paused); j.wake(); };
+  cancel.onclick = () => { j.cancelled = true; cancel.disabled = true; j.wake(); };
+  cancel.disabled = false;
+  return j;
+}
+export function endJob() {
+  const bar = $('#progress');
+  bar.querySelector('#prog-pause').hidden = bar.querySelector('#prog-cancel').hidden = true;
+  bar.classList.remove('paused'); job = null;
 }
 
 // Run async jobs with limited concurrency.

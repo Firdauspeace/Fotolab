@@ -36,4 +36,34 @@ export default async function ({ page, base, fx }) {
   });
   assert.equal(time.raw, true);
   assert.equal(new Date(time.time).getUTCFullYear(), 2026);
+
+  // camera info is read from the RAW
+  const info = await page.evaluate(async () => {
+    const db = await new Promise((r, j) => { const q = indexedDB.open('fotolab'); q.onsuccess = () => r(q.result); q.onerror = j; });
+    const all = await new Promise(r => { const q = db.transaction('photos').objectStore('photos').getAll(); q.onsuccess = () => r(q.result); });
+    return all[0].meta;
+  });
+  assert.equal(info.make, 'FotoLab');
+  assert.equal(info.model, 'Test Cam');
+
+  // Pause, then Batal: photos already being read finish, nothing after the cancel is added
+  const b64 = readFileSync(fx('tiny.dng')).toString('base64');
+  const before = await page.locator('.tile').count();
+  await page.evaluate(b64 => {
+    const bytes = Uint8Array.from(atob(b64), c => c.charCodeAt(0)), dt = new DataTransfer();
+    for (let i = 1; i <= 8; i++) dt.items.add(new File([bytes], `batch${i}.dng`, { type: 'image/x-adobe-dng' }));
+    const input = document.querySelector('#file-input');
+    input.files = dt.files;
+    input.dispatchEvent(new Event('change'));
+    document.querySelector('#prog-pause').click();
+  }, b64);
+  assert.equal(await page.locator('#prog-pause').textContent(), 'Sambung');
+  await page.waitForTimeout(1500);
+  const paused = await page.locator('.tile').count();
+  assert.ok(paused - before <= 3, `only the files already started finish while paused (${paused - before})`);
+  await page.click('#prog-cancel');
+  await page.getByText('Import dibatalkan').first().waitFor();
+  await page.waitForTimeout(800);
+  assert.equal(await page.locator('.tile').count(), paused);
+  assert.ok(await page.locator('#progress').isHidden());
 }

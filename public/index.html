@@ -25,10 +25,11 @@
     <button id="btn-add" class="outline"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 16V4M6 10l6-6 6 6M4 20h16"/></svg>Import</button>
     <button id="btn-open" class="outline icon" aria-label="Import satu folder" title="Import satu folder"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 7h6l2 2h10v10H3z"/></svg></button>
     <input id="file-input" type="file" accept="image/jpeg,image/png,.jpg,.jpeg,.png,.cr3,.cr2,.nef,.nrw,.arw,.dng,.raf,.orf,.rw2,.pef,.srw" multiple hidden>
+    <input id="folder-input" type="file" webkitdirectory multiple hidden>
     <button id="btn-export" class="primary"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 4v12M6 10l6 6 6-6M4 20h16"/></svg><span>Export</span></button>
   </header>
 
-  <div id="progress" class="progress" hidden><div></div><span></span></div>
+  <div id="progress" class="progress" hidden><div></div><span></span><button id="prog-pause" class="prog-btn" hidden>Pause</button><button id="prog-cancel" class="prog-btn" hidden>Batal</button></div>
 
   <div id="view-photos" class="view">
     <main id="library">

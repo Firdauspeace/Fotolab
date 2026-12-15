@@ -1,14 +1,14 @@
 import { putPhoto, listPhotos, getPhoto, deletePhoto } from './store.js';
 import { defaultRecipe } from './core/render.js';
 import { renderRecipe } from './render-browser.js';
-import { $, toast, progress, pool } from './ui.js';
+import { $, toast, progress, pool, startJob, endJob } from './ui.js';
 import { presetName } from './presets-ui.js';
-import { readCaptureTime } from './core/exif.js';
-import { chooseImports, isRaw } from './core/rawfiles.js';
+import { readCaptureTime, readExif } from './core/exif.js';
+import { chooseImports, isRaw, rawErrorText } from './core/rawfiles.js';
 import { developRaw } from './raw.js';
 
 export const photos = new Map(); // id -> {id, name, recipe, thumb, time, aspect, lastModified, added}
-const meta = p => ({ id: p.id, name: p.name, recipe: p.recipe, thumb: p.thumb, time: p.time, aspect: p.aspect, faces: p.faces, pick: p.pick, cull: p.cull, lastModified: p.lastModified, added: p.added });
+const meta = p => ({ id: p.id, name: p.name, recipe: p.recipe, thumb: p.thumb, time: p.time, aspect: p.aspect, faces: p.faces, pick: p.pick, cull: p.cull, lastModified: p.lastModified, added: p.added, raw: p.raw, meta: p.meta, source: p.source });
 export const selected = new Set();
 let order = [], anchor = null;
 const THUMB = 480;
@@ -146,26 +146,47 @@ export async function loadLibrary() {
   updateCount();
 }
 
+// Where the original lives on disk (desktop app) and which folder it came from.
+function sourceOf(f) {
+  let path = null;
+  try { path = window.fotolabDesktop?.pathFor?.(f) || null; } catch { /* browser */ }
+  const rel = f.webkitRelativePath || '';
+  const folder = path ? path.replace(/[\\/][^\\/]*$/, '').replace(/^.*[\\/]/, '') : rel.includes('/') ? rel.split('/').slice(-2, -1)[0] : null;
+  return { path, folder: folder || null };
+}
+
 export async function importFiles(files) {
   const { files: ok, pairs, skipped } = chooseImports(files);
   const notes = [skipped && `${skipped} fail bukan gambar dilangkau`, pairs && `${pairs} JPEG kamera dilangkau sebab RAW yang sama ada`].filter(Boolean);
   if (notes.length) toast(notes.join('. ') + '.');
-  let done = 0, failed = 0;
+  let done = 0, saved = 0;
+  const errors = [];
   progress(0, ok.length, 'Import');
+  const job = startJob('Import');
   await pool(ok.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true })), 3, async f => {
+    if (!(await job.gate())) return;
     try {
-      const dev = isRaw(f.name) ? await developRaw(f) : null; // RAW: developed once here into a full-size JPEG
+      const dev = isRaw(f.name) ? await developRaw(f) : null; // RAW: default develop kept as a full-size fallback JPEG
+      if (job.cancelled) return;
       const blob = dev?.blob ?? f;
       const t = await makeThumb(blob);
-      const rec = { id: crypto.randomUUID(), name: f.name, blob, raw: !!dev, thumb: t.blob, aspect: t.aspect, time: dev ? dev.time : readCaptureTime(await head(f)),
-        lastModified: f.lastModified, recipe: defaultRecipe(), added: Date.now() + done };
+      const info = dev ? dev.meta : readExif(await head(f));
+      const rec = { id: crypto.randomUUID(), name: f.name, blob, raw: !!dev, thumb: t.blob, aspect: t.aspect, time: info?.time ?? null,
+        meta: info, source: sourceOf(f), lastModified: f.lastModified, recipe: defaultRecipe(), added: Date.now() + done };
+      if (job.cancelled) return;
       await putPhoto(rec);
       photos.set(rec.id, meta(rec));
       addTile(rec);
-    } catch (e) { failed++; console.error(f.name, e); }
+      saved++;
+    } catch (e) {
+      console.error(f.name, e);
+      errors.push(isRaw(f.name) ? rawErrorText(f.name, e, e.model) : `${f.name}: fail ni tak dapat dibaca (rosak atau bukan gambar).`);
+    }
     progress(++done, ok.length, 'Import');
   });
-  if (failed) toast(`${failed} gambar gagal dibaca.`, { error: true });
+  progress(1, 1, 'Import'); endJob();
+  if (job.cancelled) toast(`Import dibatalkan. ${saved} gambar sempat diimport.`);
+  if (errors.length) toast(errors.length === 1 ? errors[0] : `${errors.length} fail gagal dibuka. ${errors[0]}`, { error: true, ms: 8000 });
   updateCount();
 }
 

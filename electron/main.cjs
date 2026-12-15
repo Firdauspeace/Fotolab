@@ -65,7 +65,7 @@ app.whenReady().then(async () => {
   win = new BrowserWindow({
     width: 1400, height: 900, minWidth: 1000, minHeight: 650, backgroundColor: '#16171a', title: 'FotoLab',
     autoHideMenuBar: true,
-    webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true },
+    webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, preload: path.join(__dirname, 'preload.cjs') },
   });
   // links (where to get API keys) open in the normal browser
   win.webContents.setWindowOpenHandler(({ url }) => { if (/^https:\/\//.test(url)) shell.openExternal(url); return { action: 'deny' }; });

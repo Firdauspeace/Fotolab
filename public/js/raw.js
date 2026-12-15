@@ -9,18 +9,18 @@ function worker() {
 }
 function release(w) { const next = waiting.shift(); next ? next(w) : idle.push(w); }
 
-// File -> {blob (full-size JPEG), time (ms) | null}
-export async function developRaw(file) {
+// Ask a worker; message is {file|bytes, mode, half}. Rejects with err.model set when the camera is known.
+async function run(msg, transfer = []) {
   const w = await worker();
   let ok = false;
   try {
     const out = await new Promise((resolve, reject) => {
       w.onmessage = e => resolve(e.data);
       w.onerror = e => reject(new Error(e.message || 'RAW gagal dibuka'));
-      w.postMessage({ file });
+      w.postMessage(msg, transfer);
     });
-    if (out.error) throw new Error(out.error);
     ok = true;
+    if (out.error) throw Object.assign(new Error(out.error), { model: out.model });
     return out;
   } finally {
     if (ok) release(w);
@@ -30,3 +30,8 @@ export async function developRaw(file) {
     }
   }
 }
+
+// File -> {blob (full-size JPEG, default develop), w, h, meta}
+export const developRaw = file => run({ file, mode: 'import' });
+// RAW bytes -> {w, h, data: Uint16Array linear RGB, meta}
+export const decodeLinear = (bytes, half = false) => run({ bytes, mode: 'linear', half }, [bytes.buffer]);

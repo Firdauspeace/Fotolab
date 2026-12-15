@@ -12,3 +12,13 @@ export function chooseImports(all) {
   const files = imgs.filter(f => isRaw(f.name) || !raws.has(stem(f.name)));
   return { files, pairs: imgs.length - files.length, skipped };
 }
+
+// Plain-language message for a RAW file the engine could not open.
+export function rawErrorText(name, err, model) {
+  const msg = String(err?.message || err || '');
+  if (/memory|alloc|out of bounds|RangeError/i.test(msg)) {
+    return `${name}: tak cukup memori untuk buka fail ni. Tutup app lain dan cuba lagi, atau import kurang fail sekali gus.`;
+  }
+  const cam = model ? ` (kamera ${model})` : '';
+  return `${name}: fail RAW ini belum disokong${cam}. Tukar ke DNG guna Adobe DNG Converter (percuma), kemudian import fail DNG tu.`;
+}
