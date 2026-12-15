@@ -32,10 +32,10 @@ export const BUILTIN = [
   { id: 'b-tengah', name: 'Tengah 1', builtin: true, slots: [S(0.3, 0.1, 0.4, 0.8), S(0.06, 0.45, 0.2, 0.08, { kind: 'text' })] },
 ];
 
-let saved = [];                         // the owner's templates
-export const allTemplates = () => [...saved, ...TEMPLATE_LIBRARY, ...BUILTIN];
-export async function loadTemplates() { saved = (await getAlbum('templates'))?.list ?? []; }
-const saveTemplates = () => putAlbum({ id: 'templates', list: saved });
+let saved = [], hiddenIds = [];         // the owner's templates; built-in ones the owner removed
+export const allTemplates = () => [...saved, ...TEMPLATE_LIBRARY, ...BUILTIN].filter(t => !hiddenIds.includes(t.id));
+export async function loadTemplates() { const r = await getAlbum('templates'); saved = r?.list ?? []; hiddenIds = r?.hidden ?? []; }
+const saveTemplates = () => putAlbum({ id: 'templates', list: saved, hidden: hiddenIds });
 
 // ---- building whole albums in the free styles ----
 // moments: [[{id, aspect, score, faces (boxes)}]] in time order; A = trim aspect of the spread
@@ -107,7 +107,8 @@ export function createDesign(app) {
       </div>
     </section>
     <section class="dz-sec" data-t="tpl">
-      <button id="dz-save-tpl" class="outline">Simpan spread ni jadi template</button>
+      <div id="dz-tpl-edit" class="dz-card tpl-editing" hidden><b>Sedang ubah: <span></span></b><p class="dim small">Alih dan ubah saiz kotak atas spread (gaya Bebas), kemudian simpan.</p><div class="dz-two"><button id="dz-tpl-edit-save" class="primary">Simpan perubahan</button><button id="dz-tpl-edit-cancel" class="outline">Batal</button></div></div>
+      <button id="dz-save-tpl" class="outline">+ Tambah template (dari spread ni)</button>
       <div class="dz-two">
         <label class="outline btn-like">Dari sketch<input id="dz-sketch" type="file" accept="image/*" hidden></label>
         <label class="outline btn-like">Dari contoh (AI)<input id="dz-sample" type="file" accept="image/*" hidden></label>
@@ -121,6 +122,7 @@ export function createDesign(app) {
       <p class="dim small" id="dz-tpl-count"></p>
       <div id="dz-tpl-grid" class="tpl-grid"></div>
       <label class="outline btn-like">Import pek template (.json)<input id="dz-tpl-import" type="file" accept=".json,application/json" hidden></label>
+      <button id="dz-tpl-restore" class="outline" hidden></button>
     </section>
     <section class="dz-sec" data-t="ai">
       <p class="dim small dz-need">Pilih gaya <b>Bebas</b>, <b>Collage</b> atau <b>Template</b> dulu.</p>
@@ -346,12 +348,14 @@ export function createDesign(app) {
   function templateGrid() {
     const cur = design()?.tpl, list = filterTemplates(allTemplates(), filters, A());
     q('#dz-tpl-count').textContent = `${list.length} template · pratonton ikut saiz album ${sizeById(app.album()?.size).id.replace('x', '×')}`;
-    const grid = q('#dz-tpl-grid'), key = JSON.stringify([filters, cur, list.length, app.album()?.size, saved.length]);
+    const grid = q('#dz-tpl-grid'), key = JSON.stringify([filters, cur, list.length, app.album()?.size, saved.length, hiddenIds.length, saved.map(t => t.name)]);
     if (grid.dataset.key === key) return;
     grid.dataset.key = key;
     grid.innerHTML = list.map(t => `<div class="tpl${t.id === cur ? ' on' : ''}" data-id="${t.id}">
       <button class="tpl-use" title="Guna template ni">${t.style ? `<canvas data-id="${t.id}"></canvas>` : tplSvg(t)}</button>
-      <div class="tpl-meta"><span>${escapeHtml(t.name)} · ${photoSlots(t)} gambar</span>${t.builtin ? '' : '<button class="tpl-del" title="Buang template">×</button>'}</div></div>`).join('');
+      <div class="tpl-meta"><span>${escapeHtml(t.name)} · ${photoSlots(t)} gambar</span><button class="tpl-edit" title="Ubah template">✎</button><button class="tpl-del" title="Padam template">×</button></div></div>`).join('');
+    q('#dz-tpl-restore').hidden = !hiddenIds.length;
+    q('#dz-tpl-restore').textContent = `Pulihkan template sedia ada yang dipadam (${hiddenIds.length})`;
     grid.querySelectorAll('canvas').forEach(c => previewIo.observe(c));
   }
   const escapeHtml = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -668,9 +672,37 @@ export function createDesign(app) {
   };
   q('#dz-tpl-grid').onclick = async e => {
     const card = e.target.closest('.tpl'); if (!card) return;
-    if (e.target.closest('.tpl-del')) { saved = saved.filter(t => t.id !== card.dataset.id); await saveTemplates(); refresh(); return; }
+    if (e.target.closest('.tpl-del')) {
+      const t = allTemplates().find(x => x.id === card.dataset.id); if (!t) return;
+      if (!confirm(`Padam template "${t.name}"?${t.builtin ? ' (Template sedia ada boleh dipulihkan.)' : ''}`)) return;
+      if (t.builtin) hiddenIds.push(t.id); else saved = saved.filter(x => x.id !== t.id);
+      await saveTemplates(); refresh(); return;
+    }
+    if (e.target.closest('.tpl-edit')) { editTemplate(card.dataset.id); return; }
     const t = allTemplates().find(t => t.id === card.dataset.id); if (t) setStyle('template', t);
   };
+  // ---- change a template: lay it on the spread, let the owner move the boxes (Bebas), save it back ----
+  let editing = null;
+  function editTemplate(id) {
+    const t = allTemplates().find(x => x.id === id); if (!t || !spread()) return;
+    setStyle('template', t);
+    if (design()) design().style = 'free';
+    editing = t; sel = null; commit();
+    q('#dz-tpl-edit').hidden = false; q('#dz-tpl-edit span').textContent = t.name;
+    toast('Alih dan ubah saiz kotak atas spread, kemudian tekan Simpan perubahan.');
+  }
+  q('#dz-tpl-edit-cancel').onclick = () => { editing = null; q('#dz-tpl-edit').hidden = true; };
+  q('#dz-tpl-edit-save').onclick = async () => {
+    const t = editing, d = design(); if (!t || !d) return;
+    const name = prompt('Nama template:', t.name)?.trim(); if (!name) return;
+    const next = { ...templateOf(d, A()), name, style: t.style, colour: t.colour };
+    if (t.builtin) { hiddenIds.push(t.id); saved.unshift({ ...next, id: `t${Date.now().toString(36)}` }); } // a built-in one: your copy takes its place
+    else { const i = saved.findIndex(x => x.id === t.id); saved[i] = { ...saved[i], ...next }; }
+    await saveTemplates();
+    editing = null; q('#dz-tpl-edit').hidden = true; refresh();
+    toast(`Template "${name}" disimpan.`);
+  };
+  q('#dz-tpl-restore').onclick = async () => { hiddenIds = []; await saveTemplates(); refresh(); toast('Template sedia ada dipulihkan.'); };
   q('#dz-gen-bg').onclick = genBackground;
   q('#dz-fill-mode').onclick = () => { fillMode = true; fillRect = null; sel = null; pan = null; app.draw(); };
   q('#dz-fill-go').onclick = aiFill;

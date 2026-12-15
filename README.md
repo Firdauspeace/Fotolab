@@ -43,21 +43,26 @@ Guna Chrome atau Edge: kedua-duanya boleh simpan export terus ke folder yang awa
 | Susun gambar | Menu **Susun** di atas grid: Ikut import, Masa diambil (ikut hari), Folder, Kamera, Babak (jarak lebih 20 minit = babak baru). Klik tajuk kumpulan untuk pilih semua dalam kumpulan tu |
 | Edit satu gambar | Klik dua kali pada gambar |
 | Retouch kulit | Dalam editor, tab **Kulit**: *Licin*, *Tekstur kulit* (kekalkan liang kulit), *Kurangkan kilat* (muka berminyak / kena flash) dan *Jerawat & bintik* (sementara: hanya pada gambar, bukan kekal) |
-| Retouch seorang sahaja (gambar berkumpulan) | Tab **Kulit**: setiap muka bernombor atas gambar. Klik muka (atau butang **Muka 2**) dan laras slider untuk orang tu sahaja. Buang tanda **Retouch muka ni** untuk biar muka tu asli. **Ikut tetapan semua muka** untuk kembali |
+| Retouch seorang sahaja (gambar berkumpulan) | Tab **Kulit**: setiap muka bernombor atas gambar. Klik muka (atau butang **Muka 2**) dan laras slider untuk orang tu sahaja. Buang tanda **Retouch muka ni** untuk biar muka tu asli. **Saiz kawasan muka** besarkan atau kecilkan bulatan retouch. **Ikut tetapan semua muka** untuk kembali |
 | Crop semula | Dalam editor, tab **Komposisi**: pilih nisbah (1:1, 4:5, 2:3, 3:2, 16:9), mod **Crop**. Seret kotak untuk alih, slider **Saiz** untuk zoom, **Crop auto** untuk mula semula |
 | Luruskan gambar senget | Tab **Komposisi**, slider **Luruskan** (−10° hingga +10°). Gambar dibesarkan sikit supaya tiada bucu kosong |
 | Putar 90° | Tab **Crop / Komposisi**: **⟲ Putar kiri** / **Putar kanan ⟳**. Crop, AI Fill dan muka dikesan semula (boleh Undo) |
 | Lens correction | Tab **Develop**, kumpulan **Lensa**: *Herotan (lengkung)* (+ untuk betulkan garisan melengkung keluar dari lensa lebar, − untuk melengkung ke dalam) dan *Bucu gelap* (+ cerahkan bucu yang gelap, − gelapkan bucu untuk kesan vignette). Laras sendiri: app tiada profil lensa. Boleh disalin ke gambar lain guna **Sync…** (kumpulan Lensa) |
 | Luaskan guna AI | Tab **Komposisi**, mod **Luaskan guna AI**: pilih nisbah, seret gambar dalam kanvas, prompt tak wajib, **Generate**, lepas tu **Terima** / **Cuba lagi** / **Batal** |
-| Generative fill | Dalam editor, tab **AI Fill**: conteng, tulis prompt, pilih AI, **Generate**, lepas tu **Terima** / **Cuba lagi** / **Batal** |
+| Generative fill | Dalam editor, tab **AI Fill**: conteng (atau **Muka** / **Orang** / **Objek** untuk pilih automatik: orang ikut bentuk badan setiap seorang, muka sampai garis rambut, tepi dilembutkan), tulis prompt, pilih AI, **Generate**, lepas tu **Terima** / **Cuba lagi** / **Batal** |
 | Layer (gabung gambar, PNG, teks) | Tab **Layer**: **+ Gambar / PNG** atau **+ Teks** (50 font). Setiap layer ada opacity, blend (Multiply, Screen, Overlay, Soft light), saiz, putar, dan butang ● untuk sorok. Klik layer atas gambar untuk pilih, seret untuk alih, scroll untuk besar / kecil |
 | Tukar latar | Tab **Layer**: tambah gambar latar, tekan **Penuhkan kanvas**, tekan **↓ Turun** sampai di bawah *Gambar asal*. Pilih *Gambar asal*, tekan **Buang latar**. Kemas tepi dengan **Berus sorok** / **Berus tunjuk** |
 | Logo / watermark ke semua gambar | Tab **Layer**: tambah logo PNG, letak di tempat yang awak nak, tekan **Guna di semua gambar** (atau yang dipilih sahaja). Tekan sekali lagi lepas ubah: salinan lama diganti |
 | Undo / Redo | Butang **↶ Undo** / **↷ Redo** di atas editor, atau `Ctrl+Z` / `Ctrl+Y` (`Ctrl+Shift+Z`). Sampai 100 langkah, selagi editor gambar tu terbuka |
-| Banding sebelum/selepas | Butang **Sebelum / Selepas** di atas, atau kekunci `\` |
+| Banding sebelum/selepas | Butang **Sebelum / Selepas** di atas, atau kekunci `\`. **Sebelah**: sebelum di kiri, selepas di kanan (tab Develop, Warna, Kulit) |
+| Sync semua | Editor, butang **Sync semua**: warna gambar ni (preset, Develop, lensa) disalin ke semua gambar lain, dengan pratonton dan Undo |
+| Besar / kecil gambar di grid | Butang **− / +** atau slider di atas grid, atau **Ctrl + scroll** |
+| Padam gambar | Pilih gambar, tekan **Padam** di atas grid (atau Delete). Fail asal tak disentuh |
+| Set semula edit | **Set semula edit**: semua edit dibuang (yang dipilih, atau semua yang ditunjuk). Pratonton dulu, ada Undo |
+| Folder preset | Preset tersusun dalam folder: **FotoLab** (sedia ada), **Diimport**, **Preset saya**, dan folder sendiri (**+ Folder**). Pindah preset dengan menu folder pada kad atau seret ke folder. Buka folder sebelum import untuk import terus ke dalamnya |
 | Tengok gambar dah edit / belum | Butang **Semua / Dah edit / Belum edit** di atas grid. Gambar yang dah diedit ada titik biru di bucu |
 | Sebelum / Selepas di grid | Butang **Sebelum / Selepas** di atas grid, atau tahan kekunci `\` |
-| Lihat besar | Butang mata pada gambar, atau pilih gambar dan tekan **Space**. ← → untuk gambar lain, **Sebelum / Selepas**, **Edit**, Esc untuk tutup |
+| Lihat besar | Butang mata pada gambar, atau pilih gambar dan tekan **Space**. ← → untuk gambar lain, scroll / **− +** untuk zoom (seret untuk alih, klik dua kali untuk 100%), **Sebelum / Selepas**, **Edit**, Esc untuk tutup |
 | Export | Butang **Eksport**: pilih gambar (dipilih / dah edit / semua kecuali Dibuang), **Guna untuk** (Client resolusi penuh, WhatsApp, Facebook, Instagram, Cetak album, Custom), saiz (penuh / sisi panjang px / ikut inci cetak), **DPI**, kualiti, nama fail (nama asal + akhiran, atau turutan dengan nombor), maklumat kamera (EXIF), watermark logo PNG, dan **folder** tempat simpan. Setting diingat |
 | Semakan sebelum export | Lepas tekan **Semak & export**, app tanda gambar yang terlalu gelap, highlight terbakar (sebab edit), crop potong muka, belum diedit, atau terlalu kecil untuk saiz cetak. Pilih **Export semua** atau **Langkau yang bertanda**, atau klik gambar untuk buka dalam editor |
 | Sambung export yang terhenti | Export semula ke folder yang sama dengan **Langkau fail yang dah ada** ditanda |
@@ -72,9 +77,10 @@ Semua edit tak memusnahkan fail asal. Fail asal tak pernah diubah. Export mengha
    - **Berulang**: gambar burst (hampir sama, dalam 3 saat). Yang paling tajam tak ditanda.
 2. Semak satu-satu: **P** simpan, **X** buang, **U** belum pasti, **← →** gambar lain. Klik penapis di kiri (contoh *Kabur*) untuk semak satu jenis sahaja.
 3. Atau tekan **Terima cadangan**: semua yang belum diputuskan jadi *Dibuang* kalau ada tanda, dan *Disimpan* kalau tiada.
-4. **Bintang**: kekunci **1–5** (**0** buang bintang), atau klik bintang di atas. Penapis *Ada bintang*.
-5. **Lindungi**: kekunci **L** atau butang 🔒. Gambar dilindungi tak boleh ditanda Buang, tak kena *Terima cadangan*, dan tak dibuang dengan Delete di tab Gambar. Penapis *Dilindungi*.
-6. **Banding**: kekunci **C** atau butang **Banding**. Gambar burst (atau gambar sebelah) ditunjuk sebelah-menyebelah, yang paling tajam ditanda. Klik satu, kemudian P / X / bintang kena pada gambar tu. Esc untuk keluar.
+4. **AI pilih terbaik**: satu setiap burst, tiada yang kabur atau mata tutup, kemudian yang paling tajam dengan muka jelas (pilih: semua yang elok, 70%, 50% atau 30%). Yang terpilih jadi *Disimpan* dan ada dalam penapis **Terbaik (AI)**, yang lain *Dibuang*. Bintang 4+ dan yang dilindungi sentiasa disimpan. Ada Undo.
+5. **Bintang**: kekunci **1–5** (**0** buang bintang), atau klik bintang di atas. Penapis *Ada bintang*.
+6. **Lindungi**: kekunci **L** atau butang 🔒. Gambar dilindungi tak boleh ditanda Buang, tak kena *Terima cadangan*, dan tak dibuang dengan Delete di tab Gambar. Penapis *Dilindungi*.
+7. **Banding**: kekunci **C** atau butang **Banding**. Gambar burst (atau gambar sebelah) ditunjuk sebelah-menyebelah, yang paling tajam ditanda. Klik satu, kemudian P / X / bintang kena pada gambar tu. Esc untuk keluar.
 
 Gambar *Dibuang* tak dipadam. Ia cuma tak masuk **Export** (bila export semua) dan tak masuk **Album** (pilihan *Semua*). Dalam tab Gambar ia nampak pudar. Kalau awak pilih gambar tu sendiri lepas tu tekan Export, ia tetap di-export. Gambar baru yang diimport selepas tu ditanda *Belum dianalisa*. Tekan Analisa sekali lagi dan keputusan lama tak berubah.
 

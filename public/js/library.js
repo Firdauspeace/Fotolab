@@ -21,6 +21,9 @@ export function onSelectionChange() {
   $('#btn-apply-sel').disabled = n === 0;
   $('#btn-apply-sel').textContent = n ? `Apply ke ${n} dipilih` : 'Apply ke gambar dipilih';
   $('#btn-apply-all').textContent = `Apply ke semua (${visibleIds().length})`;
+  $('#lib-delete').disabled = n === 0;
+  $('#lib-delete').textContent = n ? `Padam (${n})` : 'Padam';
+  $('#lib-reset').textContent = n ? `Set semula edit (${n})` : 'Set semula edit';
   $('#btn-export span').textContent = `Eksport ${n || keptIds().length} gambar`;
   for (const el of $('#grid').children) {
     el.classList.toggle('sel', selected.has(el.dataset.id));
@@ -218,7 +221,19 @@ export function setBefore(on) {
   $('#grid').classList.toggle('before', on);
   refreshTiles(order);
 }
+// grid zoom: tile size, remembered
+export function setZoom(px) {
+  px = Math.max(120, Math.min(480, Math.round(px / 20) * 20));
+  $('#grid').style.setProperty('--tile', `${px}px`); $('#lib-zoom').value = px;
+  localStorage.setItem('fotolab.zoom', px);
+}
 export function wireFilter() {
+  setZoom(+localStorage.getItem('fotolab.zoom') || 220);
+  $('#lib-zoom').oninput = e => setZoom(+e.target.value);
+  $('#lib-zoom-in').onclick = () => setZoom(+$('#lib-zoom').value + 40);
+  $('#lib-zoom-out').onclick = () => setZoom(+$('#lib-zoom').value - 40);
+  $('#library').addEventListener('wheel', e => { if (!(e.ctrlKey || e.metaKey)) return; e.preventDefault(); setZoom(+$('#lib-zoom').value - Math.sign(e.deltaY) * 40); }, { passive: false });
+  $('#lib-delete').onclick = () => removeSelected();
   $('#lib-filter').onclick = e => { const b = e.target.closest('[data-f]'); if (b) { applyFilter(b.dataset.f); onSelectionChange(); } };
   $('#lib-before').onclick = () => setBefore(true);
   $('#lib-after').onclick = () => setBefore(false);

@@ -30,9 +30,10 @@ test('healBlemish lifts a small dark red spot and leaves smooth skin alone', () 
 
 test('personSettings: per-face overrides, off, and the shared values', () => {
   const r = { smooth: 40, detail: 60, shine: 0, blemish: 0, people: [null, { on: false }, { smooth: 10, shine: 50 }] };
-  assert.deepEqual(personSettings(r, 0), { smooth: 40, detail: 60, shine: 0, blemish: 0 });
+  assert.deepEqual(personSettings(r, 0), { smooth: 40, detail: 60, shine: 0, blemish: 0, area: 100 });
   assert.equal(personSettings(r, 1), null);
-  assert.deepEqual(personSettings(r, 2), { smooth: 10, detail: 60, shine: 50, blemish: 0 });
+  assert.deepEqual(personSettings(r, 2), { smooth: 10, detail: 60, shine: 50, blemish: 0, area: 100 });
+  assert.equal(personSettings({ smooth: 10, area: 140 }, 0).area, 140);
   assert.equal(personSettings({ smooth: 0, detail: 50 }, 0), null, 'nothing to do');
   assert.ok(hasRetouch(r)); assert.ok(!hasRetouch({ smooth: 0 })); assert.ok(!hasRetouch(null));
   assert.ok(hasRetouch({ smooth: 0, people: [{ blemish: 30 }] }));

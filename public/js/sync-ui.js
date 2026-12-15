@@ -47,6 +47,14 @@ export async function matchRecipe(refStats, useFaces, id, recipe, snip) {
   return r;
 }
 
+// "Sync semua": this photo's colour (Cahaya, White balance, Warna, Detail, Lensa, Preset warna) onto every other photo
+export function syncAll(ctx) {
+  const ids = [...photos.keys()].filter(x => x !== ctx.id);
+  if (!ids.length) return toast('Tiada gambar lain.');
+  const groups = [...DEFAULT_GROUPS, 'lens'], snip = pickSettings(ctx.recipe, groups);
+  return openBulk({ title: 'Sync semua', ids, action: 'Sync', note: `Disalin: ${describeGroups(groups)}. Crop, retouch dan layer tak disalin.`, make: (id, r) => applySettings(r, snip) });
+}
+
 // ctx: {id, recipe} of the photo open in the editor
 export function openSync(ctx) {
   const dlg = dialog(); if (!dlg.isConnected) document.body.append(dlg);

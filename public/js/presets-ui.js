@@ -40,6 +40,16 @@ function card(p) {
   meta.append(n, k); pick.append(st, meta);
   pick.onclick = () => { selected = p.id; renderCards(); };
   wrap.append(pick);
+  if (p.id && p.kind !== 'studio') { // move between folders: drag onto a folder, or the folder menu
+    wrap.draggable = true;
+    wrap.ondragstart = e => { e.dataTransfer.setData('text/x-fotolab-preset', p.id); e.dataTransfer.effectAllowed = 'move'; };
+    const mv = document.createElement('select');
+    mv.className = 'pmove'; mv.title = 'Pindah ke folder'; mv.setAttribute('aria-label', `Folder untuk ${p.name}`);
+    mv.append(...folders().filter(f => f !== 'FotoLab').map(f => new Option(f, f)), new Option('+ Folder baru…', '__new'));
+    mv.value = folderOf(p);
+    mv.onchange = () => { if (mv.value === '__new') { const n = prompt('Nama folder baru:')?.trim(); if (n) { addFolder(n); movePreset(p.id, n); } else mv.value = folderOf(p); } else movePreset(p.id, mv.value); };
+    wrap.append(mv);
+  }
   if (p.id && p.kind !== 'studio') {
     const del = document.createElement('button');
     del.className = 'del danger'; del.setAttribute('aria-label', `Buang preset ${p.name}`); del.textContent = '✕';
@@ -49,8 +59,70 @@ function card(p) {
   return wrap;
 }
 
+// ---- folders: FotoLab (built in), Diimport, Preset saya, and the owner's own; open/closed is remembered ----
+const BASE = ['FotoLab', 'Diimport', 'Preset saya'];
+const FKEY = 'fotolab.presetFolders', CKEY = 'fotolab.presetFoldersClosed';
+const own = () => { try { return JSON.parse(localStorage.getItem(FKEY)) || []; } catch { return []; } };
+const closed = () => new Set((() => { try { return JSON.parse(localStorage.getItem(CKEY)) || []; } catch { return []; } })());
+export const folderOf = p => p.kind === 'studio' ? 'FotoLab' : p.folder || (p.kind === 'user' ? 'Preset saya' : 'Diimport');
+let importTo = null; // folder a new import goes into (the one last opened)
+export const folders = () => [...BASE, ...own().filter(f => !BASE.includes(f))];
+
+export async function movePreset(id, folder) {
+  const p = presets.find(x => x.id === id); if (!p || p.kind === 'studio') return;
+  p.folder = folder; const { lut, ...rest } = p; await putPreset({ ...rest, lut });
+  renderCards();
+}
+export function addFolder(name) {
+  name = String(name || '').trim(); if (!name) return;
+  if (!folders().includes(name)) localStorage.setItem(FKEY, JSON.stringify([...own(), name]));
+  importTo = name; renderCards();
+}
+async function removeFolder(name) {
+  const inside = presets.filter(p => folderOf(p) === name);
+  if (!confirm(inside.length ? `Buang folder "${name}"? ${inside.length} preset di dalamnya dipindah ke Diimport.` : `Buang folder "${name}"?`)) return;
+  for (const p of inside) { p.folder = undefined; await putPreset(p); }
+  localStorage.setItem(FKEY, JSON.stringify(own().filter(f => f !== name)));
+  if (importTo === name) importTo = null;
+  renderCards();
+}
+async function renameFolder(name) {
+  const to = prompt('Nama baru folder:', name)?.trim(); if (!to || to === name || folders().includes(to)) return;
+  for (const p of presets.filter(x => folderOf(x) === name)) { p.folder = to; await putPreset(p); }
+  localStorage.setItem(FKEY, JSON.stringify(own().map(f => (f === name ? to : f))));
+  if (importTo === name) importTo = to;
+  renderCards();
+}
+function toggleFolder(name) {
+  const c = closed(); c.has(name) ? c.delete(name) : c.add(name);
+  localStorage.setItem(CKEY, JSON.stringify([...c]));
+  if (!c.has(name)) importTo = name;
+  renderCards();
+}
+
+function folderHead(name, n) {
+  const h = document.createElement('div'), shut = closed().has(name), mine = !BASE.includes(name);
+  h.className = 'pfolder' + (shut ? ' shut' : '') + (importTo === name ? ' target' : ''); h.dataset.folder = name;
+  h.innerHTML = `<button class="pf-toggle" aria-expanded="${!shut}"><span class="chev">${shut ? '▸' : '▾'}</span><b></b><span class="n">${n}</span></button>${mine ? '<button class="pf-ren" title="Tukar nama">✎</button><button class="pf-del" title="Buang folder">✕</button>' : ''}`;
+  h.querySelector('b').textContent = name;
+  h.querySelector('.pf-toggle').onclick = () => toggleFolder(name);
+  if (mine) { h.querySelector('.pf-ren').onclick = () => renameFolder(name); h.querySelector('.pf-del').onclick = () => removeFolder(name); }
+  // drop a preset card on a folder to move it
+  h.ondragover = e => { if (e.dataTransfer.types.includes('text/x-fotolab-preset') && name !== 'FotoLab') { e.preventDefault(); h.classList.add('drop'); } };
+  h.ondragleave = () => h.classList.remove('drop');
+  h.ondrop = e => { e.preventDefault(); h.classList.remove('drop'); movePreset(e.dataTransfer.getData('text/x-fotolab-preset'), name); };
+  return h;
+}
+
 function renderCards() {
-  $('#preset-list').replaceChildren(card({ id: '', name: 'Tiada preset', kind: 'none', lut: null }), ...presets.map(card));
+  const list = $('#preset-list'), shut = closed(), out = [card({ id: '', name: 'Tiada preset', kind: 'none', lut: null })];
+  for (const f of folders()) {
+    const inside = presets.filter(p => folderOf(p) === f);
+    if (!inside.length && BASE.includes(f) && f !== 'Diimport') continue;
+    out.push(folderHead(f, inside.length));
+    if (!shut.has(f)) for (const p of inside) out.push(card(p));
+  }
+  list.replaceChildren(...out);
 }
 
 export async function refreshPresets(selectId) {
@@ -76,6 +148,7 @@ export async function importPresetFiles(files) {
         preset = { name: name === 'Preset' ? base : name, kind: 'xmp', lut: developToLut(settings), unsupported };
       } else throw new Error('Hanya fail .xmp atau .cube');
       preset.id = crypto.randomUUID();
+      if (importTo && importTo !== 'FotoLab') preset.folder = importTo;
       await putPreset(preset);
       last = preset.id;
       toast(`Preset "${preset.name}" ditambah.` +
@@ -89,7 +162,7 @@ export async function importPresetFiles(files) {
 
 // Preset of your own: chosen setting groups of one photo (see core/sync.js).
 export async function saveUserPreset(name, snippet) {
-  const preset = { id: crypto.randomUUID(), name, kind: 'user', snippet, lut: null, unsupported: [] };
+  const preset = { id: crypto.randomUUID(), name, kind: 'user', snippet, lut: null, unsupported: [], folder: 'Preset saya' };
   await putPreset(preset);
   await refreshPresets();
   return preset;

@@ -3,12 +3,12 @@ import { $, toast, progress } from './ui.js';
 import * as lib from './library.js';
 import { getPhoto } from './store.js';
 import { photoTime } from './core/exif.js';
-import { cullLabels, suggest, LABELS, compareSet } from './core/cull.js';
+import { cullLabels, suggest, LABELS, compareSet, bestPicks } from './core/cull.js';
 import { analysePhoto } from './cull-analyse.js';
 
 const CULL_V = 1;
 const FILTERS = [
-  ['all', 'Semua'], ['kabur', LABELS.kabur], ['mata', LABELS.mata], ['berulang', LABELS.berulang],
+  ['all', 'Semua'], ['best', 'Terbaik (AI)'], ['kabur', LABELS.kabur], ['mata', LABELS.mata], ['berulang', LABELS.berulang],
   ['todo', 'Belum dianalisa'], ['keep', 'Disimpan'], ['reject', 'Dibuang'], ['rated', 'Ada bintang'], ['protect', 'Dilindungi'],
 ];
 
@@ -20,6 +20,11 @@ view.innerHTML = `
       <p class="dim">App tanda gambar yang mungkin nak dibuang. Awak yang putuskan.</p>
     </div>
     <button id="pick-analyse" class="primary big">Analisa</button>
+    <div class="pick-best">
+      <button id="pick-best" class="outline big">AI pilih terbaik</button>
+      <select id="pick-share" aria-label="Berapa banyak disimpan"><option value="1">Semua yang elok</option><option value="0.7">70% terbaik</option><option value="0.5">50% terbaik</option><option value="0.3">30% terbaik</option></select>
+      <p class="dim small">Satu setiap burst, tiada yang kabur atau mata tutup, kemudian yang paling tajam dengan muka jelas. Yang terpilih jadi <b>Disimpan</b> dan ada dalam penapis <b>Terbaik (AI)</b>; yang lain <b>Dibuang</b>. Bintang 4+ dan yang dilindungi sentiasa disimpan. Boleh Undo.</p>
+    </div>
     <div id="pick-filters" class="filters">${FILTERS.map(([f, t]) =>
       `<button data-f="${f}" class="chip${f === 'all' ? ' on' : ''}"><span>${t}</span><span class="n">0</span></button>`).join('')}</div>
     <div class="side-actions">
@@ -69,6 +74,7 @@ function matches(p, f) {
   if (f === 'todo') return !analysed(p);
   if (f === 'keep' || f === 'reject') return p.pick === f;
   if (f === 'rated') return p.rating > 0;
+  if (f === 'best') return !!p.cull?.best;
   if (f === 'protect') return !!p.protect;
   return l.includes(f);
 }
@@ -243,6 +249,25 @@ $('#pick-stars').onclick = e => { const b = e.target.closest('[data-r]'); if (!b
 $('#pick-lock').onclick = toggleLock;
 $('#pick-cmp').onclick = () => { comparing = !comparing; render(); };
 
+// AI pilih terbaik: analyse first if needed, then keep the best and reject the rest (Undo puts the old picks back)
+async function pickBest() {
+  if ([...lib.photos.values()].some(p => !analysed(p))) await analyse();
+  recompute();
+  const all = [...lib.photos.values()].filter(analysed);
+  if (!all.length) return;
+  const items = all.map(p => ({ id: p.id, time: p.time ?? null, rating: p.rating || 0, protect: !!p.protect, ...p.cull }));
+  const best = bestPicks(items, labels, +$('#pick-share').value);
+  const before = new Map(all.map(p => [p.id, { pick: p.pick ?? null, best: !!p.cull?.best }]));
+  for (const p of all) await lib.setCull(p.id, { ...p.cull, best: best.has(p.id) || undefined });
+  await lib.setPick([...best], 'keep');
+  await lib.setPick(all.filter(p => !best.has(p.id) && !p.protect).map(p => p.id), 'reject');
+  filter = 'best'; curIdx = 0; curId = null; render();
+  toast(`AI pilih ${best.size} gambar terbaik daripada ${all.length}. Yang lain ditanda Dibuang.`, { ms: 12000, action: { label: 'Undo', onClick: async () => {
+    for (const [id, b] of before) { const p = lib.photos.get(id); if (!p) continue; await lib.setCull(id, { ...p.cull, best: b.best || undefined }); await lib.setPick([id], b.pick); }
+    filter = 'all'; render(); toast('Pilihan lama dikembalikan.');
+  } } });
+}
+$('#pick-best').onclick = pickBest;
 $('#pick-analyse').onclick = analyse;
 $('#pick-accept').onclick = acceptAll;
 $('#pick-keep').onclick = () => decide('keep', true);

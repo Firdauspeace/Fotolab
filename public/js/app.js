@@ -1,8 +1,9 @@
 import { icon } from './icons.js';
 import { $, toast, progress, startJob, endJob } from './ui.js';
-import { refreshPresets, importPresetFiles, selectedPresetId, presets } from './presets-ui.js';
+import { refreshPresets, importPresetFiles, selectedPresetId, presets, addFolder } from './presets-ui.js';
 import { openBulk, ensureFaces } from './bulk.js';
 import { applySettings } from './core/sync.js';
+import { defaultRecipe } from './core/render.js';
 import * as lib from './library.js';
 
 const openEditor = async id => (await import('./editor.js')).openEditor(id);
@@ -41,6 +42,7 @@ $('#btn-open').onclick = async () => {
 };
 
 $('#btn-import-preset').onclick = () => $('#preset-input').click();
+$('#btn-preset-folder').onclick = () => { const n = prompt('Nama folder baru (contoh: Wedding Hangat):'); if (n?.trim()) addFolder(n); };
 $('#preset-input').onchange = async e => { await importPresetFiles([...e.target.files]); e.target.value = ''; };
 $('#amount').oninput = () => { $('#amount-out').textContent = `${$('#amount').value}%`; };
 
@@ -57,6 +59,12 @@ function applyChosen(ids) {
     note: p ? `Kekuatan ${Math.round(a * 100)}%.` : '', make: (pid, r) => ({ ...r, presetId: id || null, amount: a }) });
 }
 $('#btn-apply-all').onclick = () => applyChosen(lib.visibleIds());
+// Set semula edit: every edit gone, back to the original (faces found stay; Undo after)
+$('#lib-reset').onclick = () => {
+  const ids = lib.selected.size ? [...lib.selected] : lib.visibleIds();
+  openBulk({ title: 'Set semula edit', ids, action: 'Set semula', note: 'Preset, Develop, retouch, crop, putar, AI Fill dan layer dibuang. Fail asal tak disentuh.',
+    make: (id, r) => ({ ...defaultRecipe(), faces: r.faces ?? null }) });
+};
 $('#btn-apply-sel').onclick = () => applyChosen([...lib.selected]);
 
 $('#btn-export').onclick = async () => {

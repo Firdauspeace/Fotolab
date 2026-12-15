@@ -28,6 +28,7 @@ const suites = {
   album13: (await import('./album13.spec.mjs')).default,
   print: (await import('./print.spec.mjs')).default,
   turn: (await import('./turn.spec.mjs')).default,
+  polish: (await import('./polish.spec.mjs')).default,
 };
 
 const srv = createServer({ env: { GEMINI_API_KEY: 'test-key' }, settingsPath: null });

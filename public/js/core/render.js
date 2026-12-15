@@ -1,6 +1,6 @@
 // Pure renderer: recipe + decoded assets -> pixels. Same code for preview, thumbnails and full-res export.
 import { applyLut } from './lut.js';
-import { skinMask, smoothSkin, faceRadius, retouchGroups, reduceShine, healBlemish, hasRetouch } from './retouch.js';
+import { skinMask, smoothSkin, faceRadius, retouchGroups, reduceShine, healBlemish, hasRetouch, scaleFace } from './retouch.js';
 import { featherMask, compositePatch } from './fillgeo.js';
 
 export const defaultRecipe = () => ({ presetId: null, amount: 1, retouch: null, faces: null, fills: [] });
@@ -32,7 +32,7 @@ export function renderPixels(img, recipe, { lut = null, fills = [] } = {}) {
     const all = scaleFaces(recipe.faces, img.width, img.height);
     // one pass per set of faces sharing the same settings (usually just one: every face alike)
     for (const g of retouchGroups(recipe.retouch, all.length)) {
-      const faces = g.faces.map(i => all[i]), s = g.settings, radius = faceRadius(faces) * 2, mask = skinMask(img, faces);
+      const faces = g.faces.map(i => scaleFace(all[i], (g.settings.area ?? 100) / 100)), s = g.settings, radius = faceRadius(faces) * 2, mask = skinMask(img, faces);
       if (s.blemish > 0) healBlemish(img, mask, s.blemish, radius);
       if (s.shine > 0) reduceShine(img, mask, s.shine, radius);
       if (s.smooth > 0) smoothSkin(img, mask, { ...s, radius });

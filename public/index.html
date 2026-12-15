@@ -42,6 +42,11 @@
         <div class="seg lib-ba" role="group" aria-label="Sebelum atau selepas">
           <button id="lib-before" title="Tunjuk gambar asal (tahan kekunci \)">Sebelum</button><button id="lib-after" class="on">Selepas</button>
         </div>
+        <div class="lib-tools">
+          <button id="lib-reset" class="outline" title="Buang semua edit: gambar kembali asal (yang dipilih, atau semua yang ditunjuk)">Set semula edit</button>
+          <button id="lib-delete" class="danger" title="Padam gambar yang dipilih dari senarai (Delete). Fail asal tak disentuh." disabled>Padam</button>
+          <span class="lib-zoom" title="Saiz gambar (Ctrl + scroll)"><button id="lib-zoom-out" class="outline" aria-label="Kecilkan">−</button><input id="lib-zoom" type="range" min="120" max="480" step="20" aria-label="Saiz gambar"><button id="lib-zoom-in" class="outline" aria-label="Besarkan">+</button></span>
+        </div>
         <label class="lib-sort">Susun <select id="lib-sort" aria-label="Susun gambar"></select></label>
       </div>
       <div id="empty" class="empty">
@@ -67,7 +72,7 @@
         <p class="dim">Pilih satu, kemudian apply.</p>
       </div>
       <div id="preset-list" class="preset-list"></div>
-      <button id="btn-import-preset" class="dashed">+ Import preset (.xmp / .cube) · Ctrl+V</button>
+      <div class="preset-btns"><button id="btn-import-preset" class="dashed">+ Import preset (.xmp / .cube) · Ctrl+V</button><button id="btn-preset-folder" class="dashed" title="Folder baru untuk susun preset">+ Folder</button></div>
       <input id="preset-input" type="file" accept=".xmp,.cube" multiple hidden>
       <label class="slider"><span>Kekuatan <output id="amount-out">100%</output></span>
         <input id="amount" type="range" min="0" max="100" value="100"></label>

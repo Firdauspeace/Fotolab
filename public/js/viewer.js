@@ -16,13 +16,14 @@ function build() {
   dlg.id = 'viewer';
   dlg.innerHTML = `
     <div class="vw-top"><b id="vw-name"></b><span id="vw-info" class="dim"></span><span class="grow"></span>
+      <span class="vw-zoom"><button id="vw-zout" class="outline" aria-label="Kecilkan">−</button><button id="vw-zfit" class="outline" title="Muat skrin">Muat</button><button id="vw-zin" class="outline" aria-label="Besarkan">+</button></span>
       <div class="seg"><button id="vw-before">Sebelum</button><button id="vw-after" class="on">Selepas</button></div>
       <button id="vw-edit" class="primary">${icon('pencil')} Edit</button>
       <button id="vw-x" class="icon-btn" aria-label="Tutup">${icon('x')}</button></div>
     <div class="vw-stage"><button id="vw-prev" class="vw-nav" aria-label="Sebelumnya">${icon('chevron-left')}</button>
       <canvas id="vw-canvas"></canvas><span class="tag" id="vw-tag">SELEPAS</span>
       <button id="vw-next" class="vw-nav" aria-label="Seterusnya">${icon('chevron-right')}</button></div>
-    <div class="vw-bottom dim"><span id="vw-pos"></span> · ← → tukar gambar · tahan \\ untuk Sebelum · Esc tutup</div>`;
+    <div class="vw-bottom dim"><span id="vw-pos"></span> · ← → tukar gambar · scroll untuk zoom, seret untuk alih, klik dua kali 100% · tahan \\ untuk Sebelum · Esc tutup</div>`;
   document.body.append(dlg);
   $('#vw-x').onclick = () => dlg.close();
   $('#vw-prev').onclick = () => step(-1);
@@ -37,6 +38,32 @@ function build() {
     else if (e.key === 'Enter') $('#vw-edit').click();
   });
   dlg.addEventListener('keyup', e => { if (e.key === '\\') setBefore(false); });
+  // zoom: scroll, buttons, double-click (100% of the picture / fit); drag to move when zoomed
+  const stage = dlg.querySelector('.vw-stage'), cv = $('#vw-canvas');
+  stage.addEventListener('wheel', e => { e.preventDefault(); zoomAt(view.z * (e.deltaY < 0 ? 1.15 : 1 / 1.15), e); }, { passive: false });
+  $('#vw-zin').onclick = () => zoomAt(view.z * 1.4);
+  $('#vw-zout').onclick = () => zoomAt(view.z / 1.4);
+  $('#vw-zfit').onclick = () => setView(1, 0, 0);
+  cv.ondblclick = e => (view.z > 1.01 ? setView(1, 0, 0) : zoomAt(cv.width / cv.getBoundingClientRect().width, e));
+  let drag = null;
+  cv.onpointerdown = e => { if (view.z <= 1) return; drag = { x: e.clientX - view.x, y: e.clientY - view.y }; cv.setPointerCapture(e.pointerId); cv.classList.add('grabbing'); };
+  cv.onpointermove = e => { if (drag) setView(view.z, e.clientX - drag.x, e.clientY - drag.y); };
+  cv.onpointerup = cv.onpointercancel = () => { drag = null; cv.classList.remove('grabbing'); };
+}
+const view = { z: 1, x: 0, y: 0 };
+function setView(z, x, y) {
+  view.z = Math.max(1, Math.min(8, z)); if (view.z === 1) { x = 0; y = 0; }
+  view.x = x; view.y = y;
+  const cv = $('#vw-canvas'); cv.style.transform = `translate(${x}px, ${y}px) scale(${view.z})`;
+  cv.classList.toggle('zoomed', view.z > 1);
+  $('#vw-zfit').textContent = view.z > 1 ? `${Math.round(view.z * 100)}%` : 'Muat';
+}
+// zoom keeping the point under the pointer (or the centre) still
+function zoomAt(z, e) {
+  const cv = $('#vw-canvas'), r = cv.getBoundingClientRect(), nz = Math.max(1, Math.min(8, z));
+  const cx = r.left + r.width / 2, cy = r.top + r.height / 2, px = e?.clientX ?? cx, py = e?.clientY ?? cy;
+  const k = nz / view.z;
+  setView(nz, view.x + (px - cx) * (1 - k), view.y + (py - cy) * (1 - k));
 }
 
 function setBefore(on) {
@@ -51,6 +78,7 @@ function step(d) {
 }
 
 async function show(id) {
+  if (cur !== id) setView(1, 0, 0);
   cur = id;
   const my = ++seq, p = photos.get(id), ids = visibleIds(), i = ids.indexOf(id);
   $('#vw-name').textContent = p.name;

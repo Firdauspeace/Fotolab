@@ -89,7 +89,7 @@ const html = `
       <ul class="fills" id="ed-fills"></ul>
     </section>
     ${layerPanelHtml()}
-    <div class="ed-bottom"><button id="ed-sync" title="Salin setting ke gambar lain, atau samakan warna">${icon('copy')} Sync…</button><button id="ed-done" class="primary">${icon('check')} Siap</button></div>
+    <div class="ed-bottom"><button id="ed-sync" title="Pilih apa yang disalin, atau samakan warna">${icon('copy')} Sync…</button><button id="ed-sync-all" title="Salin warna gambar ni (preset dan Develop) ke semua gambar lain">Sync semua</button><button id="ed-done" class="primary">${icon('check')} Siap</button></div>
   </aside>
 </div>`;
 
@@ -129,6 +129,7 @@ export async function openEditor(id) {
   undoUi();
   workspace(st, draw, save, changePhoto, applySnippet);
   $('#ed-sync').onclick = async () => { await save(); (await import('./sync-ui.js')).openSync({ id: st.id, recipe: clone(st.recipe) }); };
+  $('#ed-sync-all').onclick = async () => { await save(); (await import('./sync-ui.js')).syncAll({ id: st.id, recipe: clone(st.recipe) }); };
   wireDetection(st, clearOverlay);
   document.addEventListener('keys-changed', loadModels);
   loadModels();
@@ -202,6 +203,15 @@ async function draw(showBefore = st?.before ?? false) {
     else out = await renderRecipe(st.preview, recipe, 0);
   } catch (e) { if (st === mine) toast('Gagal render: ' + e.message, { error: true }); return; }
   if (st !== mine || my !== st.seq) return;
+  // Sebelah: before on the left, after on the right, same height (Develop, Warna, Kulit)
+  if (st.split && !showBefore && SPLIT_TABS.includes(st.tab)) {
+    const b = st.basePreview || st.preview, h = out.height, bw = Math.round((b.width * h) / b.height), gap = Math.max(6, Math.round(out.width * 0.012));
+    const c = new OffscreenCanvas(bw + gap + out.width, h), g = c.getContext('2d');
+    g.drawImage(b, 0, 0, bw, h); g.drawImage(out, bw + gap, 0);
+    const label = (t, x) => { const fs = Math.max(12, Math.round(h * 0.03)); g.font = `600 ${fs}px sans-serif`; const w = g.measureText(t).width; g.fillStyle = 'rgba(11,11,14,.75)'; g.fillRect(x + fs * 0.6, fs * 0.6, w + fs, fs * 1.7); g.fillStyle = '#fff'; g.fillText(t, x + fs * 1.1, fs * 1.85); };
+    label('SEBELUM', 0); label('SELEPAS', bw + gap);
+    out = c;
+  }
   if (cv.width !== out.width || cv.height !== out.height) { cv.width = out.width; cv.height = out.height; }
   cv.getContext('2d').clearRect(0, 0, cv.width, cv.height);
   cv.getContext('2d').drawImage(out, 0, 0);
@@ -427,6 +437,12 @@ function onKey(e) {
   if (e.key === '\\' && !e.repeat) setBefore(true);
 }
 function onKeyUp(e) { if (e.key === '\\') setBefore(false); }
+const SPLIT_TABS = ['develop', 'color', 'skin'];
+function setSplit(on) {
+  st.split = on; localStorage.setItem('fotolab.split', on ? '1' : '0');
+  $('#ed-split').classList.toggle('on', on);
+  if (on && st.before) setBefore(false); else draw();
+}
 function setBefore(on) {
   st.before = on;
   $('#ed-before').classList.toggle('on', on); $('#ed-after').classList.toggle('on', !on);
@@ -460,6 +476,8 @@ function wire() {
   $('#ed-before').onclick = () => setBefore(true);
   $('#ed-undo').onclick = undo; $('#ed-redo').onclick = redo;
   $('#ed-after').onclick = () => setBefore(false);
+  $('#ed-split').onclick = () => setSplit(!st.split);
+  st.split = localStorage.getItem('fotolab.split') === '1'; $('#ed-split').classList.toggle('on', st.split);
   for (const k of ['develop', 'color', 'skin', 'compose', 'fill', 'layer']) $(`#tab-${k}`).onclick = () => setTab(k);
   $('#ed-keys').hidden = true;
   $('#tab-develop').classList.add('on');

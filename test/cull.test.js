@@ -78,3 +78,16 @@ test('suggest never rejects a protected photo', async () => {
   assert.equal(suggest(['kabur'], true), 'keep');
   assert.equal(suggest(['kabur']), 'reject');
 });
+
+test('bestPicks: no blur / closed eyes / repeats, best share, stars and protected always in', async () => {
+  const { bestPicks } = await import('../public/js/core/cull.js');
+  const items = [
+    { id: 'a', sharp: 10 }, { id: 'b', sharp: 9, faceSharp: 9, faceArea: 0.05 }, { id: 'c', sharp: 2 },
+    { id: 'd', sharp: 8 }, { id: 'e', sharp: 1, rating: 4 }, { id: 'f', sharp: 1, protect: true }, { id: 'g', sharp: 7 },
+  ];
+  const labels = new Map([['c', ['kabur']], ['d', ['berulang']], ['g', ['mata']]]);
+  assert.deepEqual([...bestPicks(items, labels, 1)].sort(), ['a', 'b', 'e', 'f']);
+  const half = bestPicks(items, labels, 0.25);
+  assert.ok(half.has('b') && half.has('e') && half.has('f') && !half.has('c'));
+  assert.equal(half.size, 3, 'one best + the two that must stay');
+});

@@ -66,6 +66,9 @@ export function faceRadius(faces) {
   return Math.max(2, Math.round(ws[Math.floor(ws.length / 2)] * 0.03));
 }
 
+// a face outline grown or shrunk about its centre (the 'Saiz kawasan' slider)
+export const scaleFace = (f, k) => (k === 1 ? f : { ...f, oval: scalePoly(f.oval, k) });
+
 export function skinMask(img, faces) {
   const { width: w, height: h, data } = img;
   const mask = new Float32Array(w * h);
@@ -130,8 +133,8 @@ export function smoothSkin(img, mask, { smooth = 50, detail = 50, radius = 4 } =
 }
 
 // ---- per person: settings, shine, blemishes ----
-const KEYS = ['smooth', 'detail', 'shine', 'blemish'];
-const DEF = { smooth: 0, detail: 50, shine: 0, blemish: 0 };
+const KEYS = ['smooth', 'detail', 'shine', 'blemish', 'area'];
+const DEF = { smooth: 0, detail: 50, shine: 0, blemish: 0, area: 100 }; // area: size of the retouched face region, %
 // retouch: {smooth, detail, shine, blemish, people: [override | {on:false} | null per face]} -> settings for face i, or null
 export function personSettings(r, i) {
   if (!r) return null;
@@ -140,7 +143,7 @@ export function personSettings(r, i) {
   const s = Object.fromEntries(KEYS.map(k => [k, p?.[k] ?? r[k] ?? DEF[k]]));
   return s.smooth > 0 || s.shine > 0 || s.blemish > 0 ? s : null;
 }
-export const hasRetouch = r => !!r && (KEYS.some(k => k !== 'detail' && r[k] > 0) || !!r.people?.some(p => p && p.on !== false && (p.smooth > 0 || p.shine > 0 || p.blemish > 0)));
+export const hasRetouch = r => !!r && (['smooth', 'shine', 'blemish'].some(k => r[k] > 0) || !!r.people?.some(p => p && p.on !== false && (p.smooth > 0 || p.shine > 0 || p.blemish > 0)));
 // faces with identical settings are done in one pass: [{settings, faces: [index]}]
 export function retouchGroups(r, n) {
   const groups = new Map();

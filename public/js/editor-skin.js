@@ -3,14 +3,15 @@
 import { $ } from './ui.js';
 import { hasRetouch } from './core/retouch.js';
 
-const SLIDERS = [['smooth', 'Licin', 0], ['detail', 'Tekstur kulit', 50], ['shine', 'Kurangkan kilat', 0], ['blemish', 'Jerawat & bintik', 0]];
+const SLIDERS = [['smooth', 'Licin', 0], ['detail', 'Tekstur kulit', 50], ['shine', 'Kurangkan kilat', 0], ['blemish', 'Jerawat & bintik', 0], ['area', 'Saiz kawasan muka', 100, 50, 180]];
+const unit = k => (k === 'area' ? '%' : '');
 
 export const skinPanelHtml = `
 <section class="ed-panel" id="panel-skin" hidden>
   <button class="outline" id="ed-skin-auto" disabled>Retouch auto</button><span class="badge-blue" id="ed-faces">Mengesan muka…</span>
   <div class="people" id="ed-people" hidden></div>
   <label class="check" id="ed-person-on-row" hidden><input type="checkbox" id="ed-person-on"> Retouch muka ni</label>
-  ${SLIDERS.map(([k, label, v]) => `<label class="slider"><span>${label} <output id="ed-${k}-out">${v}</output></span><input id="ed-${k}" type="range" min="0" max="100" value="${v}"></label>`).join('')}
+  ${SLIDERS.map(([k, label, v, min = 0, max = 100]) => `<label class="slider"><span>${label} <output id="ed-${k}-out">${v}${unit(k)}</output></span><input id="ed-${k}" type="range" min="${min}" max="${max}" value="${v}"></label>`).join('')}
   <button class="outline" id="ed-person-reset" hidden>Ikut tetapan semua muka</button>
   <p class="dim" id="ed-skin-note">Mata, kening dan bibir tak disentuh. Klik muka atas gambar untuk laras seorang sahaja.</p>
 </section>`;
@@ -18,7 +19,7 @@ export const skinPanelHtml = `
 let S = null, ctx = null; // editor state, {draw, save}
 const who = () => S.skinFace ?? -1; // -1 = all faces
 const faces = () => S.recipe.faces || [];
-const tidy = r => (r && hasRetouch(r) ? r : (r?.people?.some(Boolean) ? r : null));
+const tidy = r => (r && (hasRetouch(r) || r.people?.some(Boolean) || (r.area && r.area !== 100)) ? r : null);
 
 function values() {
   const r = S.recipe.retouch || {}, i = who(), p = i >= 0 ? r.people?.[i] : null;
@@ -42,7 +43,7 @@ export function syncSkin(state) {
   $('#ed-person-on').checked = p?.on !== false;
   $('#ed-person-reset').hidden = i < 0 || !p;
   const v = values(), disabled = !n || (i >= 0 && p?.on === false);
-  for (const [k] of SLIDERS) { $(`#ed-${k}`).value = v[k]; $(`#ed-${k}-out`).textContent = v[k]; $(`#ed-${k}`).disabled = disabled; }
+  for (const [k] of SLIDERS) { $(`#ed-${k}`).value = v[k]; $(`#ed-${k}-out`).textContent = v[k] + unit(k); $(`#ed-${k}`).disabled = disabled; }
   marks();
 }
 
@@ -51,13 +52,14 @@ export function marks() {
   const wrap = $('#ed-canvas')?.parentElement; if (!wrap || !S) return;
   let m = wrap.querySelector('.face-marks');
   if (!m) { m = document.createElement('div'); m.className = 'face-marks'; wrap.append(m); m.onclick = e => { const b = e.target.closest('[data-face]'); if (b) pick(+b.dataset.face); }; }
-  m.hidden = S.tab !== 'skin' || S.before || faces().length < 2;
+  m.hidden = S.tab !== 'skin' || S.before || S.split || faces().length < 1;
   if (m.hidden) return;
   const r = S.recipe.retouch;
   m.replaceChildren(...faces().map((f, k) => {
-    const xs = f.oval.map(p => p[0]), ys = f.oval.map(p => p[1]);
-    const x0 = Math.min(...xs), y0 = Math.min(...ys), b = document.createElement('button');
-    Object.assign(b.style, { left: `${x0 * 100}%`, top: `${y0 * 100}%`, width: `${(Math.max(...xs) - x0) * 100}%`, height: `${(Math.max(...ys) - y0) * 100}%` });
+    const xs = f.oval.map(p => p[0]), ys = f.oval.map(p => p[1]), area = (r?.people?.[k]?.area ?? r?.area ?? 100) / 100;
+    const cx = (Math.min(...xs) + Math.max(...xs)) / 2, cy = (Math.min(...ys) + Math.max(...ys)) / 2;
+    const w = (Math.max(...xs) - Math.min(...xs)) * area, h = (Math.max(...ys) - Math.min(...ys)) * area, b = document.createElement('button');
+    Object.assign(b.style, { left: `${(cx - w / 2) * 100}%`, top: `${(cy - h / 2) * 100}%`, width: `${w * 100}%`, height: `${h * 100}%` });
     b.dataset.face = k; b.title = `Muka ${k + 1}`;
     b.className = 'face-mark' + (k === who() ? ' on' : '') + (r?.people?.[k]?.on === false ? ' off' : '');
     b.innerHTML = `<span>${k + 1}</span>`;
@@ -84,7 +86,7 @@ export function wireSkin(state, { draw, save }) {
   let t = null;
   const changed = () => { clearTimeout(t); const mine = S; t = setTimeout(async () => { if (S !== mine) return; await ctx.save(); await ctx.draw(); }, 150); };
   for (const [k] of SLIDERS) {
-    $(`#ed-${k}`).oninput = () => { $(`#ed-${k}-out`).textContent = $(`#ed-${k}`).value; set({ [k]: +$(`#ed-${k}`).value }); syncSkin(); changed(); };
+    $(`#ed-${k}`).oninput = () => { $(`#ed-${k}-out`).textContent = $(`#ed-${k}`).value + unit(k); set({ [k]: +$(`#ed-${k}`).value }); syncSkin(); changed(); };
   }
   $('#ed-people').onclick = e => { const b = e.target.closest('[data-face]'); if (b) pick(+b.dataset.face); };
   $('#ed-person-on').onchange = () => {

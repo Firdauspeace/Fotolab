@@ -13,7 +13,7 @@ export const rail = '<div class="rail">' + Object.entries(tools).map(([id,[name,
 export const top = `<div class="ed-top">
   ${button('ed-back','Semua gambar','arrow-left')}<span class="title" id="ed-title"></span>
   ${button('ed-undo','Undo','undo-2')}${button('ed-redo','Redo','redo-2')}
-  <div class="seg">${button('ed-before','Sebelum','columns-2',true)}<button id="ed-after" class="on">Selepas</button></div>
+  <div class="seg"><button id="ed-before">Sebelum</button><button id="ed-after" class="on">Selepas</button>${button('ed-split','Sebelah','columns-2',true)}</div>
   ${button('ed-full','Skrin penuh','maximize')}</div>`;
 export const bottom = `<div class="ed-info"><span id="dimensions"></span>
   <div>${button('zoom-out','Kecilkan','minus')}<button id="zoom" title="Muat pada skrin">100%</button>${button('zoom-in','Besarkan','plus')}</div>
