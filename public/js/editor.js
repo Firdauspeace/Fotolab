@@ -15,6 +15,7 @@ import { selectBase, layerPanelHtml, layerView, layerUi, wireLayers } from './ed
 import { developPanelHtml, syncDevelop, wireDevelop, loadDevelopSource, redevelop } from './editor-develop.js';
 import { applySettings } from './core/sync.js';
 import { skinPanelHtml, syncSkin, wireSkin, marks } from './editor-skin.js';
+import { healPanelHtml, maskPanelHtml, wireLocal, syncLocal, redrawLocal } from './editor-local.js';
 import { RATIOS, cropFrame, expandFrame, moveFrame, isExpand, frameAspect, framedSize, rotateFill } from './core/frame.js';
 
 const PREVIEW = 1600;
@@ -41,10 +42,13 @@ const html = `
       <label class="slider"><span>Kekuatan <output id="ed-amount-out">100%</output></span><input id="ed-amount" type="range" min="0" max="100" value="100"></label>
     </section>
     ${skinPanelHtml}
+    ${healPanelHtml}
+    ${maskPanelHtml}
     <section class="ed-panel" id="panel-compose" hidden>
       <div class="step"><span class="st">Nisbah</span>
         <div class="ratios" id="ed-ratios">${RATIOS.map(([l]) => `<button data-r="${l}">${l}</button>`).join('')}</div></div>
       <div class="two"><button id="ed-turn-left" class="outline" title="Putar 90° lawan jam">⟲ Putar kiri</button><button id="ed-turn-right" class="outline" title="Putar 90° ikut jam">Putar kanan ⟳</button></div>
+      <div class="two"><button id="ed-flip-h" class="outline" title="Terbalikkan kiri-kanan">⇋ Flip mendatar</button><button id="ed-flip-v" class="outline" title="Terbalikkan atas-bawah">⇵ Flip menegak</button></div>
       <label class="slider"><span>Luruskan <output id="ed-rotate-out">0°</output></span><input id="ed-rotate" type="range" min="-10" max="10" step="0.5" value="0"></label>
       <div class="seg" role="group" aria-label="Cara">
         <button id="ed-mode-crop" class="on">Crop</button><button id="ed-mode-expand">Luaskan guna AI</button>
@@ -94,7 +98,8 @@ const html = `
   </aside>
 </div>`;
 
-const clone = r => ({ ...r, retouch: r.retouch && { ...r.retouch, people: r.retouch.people?.map(p => p && { ...p }) }, fills: [...(r.fills || [])], layers: r.layers ? r.layers.map(l => ({ ...l })) : r.layers });
+const clone = r => ({ ...r, retouch: r.retouch && { ...r.retouch, people: r.retouch.people?.map(p => p && { ...p }) }, fills: [...(r.fills || [])], layers: r.layers ? r.layers.map(l => ({ ...l })) : r.layers,
+  heals: r.heals?.map(s => ({ ...s })), masks: r.masks?.map(m => ({ ...m, adjust: { ...(m.adjust || {}) }, parts: m.parts.map(p => ({ ...p })) })) });
 
 export async function openEditor(id) {
   const p = await getPhoto(id);
@@ -116,8 +121,8 @@ export async function openEditor(id) {
   const preview = await createImageBitmap(full, { resizeWidth: Math.round(full.width * s), resizeHeight: Math.round(full.height * s), resizeQuality: 'high' });
   if (ed.dataset.photo !== id) { full.close(); preview.close(); return; }
   const o = p.recipe.orient || 0; // turned 90/180/270: the editor works on the turned picture
-  st = { id, srcFull: full, srcPreview: preview, full: await orientImage(full, o), preview: await orientImage(preview, o), recipe: clone(p.recipe), pending: null, pendingExpand: null, erase: false, seq: 0, before: false, tab: 'develop' };
-  st.aspect = st.preview.width / st.preview.height; st.orientNow = o; st.fromOriginal = fromOriginal;
+  st = { id, srcFull: full, srcPreview: preview, full: await orientImage(full, o, p.recipe.flip), preview: await orientImage(preview, o, p.recipe.flip), recipe: clone(p.recipe), pending: null, pendingExpand: null, erase: false, seq: 0, before: false, tab: 'develop' };
+  st.aspect = st.preview.width / st.preview.height; st.orientNow = `${o}|${p.recipe.flip || null}`; st.fromOriginal = fromOriginal;
   st.hist = new History(clone(st.recipe));
   initCompose();
   const cv = $('#ed-canvas'), ov = $('#ed-overlay');
@@ -199,7 +204,7 @@ async function draw(showBefore = st?.before ?? false) {
   let out;
   try {
     if (showBefore) out = st.basePreview || st.preview;
-    else if (st.tab === 'fill' || st.tab === 'skin') out = await renderRecipe(st.preview, { ...recipe, frame: null, expand: null, rotate: 0, layers: null }, 0); // whole photo: fills are painted on it, face marks line up
+    else if (['fill', 'skin', 'heal', 'mask'].includes(st.tab)) out = await renderRecipe(st.preview, { ...recipe, frame: null, expand: null, rotate: 0, layers: null }, 0); // whole photo: fills are painted on it, face marks line up
     else if (st.tab === 'layer') out = await layerView();
     else if (st.tab === 'compose') out = await composeView();
     else out = await renderRecipe(st.preview, recipe, 0);
@@ -218,7 +223,7 @@ async function draw(showBefore = st?.before ?? false) {
   cv.getContext('2d').clearRect(0, 0, cv.width, cv.height);
   cv.getContext('2d').drawImage(out, 0, 0);
   cv.dataset.rendered = '1';
-  marks();
+  marks(); redrawLocal();
   cv.dataset.busy = '0';
 }
 
@@ -237,7 +242,7 @@ function undoUi() {
 async function restore(snap) {
   if (!snap || !st) return;
   st.pending = null; st.pendingExpand = null; st.lmask = null;
-  const turned = (snap.orient || 0) !== (st.recipe.orient || 0);
+  const turned = (snap.orient || 0) !== (st.recipe.orient || 0) || (snap.flip || null) !== (st.recipe.flip || null);
   st.recipe = { ...clone(snap), faces: turned ? snap.faces ?? null : st.recipe.faces };
   if (turned) { await applyOrient(); st.faceReady = findFaces(); }
   refreshControls(); undoUi();
@@ -252,6 +257,7 @@ function refreshControls() {
   $('#ed-preset').value = presets.some(x => x.id === r.presetId) ? r.presetId : '';
   $('#ed-amount').value = Math.round((r.amount ?? 1) * 100);
   syncSkin(st);
+  syncLocal(st);
   syncColor(r);
   syncDevelop(r);
   syncOutputs();
@@ -373,12 +379,16 @@ async function changePhoto(id) {
   try { await openEditor(id); } finally { switching = false; }
 }
 // Putar 90°: the picture turns, so crop, AI fills and found faces (all in picture coordinates) start again.
-async function turn(d) {
+async function turn(d, flipAxis = null) {
   if (!st) return;
   const r = st.recipe;
-  if ((r.fills?.length || r.expand) && !confirm('Putar akan buang AI Fill dan Luaskan pada gambar ni (boleh Undo). Teruskan?')) return;
+  if ((r.fills?.length || r.expand || r.heals?.length || r.masks?.length) && !confirm('Putar / flip akan buang AI Fill, Luaskan, tompok Buang dan mask pada gambar ni (boleh Undo). Teruskan?')) return;
   const mine = st, o = (((r.orient || 0) + d) % 360 + 360) % 360;
-  st.recipe = { ...r, orient: o || undefined, frame: null, expand: null, fills: [], faces: null };
+  // a flip toggles; flipping both ways is a half turn
+  let flip = r.flip || null;
+  if (flipAxis) flip = flip === flipAxis ? null : flip ? null : flipAxis;
+  const extra = flipAxis && r.flip && r.flip !== flipAxis ? 180 : 0;
+  st.recipe = { ...r, orient: ((o + extra) % 360) || undefined, flip: flip || undefined, frame: null, expand: null, fills: [], faces: null, heals: [], masks: [], blurSubject: null };
   st.pending = null; st.pendingExpand = null;
   if (!(await applyOrient(mine))) return;
   initCompose(); composeUi(); renderFills(); clearOverlay();
@@ -387,12 +397,12 @@ async function turn(d) {
 }
 // rebuild the working pictures for st.recipe.orient (after a turn, or an undo across one)
 async function applyOrient(mine = st) {
-  const o = st.recipe.orient || 0;
-  if (st.orientNow === o && st.full) return true;
-  const full = await orientImage(st.srcFull, o), base = await orientImage(st.srcPreview, o);
+  const o = st.recipe.orient || 0, fl = st.recipe.flip || null, key = `${o}|${fl}`;
+  if (st.orientNow === key && st.full) return true;
+  const full = await orientImage(st.srcFull, o, fl), base = await orientImage(st.srcPreview, o, fl);
   if (st !== mine) return false;
   for (const b of new Set([st.full, st.preview, st.basePreview])) if (b !== st.srcFull && b !== st.srcPreview) b?.close?.();
-  st.full = full; st.basePreview = st.preview = base; st.aspect = base.width / base.height; st.orientNow = o;
+  st.full = full; st.basePreview = st.preview = base; st.aspect = base.width / base.height; st.orientNow = key;
   await redevelop(st);
   const cv = $('#ed-canvas'), ov = $('#ed-overlay');
   cv.width = ov.width = st.preview.width; cv.height = ov.height = st.preview.height;
@@ -453,13 +463,13 @@ function setBefore(on) {
 }
 function setTab(t, background = false) {
   st.tab = t;
-  $('#panel-title').textContent = background ? 'Buang latar' : {develop:'Develop', color:'Warna', skin:'Retouch kulit', compose:'Komposisi', fill:'AI Fill', layer:'Layer'}[t];
+  $('#panel-title').textContent = background ? 'Buang latar' : {develop:'Develop', color:'Warna', skin:'Retouch kulit', heal:'Buang tompok', mask:'Mask (edit terpilih)', compose:'Komposisi', fill:'AI Fill', layer:'Layer'}[t];
   $('#ed-reset').hidden = t !== 'color';
   $('#ed-keys').hidden = !['compose','fill','layer'].includes(t);
   $('#ed-bg').classList.toggle('on', background);
   $('#panel-layer').classList.toggle('background-only', background);
   if (t !== 'layer') st.lmode = 'move';
-  for (const k of ['develop', 'color', 'skin', 'compose', 'fill', 'layer']) {
+  for (const k of ['develop', 'color', 'skin', 'heal', 'mask', 'compose', 'fill', 'layer']) {
     $(`#tab-${k}`).classList.toggle('on', k === t && !background);
     $(`#tab-${k}`).setAttribute('aria-selected', String(k === t));
     $(`#panel-${k}`).hidden = k !== t;
@@ -480,12 +490,13 @@ function wire() {
   $('#ed-after').onclick = () => setBefore(false);
   $('#ed-split').onclick = () => setSplit(!st.split);
   st.split = localStorage.getItem('fotolab.split') === '1'; $('#ed-split').classList.toggle('on', st.split);
-  for (const k of ['develop', 'color', 'skin', 'compose', 'fill', 'layer']) $(`#tab-${k}`).onclick = () => setTab(k);
+  for (const k of ['develop', 'color', 'skin', 'heal', 'mask', 'compose', 'fill', 'layer']) $(`#tab-${k}`).onclick = () => setTab(k);
   $('#ed-keys').hidden = true;
   $('#tab-develop').classList.add('on');
   wireLayers({ st: () => st, draw: () => draw(), save });
   wireDevelop({ st: () => st, draw: () => draw(), save });
   wireSkin(st, { draw: () => draw(), save });
+  wireLocal(st, { draw: () => draw(), save });
   $('#ed-keys').onclick = async () => {
     const { openSettings } = await import('./settings-ui.js');
     await openSettings();
@@ -667,6 +678,8 @@ function wireCompose() {
   const rotated = debounce(() => { if (st) { draw(); save(); } }, 80);
   $('#ed-turn-left').onclick = () => turn(-90);
   $('#ed-turn-right').onclick = () => turn(90);
+  $('#ed-flip-h').onclick = () => turn(0, 'h');
+  $('#ed-flip-v').onclick = () => turn(0, 'v');
   $('#ed-rotate').oninput = () => { st.recipe.rotate = +$('#ed-rotate').value || 0; $('#ed-rotate-out').textContent = `${st.recipe.rotate}°`; rotated(); };
   $('#ed-expand-retry').onclick = () => { st.pendingExpand = null; generateExpand(); };
   $('#ed-expand-cancel').onclick = () => { st.pendingExpand = null; composeUi(); draw(); };

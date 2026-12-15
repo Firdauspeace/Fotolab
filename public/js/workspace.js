@@ -4,7 +4,7 @@ import { libraryOrder, photos, setRecipe, setPick } from './library.js';
 import { presets, importPresetFiles, previewPreset } from './presets-ui.js';
 
 const tools = {
-  develop:['Develop','aperture'], color:['Warna','sliders-horizontal'], skin:['Kulit','scan-face'], compose:['Crop','crop'],
+  develop:['Develop','aperture'], color:['Warna','sliders-horizontal'], skin:['Kulit','scan-face'], heal:['Buang','wand-sparkles'], mask:['Mask','scan-search'], compose:['Crop','crop'],
   fill:['AI Fill','sparkles'], bg:['Latar','scan-line'], layer:['Layer','layers'],
 };
 const button = (id, name, glyph, show=false) => `<button id="${id}" title="${name}" aria-label="${name}">${icon(glyph)}${show?name:''}</button>`;

@@ -54,3 +54,10 @@ test('heal fills a dark dot from its surroundings; lens blur softens only the ba
   assert.ok(p(2, 15) > 240 || p(0, 15) < 15, 'subject stays sharp');
   assert.ok(Math.abs(p(50, 15) - 128) < 50, 'background blurred');
 });
+
+test('sky: the blue top that touches the upper edge, not a blue shirt below a building', async () => {
+  const { skyAlpha } = await import('../public/js/core/mask.js');
+  const scene = makeImg(60, 60, (x, y) => (y < 25 ? [110, 160, 230] : y < 40 ? [90, 70, 60] : x > 20 && x < 40 ? [60, 90, 220] : [90, 70, 60]));
+  const a = skyAlpha(scene);
+  assert.equal(a[10 * 60 + 30], 1); assert.equal(a[30 * 60 + 30], 0); assert.equal(a[50 * 60 + 30], 0, 'blue shirt is not sky');
+});

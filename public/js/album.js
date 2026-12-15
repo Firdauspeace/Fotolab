@@ -384,7 +384,7 @@ const save = () => {
 let faceDetectionBroken = false;
 async function analyse(id) {
   const p = await lib.ensureMeta(id);
-  const bmp = await orientImage(await createImageBitmap(p.thumb), p.recipe.orient);
+  const bmp = await orientImage(await createImageBitmap(p.thumb), p.recipe.orient, p.recipe.flip);
   try {
     if (!p.recipe.faces && !(p.faces && (p.facesOrient || 0) === (p.recipe.orient || 0)) && !faceDetectionBroken) {
       try {

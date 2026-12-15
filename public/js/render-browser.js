@@ -5,27 +5,64 @@ import { framedSize, isExpand, blendOriginal, rotateFill } from './core/frame.js
 import { getPreset } from './store.js';
 import { compositeLayers } from './layers-render.js';
 import { developImageData, sharpenNoise, isDefaultDevelop } from './core/develop-raw.js';
-import { lensCorrect, hasLens } from './core/lens.js';
+import { lensCorrect, hasLens, defringe } from './core/lens.js';
+import { colourLut, clarity, texture, dehaze, grain, postVignette } from './core/effects.js';
+import { maskAlpha, applyMask, isPicturePart } from './core/mask.js';
+import { healSpots } from './core/heal.js';
+import { lensBlur } from './core/lensblur.js';
+
+// a mask picture (PNG, white = selected) as alpha 0..1 at w x h
+async function alphaOf(blob, w, h) {
+  const p = await pixelsOf(blob, w, h), a = new Float32Array(w * h);
+  for (let i = 0; i < a.length; i++) a[i] = (p.data[i * 4 + 3] / 255) * (p.data[i * 4] / 255);
+  return a;
+}
+// develop steps after the tone: optics, spots, colour mixer / grading, effects, masks, lens blur. Picture coordinates.
+async function developMore(img, recipe) {
+  const d = recipe.develop || {}, W = img.width, H = img.height;
+  if (hasLens(d)) img.data.set(lensCorrect(img, d).data);
+  if (d.defringe) defringe(img, d.defringe);
+  if (recipe.heals?.length) healSpots(img, recipe.heals);
+  const cl = colourLut(d); if (cl) applyLut(img, cl);
+  if (d.dehaze) dehaze(img, d.dehaze);
+  if (d.clarity) clarity(img, d.clarity);
+  if (d.texture) texture(img, d.texture);
+  for (const m of recipe.masks || []) {
+    if (m.hidden || !m.parts?.length) continue;
+    const pics = await Promise.all(m.parts.map(p => (isPicturePart(p.type) && p.png ? alphaOf(p.png, W, H) : null)));
+    applyMask(img, maskAlpha(m, img, pics), m.adjust);
+  }
+  if (d.lensBlur) {
+    const subj = recipe.blurSubject ? await alphaOf(recipe.blurSubject, W, H) : (() => { const a = new Float32Array(W * H); for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) a[y * W + x] = Math.max(0, 1 - Math.hypot(x / W - 0.5, y / H - 0.5) * 3); return a; })();
+    lensBlur(img, subj, d.lensBlur);
+  }
+}
+// last, on the final (cropped) picture: vignette after crop and grain
+function finishing(img, d) {
+  if (!d) return;
+  if (d.pvignette) postVignette(img, d.pvignette);
+  if (d.grain) grain(img, d.grain, d.grainSize || 25);
+}
 
 export const decode = blob => createImageBitmap(blob, { imageOrientation: 'from-image' });
 // Bitmaps already developed from RAW data (raw-source.js): renderBase must not develop them again.
 const developed = new WeakSet(), oriented = new WeakSet();
 export const markDeveloped = bmp => developed.add(bmp);
 // Turned 90 / 180 / 270 degrees clockwise (recipe.orient). Marked so renderBase doesn't turn it twice.
-export function orientBitmap(src, deg) {
+export function orientBitmap(src, deg, flip = null) {
   deg = ((deg || 0) % 360 + 360) % 360;
-  if (!deg) return src;
+  if (!deg && !flip) return src;
   const swap = deg % 180 !== 0, w = swap ? src.height : src.width, h = swap ? src.width : src.height;
   const c = canvas(w, h), g = c.getContext('2d');
-  g.translate(w / 2, h / 2); g.rotate((deg * Math.PI) / 180); g.drawImage(src, -src.width / 2, -src.height / 2);
+  g.translate(w / 2, h / 2); g.rotate((deg * Math.PI) / 180); if (flip) g.scale(flip === 'h' ? -1 : 1, flip === 'v' ? -1 : 1); g.drawImage(src, -src.width / 2, -src.height / 2);
   oriented.add(c); if (developed.has(src)) developed.add(c);
   return c;
 }
 export const markOriented = bmp => oriented.add(bmp);
 // The same as an ImageBitmap (face detection and the editor want bitmaps), still marked.
-export async function orientImage(src, deg) {
-  if (!((deg || 0) % 360)) return src;
-  const c = orientBitmap(src, deg), b = await createImageBitmap(c);
+export async function orientImage(src, deg, flip = null) {
+  if (!((deg || 0) % 360) && !flip) return src;
+  const c = orientBitmap(src, deg, flip), b = await createImageBitmap(c);
   oriented.add(b); if (developed.has(src)) developed.add(b);
   return b;
 }
@@ -81,7 +118,7 @@ export async function renderRecipe(bitmap, recipe, maxSide = 0, live = null) {
 
 // The photo itself, without layers (the editor caches this while layers move).
 export async function renderBase(bitmap, recipe, maxSide = 0) {
-  if (recipe.orient && !oriented.has(bitmap)) bitmap = orientBitmap(bitmap, recipe.orient);
+  if ((recipe.orient || recipe.flip) && !oriented.has(bitmap)) bitmap = orientBitmap(bitmap, recipe.orient, recipe.flip);
   const f = recipe.frame || null;
   const { w: OW, h: OH, s } = framedSize(bitmap.width, bitmap.height, f, maxSide);
   const W = Math.max(1, Math.round(bitmap.width * s)), H = Math.max(1, Math.round(bitmap.height * s));
@@ -93,7 +130,7 @@ export async function renderBase(bitmap, recipe, maxSide = 0) {
     developImageData(img, recipe.develop);
     sharpenNoise(img, recipe.develop, W / bitmap.width);
   }
-  if (hasLens(recipe.develop)) img.data.set(lensCorrect(img, recipe.develop).data); // lens, also for RAW developed from the original
+  await developMore(img, recipe); // also for RAW developed from the original
   const fills = [];
   for (const fl of recipe.fills || []) {
     const x = Math.max(0, Math.round(fl.box.x * W)), y = Math.max(0, Math.round(fl.box.y * H));
@@ -108,6 +145,7 @@ export async function renderBase(bitmap, recipe, maxSide = 0) {
   if (!f && !rot) {
     renderPixels(img, recipe, { lut, fills });
     adjust(img, recipe.adjustments);
+    finishing(img, recipe.develop);
     g.putImageData(img, 0, 0);
     return c;
   }
@@ -139,6 +177,7 @@ export async function renderBase(bitmap, recipe, maxSide = 0) {
   }
   if (lut && recipe.presetId) applyLut(o, lut, recipe.amount ?? 1);
   adjust(o, recipe.adjustments);
+  finishing(o, recipe.develop);
   og.putImageData(o, 0, 0);
   return out;
 }

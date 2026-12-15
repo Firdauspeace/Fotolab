@@ -16,8 +16,8 @@ const tgt = {
 };
 
 test('groups and defaults', () => {
-  assert.deepEqual(GROUPS.map(g => g.id), ['light', 'wb', 'color', 'detail', 'lens', 'look', 'skin', 'crop', 'layers']);
-  assert.deepEqual(DEFAULT_GROUPS, ['light', 'wb', 'color', 'detail', 'look']);
+  assert.deepEqual(GROUPS.map(g => g.id), ['light', 'wb', 'color', 'mixer', 'effects', 'detail', 'lens', 'geometry', 'look', 'skin', 'crop', 'layers']);
+  assert.deepEqual(DEFAULT_GROUPS, ['light', 'wb', 'color', 'mixer', 'effects', 'detail', 'look']);
 });
 
 test('colour only: develop light+wb+color, preset; crop, layers, fills, faces untouched', () => {

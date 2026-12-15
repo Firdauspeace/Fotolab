@@ -72,3 +72,22 @@ export function applyMask(img, alpha, adj) {
     d[q] += (c[q] - d[q]) * t; d[q + 1] += (c[q + 1] - d[q + 1]) * t; d[q + 2] += (c[q + 2] - d[q + 2]) * t;
   }
 }
+
+// Langit (no sky model offline): bright, smooth, bluish or near-white pixels that are connected to the top edge.
+export function skyAlpha(img) {
+  const { width: w, height: h, data: d } = img, n = w * h, cand = new Uint8Array(n), Y = new Float32Array(n);
+  for (let i = 0; i < n; i++) Y[i] = (0.299 * d[i * 4] + 0.587 * d[i * 4 + 1] + 0.114 * d[i * 4 + 2]) / 255;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const i = y * w + x, q = i * 4, r = d[q], g = d[q + 1], b = d[q + 2];
+    const grad = Math.abs(Y[i] - Y[Math.min(n - 1, i + 1)]) + Math.abs(Y[i] - Y[Math.min(n - 1, i + w)]);
+    const blue = b >= r && b >= g * 0.9 && Y[i] > 0.35, white = Y[i] > 0.7 && Math.max(r, g, b) - Math.min(r, g, b) < 40;
+    cand[i] = (blue || white) && grad < 0.06 ? 1 : 0;
+  }
+  const a = new Float32Array(n), stack = [];
+  for (let x = 0; x < w; x++) if (cand[x]) { a[x] = 1; stack.push(x); }
+  while (stack.length) {
+    const i = stack.pop(), x = i % w;
+    for (const j of [i - 1, i + 1, i - w, i + w]) { if (j < 0 || j >= n || a[j] || !cand[j] || (j === i - 1 && x === 0) || (j === i + 1 && x === w - 1)) continue; a[j] = 1; stack.push(j); }
+  }
+  return a;
+}

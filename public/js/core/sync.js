@@ -6,14 +6,17 @@ export const GROUPS = [
   { id: 'light', label: 'Cahaya', develop: ['exposure', 'contrast', 'highlights', 'shadows', 'whites', 'blacks'] },
   { id: 'wb', label: 'White balance', develop: ['temp', 'tint'] },
   { id: 'color', label: 'Warna', develop: ['vibrance', 'saturation'] },
-  { id: 'detail', label: 'Detail', develop: ['sharpen', 'noise'] },
-  { id: 'lens', label: 'Lensa', develop: ['distortion', 'vignette'] },
+  { id: 'mixer', label: 'Pencampur & grading', develop: ['hsl', 'grading'] },
+  { id: 'effects', label: 'Kesan', develop: ['texture', 'clarity', 'dehaze', 'pvignette', 'grain', 'grainSize'] },
+  { id: 'detail', label: 'Detail', develop: ['sharpen', 'noise', 'colorNoise'] },
+  { id: 'lens', label: 'Lensa & optik', develop: ['distortion', 'vignette', 'ca', 'defringe'] },
+  { id: 'geometry', label: 'Geometri', develop: ['perspV', 'perspH'] },
   { id: 'look', label: 'Preset warna' },
   { id: 'skin', label: 'Retouch kulit' },
   { id: 'crop', label: 'Crop & luruskan' },
   { id: 'layers', label: 'Layer (logo, teks)' },
 ];
-export const DEFAULT_GROUPS = ['light', 'wb', 'color', 'detail', 'look'];
+export const DEFAULT_GROUPS = ['light', 'wb', 'color', 'mixer', 'effects', 'detail', 'look'];
 const byId = Object.fromEntries(GROUPS.map(g => [g.id, g]));
 export const describeGroups = ids => GROUPS.filter(g => ids.includes(g.id)).map(g => g.label).join(', ');
 const copy = v => (v == null ? v : JSON.parse(JSON.stringify(v)));
@@ -25,7 +28,7 @@ export function pickSettings(recipe, groups) {
   const dev = recipe.develop || DEVELOP_DEFAULTS;
   for (const id of groups) {
     const g = byId[id]; if (!g) continue;
-    if (g.develop) { s.develop ??= {}; for (const k of g.develop) s.develop[k] = dev[k] || 0; }
+    if (g.develop) { s.develop ??= {}; for (const k of g.develop) s.develop[k] = dev[k] && typeof dev[k] === 'object' ? JSON.parse(JSON.stringify(dev[k])) : dev[k] || (k === 'hsl' || k === 'grading' ? null : 0); }
     if (id === 'look') Object.assign(s, { presetId: recipe.presetId ?? null, amount: recipe.amount ?? 1, adjustments: copy(recipe.adjustments ?? null) });
     if (id === 'skin') { s.retouch = copy(recipe.retouch ?? null); if (s.retouch) delete s.retouch.people; } // faces differ per photo: shared values only
     if (id === 'crop') {

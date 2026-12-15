@@ -1,0 +1,301 @@
+// Editor tabs "Buang" (spot removal) and "Mask" (selective edits). Both work on the whole photo (before crop), in
+// coordinates 0..1 of the (turned) photo. Picture parts of a mask (subject, sky, background, people parts, brush) are
+// kept as PNGs with the edit; linear, radial, colour and luminance ranges are worked out when drawing.
+import { $, toast } from './ui.js';
+import { findSource } from './core/heal.js';
+import { PART_TYPES, PEOPLE_PARTS, MASK_ADJUST, maskAlpha, isPicturePart, skyAlpha } from './core/mask.js';
+import { personMask, peopleParts } from './segment.js';
+
+const ADJ_LABEL = { exposure: 'Exposure', contrast: 'Contrast', highlights: 'Highlights', shadows: 'Shadows', whites: 'Whites', blacks: 'Blacks', temp: 'Temp', tint: 'Tint', saturation: 'Saturation', clarity: 'Clarity' };
+const MODE_LABEL = { add: 'Tambah', subtract: 'Tolak', intersect: 'Silang' };
+
+export const healPanelHtml = `
+<section class="ed-panel" id="panel-heal" hidden>
+  <p class="dim small">Klik pada jerawat, habuk atau objek kecil. App ambil tampalan dari kawasan sebelah yang paling sepadan dan cantumkan warnanya.</p>
+  <label class="slider"><span>Saiz <output id="heal-size-out">3%</output></span><input id="heal-size" type="range" min="1" max="12" value="3"></label>
+  <p class="small" id="heal-count"></p>
+  <div class="two"><button id="heal-undo" class="outline">Buang yang terakhir</button><button id="heal-clear" class="danger">Padam semua</button></div>
+</section>`;
+
+export const maskPanelHtml = `
+<section class="ed-panel" id="panel-mask" hidden>
+  <div class="mask-new"><select id="mask-type" aria-label="Jenis mask">${Object.entries(PART_TYPES).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select><button id="mask-add" class="primary">+ Mask baru</button></div>
+  <ul id="mask-list" class="mask-list"></ul>
+  <div id="mask-edit" hidden>
+    <h3>Bahagian mask</h3>
+    <ul id="mask-parts" class="mask-parts"></ul>
+    <div class="mask-ops"><select id="part-type" aria-label="Jenis bahagian">${Object.entries(PART_TYPES).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select>
+      <button data-mode="add" class="outline" title="Tambah kawasan">+ Tambah</button><button data-mode="subtract" class="outline" title="Buang kawasan">− Tolak</button><button data-mode="intersect" class="outline" title="Hanya kawasan yang bertindih">∩ Silang</button></div>
+    <div id="part-props" class="part-props"></div>
+    <div class="mask-flags"><label class="check"><input id="mask-invert" type="checkbox"> Terbalikkan</label><label class="check"><input id="mask-show" type="checkbox" checked> Tunjuk kawasan (merah)</label></div>
+    <h3>Laras dalam mask</h3>
+    ${MASK_ADJUST.map(k => `<label class="slider"><span>${ADJ_LABEL[k]} <output id="madj-${k}-out">0</output></span><input id="madj-${k}" data-k="${k}" type="range" min="${k === 'exposure' ? -4 : -100}" max="${k === 'exposure' ? 4 : 100}" step="${k === 'exposure' ? 0.05 : 1}" value="0"></label>`).join('')}
+  </div>
+  <p class="dim small">Contoh: Langit + Exposure −0.5 untuk langit lebih dramatik; Radial atas muka + Exposure +0.3 untuk cerahkan muka pengantin; Julat warna pada baju merah + Saturation.</p>
+</section>`;
+
+let S = null, ctx = null; // editor state; {draw, save}
+const masks = () => (S.recipe.masks ??= []);
+const curMask = () => masks().find(m => m.id === S.maskSel) ?? null;
+const curPart = () => curMask()?.parts[S.partSel] ?? null;
+const uid = () => Math.random().toString(36).slice(2, 9);
+
+// ---- overlay canvas over the photo, for both tabs ----
+function overlay() {
+  const cv = $('#ed-canvas'); if (!cv) return null;
+  let ov = $('#ed-local');
+  if (!ov) {
+    ov = document.createElement('canvas'); ov.id = 'ed-local'; ov.className = 'overlay';
+    cv.parentElement.append(ov);
+    ov.onpointerdown = down; ov.onpointermove = move; ov.onpointerup = ov.onpointercancel = up;
+  }
+  ov.hidden = !['heal', 'mask'].includes(S?.tab);
+  if (ov.width !== cv.width || ov.height !== cv.height) { ov.width = cv.width; ov.height = cv.height; }
+  return ov;
+}
+const pt = (e, ov) => { const r = ov.getBoundingClientRect(); return { x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height }; };
+const photoPixels = () => { const cv = $('#ed-canvas'); return cv.getContext('2d').getImageData(0, 0, cv.width, cv.height); };
+
+// mask pictures decoded at the overlay size, cached per PNG
+const picCache = new WeakMap();
+async function pic(blob, w, h) {
+  const key = `${w}x${h}`, m = picCache.get(blob) ?? new Map(); picCache.set(blob, m);
+  if (!m.has(key)) {
+    const b = await createImageBitmap(blob), c = new OffscreenCanvas(w, h), g = c.getContext('2d'); g.drawImage(b, 0, 0, w, h); b.close();
+    const d = g.getImageData(0, 0, w, h).data, a = new Float32Array(w * h);
+    for (let i = 0; i < a.length; i++) a[i] = (d[i * 4 + 3] / 255) * (d[i * 4] / 255);
+    m.set(key, a);
+  }
+  return m.get(key);
+}
+const toPng = async (alpha, w, h) => {
+  const c = new OffscreenCanvas(w, h), g = c.getContext('2d'), img = g.createImageData(w, h);
+  for (let i = 0; i < alpha.length; i++) { img.data.set([255, 255, 255], i * 4); img.data[i * 4 + 3] = Math.round(Math.min(1, Math.max(0, alpha[i])) * 255); }
+  g.putImageData(img, 0, 0); return c.convertToBlob({ type: 'image/png' });
+};
+
+export async function redrawLocal() {
+  if (!S) return;
+  const ov = overlay(); if (!ov || ov.hidden) return;
+  const g = ov.getContext('2d'), W = ov.width, H = ov.height;
+  g.clearRect(0, 0, W, H);
+  if (S.tab === 'heal') {
+    for (const s of S.recipe.heals || []) {
+      g.lineWidth = 2; g.strokeStyle = '#fff'; g.beginPath(); g.arc(s.x * W, s.y * H, s.r * W, 0, Math.PI * 2); g.stroke();
+      g.setLineDash([4, 3]); g.strokeStyle = '#93c5fd'; g.beginPath(); g.arc(s.sx * W, s.sy * H, s.r * W, 0, Math.PI * 2); g.stroke();
+      g.beginPath(); g.moveTo(s.x * W, s.y * H); g.lineTo(s.sx * W, s.sy * H); g.stroke(); g.setLineDash([]);
+    }
+    return;
+  }
+  const m = curMask(); if (!m) return;
+  if (S.maskShow !== false && m.parts.length) {
+    const img = photoPixels(), pics = await Promise.all(m.parts.map(p => (isPicturePart(p.type) && p.png ? pic(p.png, W, H) : null)));
+    if (S.brush?.part === curPart() && S.brush.canvas) { const i = m.parts.indexOf(S.brush.part); pics[i] = brushAlpha(W, H); }
+    const a = maskAlpha({ ...m, amount: 1 }, img, pics), out = g.createImageData(W, H);
+    for (let i = 0; i < a.length; i++) { out.data[i * 4] = 255; out.data[i * 4 + 1] = 40; out.data[i * 4 + 2] = 40; out.data[i * 4 + 3] = Math.round(a[i] * 130); }
+    g.putImageData(out, 0, 0);
+  }
+  const p = curPart(); if (!p) return;
+  g.strokeStyle = '#fff'; g.lineWidth = 2; g.fillStyle = '#2563eb';
+  if (p.type === 'linear') {
+    g.beginPath(); g.moveTo(p.x0 * W, p.y0 * H); g.lineTo(p.x1 * W, p.y1 * H); g.stroke();
+    for (const [x, y] of [[p.x0, p.y0], [p.x1, p.y1]]) { g.beginPath(); g.arc(x * W, y * H, 6, 0, Math.PI * 2); g.fill(); g.stroke(); }
+  }
+  if (p.type === 'radial') { g.beginPath(); g.ellipse(p.cx * W, p.cy * H, p.rx * W, p.ry * H, 0, 0, Math.PI * 2); g.stroke(); g.beginPath(); g.arc(p.cx * W, p.cy * H, 6, 0, Math.PI * 2); g.fill(); }
+}
+
+// ---- pointer ----
+let drag = null;
+function down(e) {
+  const ov = $('#ed-local'), p = pt(e, ov);
+  if (S.tab === 'heal') return addSpot(p);
+  const part = curPart(); if (!part) return toast('Tambah mask dulu (+ Mask baru).');
+  ov.setPointerCapture(e.pointerId);
+  if (part.type === 'linear') { drag = { type: 'linear', start: p }; Object.assign(part, { x0: p.x, y0: p.y, x1: p.x, y1: p.y + 0.001 }); }
+  else if (part.type === 'radial') { drag = { type: 'radial', start: p }; Object.assign(part, { cx: p.x, cy: p.y, rx: 0.01, ry: 0.01 }); }
+  else if (part.type === 'color') { const img = photoPixels(), q = (Math.round(p.y * (img.height - 1)) * img.width + Math.round(p.x * (img.width - 1))) * 4; Object.assign(part, { r: img.data[q], g: img.data[q + 1], b: img.data[q + 2] }); props(); changed(); }
+  else if (part.type === 'brush') { drag = { type: 'brush', last: p }; paint(p, null); }
+  redrawLocal();
+}
+function move(e) {
+  if (!drag) return;
+  const p = pt(e, $('#ed-local')), part = curPart(); if (!part) return;
+  if (drag.type === 'linear') Object.assign(part, { x1: p.x, y1: p.y });
+  if (drag.type === 'radial') Object.assign(part, { rx: Math.max(0.01, Math.abs(p.x - part.cx)), ry: Math.max(0.01, Math.abs(p.y - part.cy)) });
+  if (drag.type === 'brush') { paint(p, drag.last); drag.last = p; }
+  redrawLocal();
+}
+async function up() {
+  if (!drag) return;
+  const d = drag; drag = null;
+  if (d.type === 'brush') await saveBrush();
+  changed();
+}
+
+// ---- brush: painted at the preview size, kept as a PNG ----
+function brushCanvas(part) {
+  const cv = $('#ed-canvas');
+  if (S.brush?.part === part) return S.brush.canvas;
+  const c = new OffscreenCanvas(cv.width, cv.height);
+  S.brush = { part, canvas: c };
+  if (part.png) createImageBitmap(part.png).then(b => { c.getContext('2d').drawImage(b, 0, 0, c.width, c.height); b.close(); redrawLocal(); });
+  return c;
+}
+function brushAlpha(W, H) {
+  const c = S.brush.canvas, g = c.getContext('2d'), d = g.getImageData(0, 0, c.width, c.height).data, a = new Float32Array(W * H);
+  if (c.width === W && c.height === H) for (let i = 0; i < a.length; i++) a[i] = d[i * 4 + 3] / 255;
+  return a;
+}
+function paint(p, last) {
+  const part = curPart(), c = brushCanvas(part), g = c.getContext('2d'), size = (S.brushSize ?? 6) / 100 * c.width;
+  g.globalCompositeOperation = S.brushErase ? 'destination-out' : 'source-over';
+  g.strokeStyle = g.fillStyle = '#fff'; g.lineWidth = size; g.lineCap = g.lineJoin = 'round';
+  g.filter = `blur(${Math.round(size * ((S.brushSoft ?? 40) / 100) * 0.3)}px)`;
+  if (last) { g.beginPath(); g.moveTo(last.x * c.width, last.y * c.height); g.lineTo(p.x * c.width, p.y * c.height); g.stroke(); }
+  else { g.beginPath(); g.arc(p.x * c.width, p.y * c.height, size / 2, 0, Math.PI * 2); g.fill(); }
+  g.filter = 'none';
+}
+async function saveBrush() { const part = S.brush?.part; if (part) part.png = await S.brush.canvas.convertToBlob({ type: 'image/png' }); }
+
+// ---- AI / automatic picture parts ----
+async function makePicture(part) {
+  const src = S.preview, W = $('#ed-canvas').width, H = $('#ed-canvas').height;
+  const status = $('#part-status'); if (status) status.textContent = 'Sedang mengesan…';
+  try {
+    if (part.type === 'subject' || part.type === 'background') {
+      const m = await personMask(src, 1600), c = new OffscreenCanvas(W, H), g = c.getContext('2d');
+      g.drawImage(m, 0, 0, W, H);
+      const d = g.getImageData(0, 0, W, H).data, a = new Float32Array(W * H);
+      for (let i = 0; i < a.length; i++) a[i] = d[i * 4 + 3] / 255;
+      if (!a.some(v => v > 0.5)) toast('Tiada orang dikesan sebagai subjek. Guna Berus atau Radial.');
+      part.png = await toPng(part.type === 'background' ? a.map(v => 1 - v) : a, W, H);
+    } else if (part.type === 'sky') {
+      const a = skyAlpha(photoPixels());
+      if (!a.some(v => v > 0)) toast('Tiada langit dijumpai di bahagian atas gambar.');
+      part.png = await toPng(a, W, H);
+    } else if (part.type === 'people') {
+      const which = part.part || 'all';
+      if (['eyes', 'brows', 'lips'].includes(which)) {
+        const faces = S.recipe.faces || [], c = new OffscreenCanvas(W, H), g = c.getContext('2d'), idx = { eyes: [0, 1], brows: [2, 3], lips: [4] }[which];
+        g.fillStyle = '#fff'; g.filter = 'blur(1px)';
+        for (const f of faces) for (const k of idx) { const poly = f.exclude[k]; if (!poly) continue; g.beginPath(); poly.forEach(([x, y], i) => (i ? g.lineTo(x * W, y * H) : g.moveTo(x * W, y * H))); g.closePath(); g.fill(); }
+        if (!faces.length) toast('Tiada muka dikesan.');
+        part.png = await c.convertToBlob({ type: 'image/png' });
+      } else {
+        const r = await peopleParts(src, 1024), a = r[which] ?? r.all, c = new OffscreenCanvas(r.w, r.h), g = c.getContext('2d'), img = g.createImageData(r.w, r.h);
+        for (let i = 0; i < a.length; i++) { img.data.set([255, 255, 255], i * 4); img.data[i * 4 + 3] = Math.round(Math.min(1, Math.max(0, (a[i] - 0.3) / 0.4)) * 255); }
+        g.putImageData(img, 0, 0);
+        const out = new OffscreenCanvas(W, H); out.getContext('2d').drawImage(c, 0, 0, W, H);
+        part.png = await out.convertToBlob({ type: 'image/png' });
+      }
+    }
+  } catch (e) { toast('Gagal mengesan: ' + e.message, { error: true }); }
+  if (status) status.textContent = '';
+}
+function newPart(type, mode) {
+  const p = { id: uid(), type, mode };
+  if (type === 'linear') Object.assign(p, { x0: 0.5, y0: 1, x1: 0.5, y1: 0.6 });
+  if (type === 'radial') Object.assign(p, { cx: 0.5, cy: 0.4, rx: 0.15, ry: 0.2, feather: 0.5 });
+  if (type === 'color') Object.assign(p, { r: 200, g: 40, b: 40, range: 50 });
+  if (type === 'luminance') Object.assign(p, { min: 60, max: 100, soft: 10 });
+  if (type === 'people') p.part = 'all';
+  return p;
+}
+async function addPart(type, mode) {
+  const m = curMask(); if (!m) return;
+  const p = newPart(type, m.parts.length ? mode : 'add');
+  m.parts.push(p); S.partSel = m.parts.length - 1; S.brush = null;
+  ui();
+  if (isPicturePart(type) && type !== 'brush') await makePicture(p);
+  changed();
+}
+
+// ---- spots ----
+function addSpot(p) {
+  const r = (S.healSize ?? 3) / 200, spot = { x: p.x, y: p.y, r };
+  Object.assign(spot, findSource(photoPixels(), spot));
+  (S.recipe.heals ??= []).push(spot);
+  changed();
+}
+
+// ---- panel ----
+function props() {
+  const box = $('#part-props'), p = curPart(); if (!box) return;
+  if (!p) { box.innerHTML = ''; return; }
+  const sl = (k, label, min, max, v) => `<label class="slider"><span>${label} <output>${v}</output></span><input data-p="${k}" type="range" min="${min}" max="${max}" value="${v}"></label>`;
+  let h = `<p class="dim small" id="part-status"></p>`;
+  if (p.type === 'brush') h += `${sl('_size', 'Saiz berus', 1, 30, S.brushSize ?? 6)}${sl('_soft', 'Kelembutan tepi', 0, 100, S.brushSoft ?? 40)}<label class="check"><input id="brush-erase" type="checkbox" ${S.brushErase ? 'checked' : ''}> Pemadam</label><p class="dim small">Sapu atas gambar.</p>`;
+  if (p.type === 'linear') h += '<p class="dim small">Seret atas gambar: dari tempat kesan penuh ke tempat kesan hilang.</p>';
+  if (p.type === 'radial') h += `${sl('feather', 'Kelembutan tepi', 0, 100, Math.round((p.feather ?? 0.5) * 100))}<p class="dim small">Seret dari tengah kawasan ke tepinya (contoh muka pengantin).</p>`;
+  if (p.type === 'color') h += `<p class="small">Warna: <span class="swatch" style="background:rgb(${p.r},${p.g},${p.b})"></span> Klik pada gambar untuk pilih warna.</p>${sl('range', 'Julat', 0, 100, p.range ?? 50)}`;
+  if (p.type === 'luminance') h += `${sl('min', 'Paling gelap', 0, 100, p.min ?? 60)}${sl('max', 'Paling cerah', 0, 100, p.max ?? 100)}${sl('soft', 'Kelembutan', 0, 50, p.soft ?? 10)}`;
+  if (p.type === 'people') h += `<label class="field"><span class="label">Bahagian</span><select id="people-part">${Object.entries(PEOPLE_PARTS).map(([k, v]) => `<option value="${k}" ${p.part === k ? 'selected' : ''}>${v}</option>`).join('')}</select></label>`;
+  if (['subject', 'sky', 'background'].includes(p.type)) h += `<button id="part-redo" class="outline">Kesan semula</button>`;
+  box.innerHTML = h;
+  box.querySelectorAll('input[data-p]').forEach(inp => {
+    inp.oninput = () => {
+      const k = inp.dataset.p, v = +inp.value; inp.previousElementSibling.querySelector('output').textContent = v;
+      if (k === '_size') S.brushSize = v; else if (k === '_soft') S.brushSoft = v; else if (k === 'feather') p.feather = v / 100; else p[k] = v;
+      if (!k.startsWith('_')) changedSoon();
+    };
+  });
+  const er = box.querySelector('#brush-erase'); if (er) er.onchange = () => { S.brushErase = er.checked; };
+  const pp = box.querySelector('#people-part'); if (pp) pp.onchange = async () => { p.part = pp.value; await makePicture(p); changed(); };
+  const rd = box.querySelector('#part-redo'); if (rd) rd.onclick = async () => { await makePicture(p); changed(); };
+}
+function ui() {
+  if (!S || !$('#panel-mask')) return;
+  $('#heal-count').textContent = `${S.recipe.heals?.length || 0} tompok dibuang.`;
+  const list = $('#mask-list'), m = curMask();
+  list.replaceChildren(...masks().map((x, i) => {
+    const li = document.createElement('li'); li.className = (x.id === S.maskSel ? 'on ' : '') + (x.hidden ? 'off' : '');
+    li.innerHTML = `<button class="eye" title="Tunjuk / sorok">${x.hidden ? '○' : '●'}</button><span class="nm"></span><button class="del" title="Padam mask">✕</button>`;
+    li.querySelector('.nm').textContent = x.name || `Mask ${i + 1}`;
+    li.onclick = e => {
+      if (e.target.closest('.eye')) { x.hidden = !x.hidden || undefined; changed(); return; }
+      if (e.target.closest('.del')) { S.recipe.masks = masks().filter(y => y !== x); if (S.maskSel === x.id) S.maskSel = null; changed(); ui(); return; }
+      S.maskSel = x.id; S.partSel = x.parts.length - 1; S.brush = null; ui(); redrawLocal();
+    };
+    return li;
+  }));
+  $('#mask-edit').hidden = !m;
+  if (!m) return;
+  $('#mask-parts').replaceChildren(...m.parts.map((p, i) => {
+    const li = document.createElement('li'); li.className = i === S.partSel ? 'on' : '';
+    li.innerHTML = `<span class="mode ${p.mode || 'add'}">${i ? MODE_LABEL[p.mode || 'add'] : 'Mula'}</span><span class="nm"></span><button class="del" title="Buang bahagian">✕</button>`;
+    li.querySelector('.nm').textContent = PART_TYPES[p.type] + (p.type === 'people' ? ` · ${PEOPLE_PARTS[p.part || 'all']}` : '');
+    li.onclick = e => {
+      if (e.target.closest('.del')) { m.parts.splice(i, 1); S.partSel = Math.min(S.partSel, m.parts.length - 1); S.brush = null; changed(); ui(); return; }
+      S.partSel = i; S.brush = null; ui(); redrawLocal();
+    };
+    return li;
+  }));
+  $('#mask-invert').checked = !!m.invert;
+  $('#mask-show').checked = S.maskShow !== false;
+  for (const k of MASK_ADJUST) { const v = m.adjust?.[k] || 0; $(`#madj-${k}`).value = v; $(`#madj-${k}-out`).textContent = v; }
+  props();
+}
+
+let soon = null;
+const changedSoon = () => { clearTimeout(soon); soon = setTimeout(changed, 120); };
+async function changed() { if (!S) return; ui(); await ctx.draw(); await ctx.save(); }
+
+export function syncLocal(state) { S = state ?? S; if (S) ui(); }
+export function wireLocal(state, { draw, save }) {
+  S = state; ctx = { draw, save };
+  $('#heal-size').oninput = e => { S.healSize = +e.target.value; $('#heal-size-out').textContent = `${e.target.value}%`; };
+  $('#heal-undo').onclick = () => { S.recipe.heals?.pop(); changed(); };
+  $('#heal-clear').onclick = () => { if (S.recipe.heals?.length && confirm('Padam semua tompok yang dibuang?')) { S.recipe.heals = []; changed(); } };
+  $('#mask-add').onclick = async () => {
+    const type = $('#mask-type').value, m = { id: uid(), name: `${PART_TYPES[type]} ${masks().length + 1}`, parts: [], adjust: {} };
+    masks().push(m); S.maskSel = m.id; await addPart(type, 'add');
+  };
+  $('#panel-mask .mask-ops').onclick = e => { const b = e.target.closest('[data-mode]'); if (b) addPart($('#part-type').value, b.dataset.mode); };
+  $('#mask-invert').onchange = e => { const m = curMask(); if (m) { m.invert = e.target.checked || undefined; changed(); } };
+  $('#mask-show').onchange = e => { S.maskShow = e.target.checked; redrawLocal(); };
+  for (const k of MASK_ADJUST) $(`#madj-${k}`).oninput = e => {
+    const m = curMask(); if (!m) return;
+    m.adjust = { ...(m.adjust || {}), [k]: +e.target.value }; $(`#madj-${k}-out`).textContent = e.target.value; changedSoon();
+  };
+  ui();
+}

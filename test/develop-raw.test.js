@@ -12,8 +12,10 @@ const toLin = v => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
 const lin = (...vals) => Float32Array.from(vals);
 
 test('defaults are all zero and detected', () => {
-  assert.ok(Object.values(DEVELOP_DEFAULTS).every(v => v === 0));
-  assert.equal(Object.keys(DEVELOP_DEFAULTS).length, 14);
+  assert.ok(Object.values(DEVELOP_DEFAULTS).every(v => v === 0 || v === null));
+  assert.ok(Object.keys(DEVELOP_DEFAULTS).length >= 26);
+  assert.ok(isDefaultDevelop({ hsl: { sat: { Blue: 0 } } }), 'all-zero mixer is no edit');
+  assert.ok(!isDefaultDevelop({ hsl: { sat: { Blue: -20 } } }));
   assert.ok(isDefaultDevelop(undefined));
   assert.ok(isDefaultDevelop({}));
   assert.ok(isDefaultDevelop(D()));

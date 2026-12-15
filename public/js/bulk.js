@@ -30,7 +30,7 @@ async function draw(canvas, rec, recipe) {
 export async function ensureFaces(id) {
   const p = photos.get(id);
   if (p.recipe.faces) return p.recipe.faces;
-  const bmp = await orientImage(await createImageBitmap(p.thumb), p.recipe.orient);
+  const bmp = await orientImage(await createImageBitmap(p.thumb), p.recipe.orient, p.recipe.flip);
   try { return (p.recipe = { ...p.recipe, faces: await detectFaces(bmp) }).faces; }
   catch (e) { console.warn('faces', e); return []; } finally { bmp.close(); }
 }

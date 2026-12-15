@@ -30,6 +30,7 @@ const suites = {
   turn: (await import('./turn.spec.mjs')).default,
   polish: (await import('./polish.spec.mjs')).default,
   catalog: (await import('./catalog.spec.mjs')).default,
+  develop2: (await import('./develop2.spec.mjs')).default,
 };
 
 const srv = createServer({ env: { GEMINI_API_KEY: 'test-key' }, settingsPath: null });

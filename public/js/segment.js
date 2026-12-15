@@ -32,3 +32,18 @@ export async function personMask(source, maxSide = 1024) {
     return out;
   } finally { res.close?.(); }
 }
+
+// People split into parts (selfie multiclass): 1 hair, 2 body skin, 3 face skin, 4 clothes; 'all' = not background.
+// -> {all, hair, bodySkin, faceSkin, clothes}: Float32Array 0..1 at w x h (the source scaled to maxSide)
+export async function peopleParts(source, maxSide = 1024) {
+  const s = Math.min(1, maxSide / Math.max(source.width, source.height));
+  const w = Math.max(1, Math.round(source.width * s)), h = Math.max(1, Math.round(source.height * s));
+  const c = new OffscreenCanvas(w, h); c.getContext('2d').drawImage(source, 0, 0, w, h);
+  const res = (await segmenter()).segment(c);
+  try {
+    const m = res.confidenceMasks, mw = m[0].width, mh = m[0].height;
+    const get = k => Float32Array.from(m[k].getAsFloat32Array());
+    const bg = get(0), all = bg.map(v => 1 - v);
+    return { w: mw, h: mh, all, hair: get(1), bodySkin: get(2), faceSkin: get(3), clothes: get(4) };
+  } finally { res.close?.(); }
+}

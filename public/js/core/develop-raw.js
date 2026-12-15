@@ -6,13 +6,17 @@ export const DEVELOP_DEFAULTS = Object.freeze({
   exposure: 0, contrast: 0, highlights: 0, shadows: 0, whites: 0, blacks: 0,
   temp: 0, tint: 0, vibrance: 0, saturation: 0, sharpen: 0, noise: 0,
   distortion: 0, vignette: 0, // lens: applied as a separate (spatial) step, see core/lens.js
+  colorNoise: 0, ca: 0, defringe: 0, perspV: 0, perspH: 0,              // detail, optics, geometry
+  texture: 0, clarity: 0, dehaze: 0, pvignette: 0, grain: 0, grainSize: 0, lensBlur: 0, // effects
+  hsl: null, grading: null,                                              // colour mixer, colour grading (objects)
 });
 const KEYS = Object.keys(DEVELOP_DEFAULTS);
 // RAW data has highlight headroom; like other RAW editors, lift it a third of a stop by default.
 const RAW_BASELINE_EV = 0.33;
-export const isDefaultDevelop = d => !d || KEYS.every(k => !d[k]);
+const emptyObj = v => v && typeof v === 'object' && Object.values(v).every(x => (x && typeof x === 'object' ? emptyObj(x) : !x));
+export const isDefaultDevelop = d => !d || KEYS.every(k => !d[k] || emptyObj(d[k]));
 // The colour/tone part only (sharpen and noise are spatial and run separately).
-const SPATIAL = new Set(['sharpen', 'noise', 'distortion', 'vignette']);
+const SPATIAL = new Set(['sharpen', 'noise', 'distortion', 'vignette', 'colorNoise', 'ca', 'defringe', 'perspV', 'perspH', 'texture', 'clarity', 'dehaze', 'pvignette', 'grain', 'grainSize', 'lensBlur', 'hsl', 'grading']);
 const isToneDefault = d => !d || KEYS.every(k => SPATIAL.has(k) || !d[k]);
 
 const toLin = v => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
@@ -110,8 +114,10 @@ export function developImageData(img, d) {
 }
 
 // Unsharp mask on luminance + chroma (and a little luma) noise reduction. scale = image size / full size.
-export function sharpenNoise(img, { sharpen = 0, noise = 0 } = {}, scale = 1) {
-  if (!sharpen && !noise) return img;
+// noise: brightness noise; colorNoise: colour speckles (older edits had one slider for both)
+export function sharpenNoise(img, { sharpen = 0, noise = 0, colorNoise } = {}, scale = 1) {
+  const cn = colorNoise ?? noise;
+  if (!sharpen && !noise && !cn) return img;
   const { width: w, height: h, data: a } = img, n = w * h;
   const Y = new Float32Array(n), Cb = new Float32Array(n), Cr = new Float32Array(n);
   for (let i = 0, q = 0; i < n; i++, q += 4) {
@@ -119,11 +125,14 @@ export function sharpenNoise(img, { sharpen = 0, noise = 0 } = {}, scale = 1) {
     const y = 0.299 * r + 0.587 * g + 0.114 * b;
     Y[i] = y; Cb[i] = b - y; Cr[i] = r - y;
   }
-  if (noise) {
-    const amt = Math.min(1, noise / 50), rc = Math.max(1, Math.round((1 + noise / 34) * scale));
+  if (cn) {
+    const amt = Math.min(1, cn / 50), rc = Math.max(1, Math.round((1 + cn / 34) * scale));
     const bCb = boxBlur(Cb.slice(), w, h, rc), bCr = boxBlur(Cr.slice(), w, h, rc);
-    const bY = boxBlur(Y.slice(), w, h, Math.max(1, Math.round(scale))), ly = noise / 250;
-    for (let i = 0; i < n; i++) { Cb[i] += (bCb[i] - Cb[i]) * amt; Cr[i] += (bCr[i] - Cr[i]) * amt; Y[i] += (bY[i] - Y[i]) * ly; }
+    for (let i = 0; i < n; i++) { Cb[i] += (bCb[i] - Cb[i]) * amt; Cr[i] += (bCr[i] - Cr[i]) * amt; }
+  }
+  if (noise) {
+    const bY = boxBlur(Y.slice(), w, h, Math.max(1, Math.round(scale))), ly = colorNoise == null ? noise / 250 : noise / 120;
+    for (let i = 0; i < n; i++) Y[i] += (bY[i] - Y[i]) * ly;
   }
   if (sharpen) {
     const amt = (sharpen / 100) * 1.2, bY = boxBlur(Y.slice(), w, h, Math.max(1, Math.round(scale)));
