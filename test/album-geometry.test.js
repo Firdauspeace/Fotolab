@@ -39,9 +39,15 @@ test('pageAspect is the content box ratio', () => {
 });
 
 test('sizes are named by page (landscape); the spread is two pages wide', () => {
-  assert.deepEqual(SIZES.map(s => s.id), ['10x15', '10x18', '8x12', '12x18', '12x15']);
-  assert.deepEqual(SIZES.map(s => [s.w, s.h]), [[30, 10], [36, 10], [24, 8], [36, 12], [30, 12]]);
+  const land = SIZES.filter(s => s.orient === 'landscape');
+  assert.deepEqual(land.map(s => s.id), ['10x15', '10x18', '8x12', '12x18', '12x15']);
+  assert.deepEqual(land.map(s => [s.w, s.h]), [[30, 10], [36, 10], [24, 8], [36, 12], [30, 12]]);
   assert.equal(SIZES[0].label, '10×15 inci (spread 10×30)');
+  // portrait and square albums: page width x height
+  assert.deepEqual(SIZES.filter(s => s.orient === 'portrait').map(s => [s.id, s.w, s.h, s.label]),
+    [['10x8', 16, 10, '8×10 inci tegak (spread 16×10)'], ['12x8', 16, 12, '8×12 inci tegak (spread 16×12)'], ['15x10', 20, 15, '10×15 inci tegak (spread 20×15)']]);
+  assert.deepEqual(SIZES.filter(s => s.orient === 'square').map(s => s.id), ['10x10', '12x12', '8x8']);
+  assert.equal(spreadPx(sizeById('10x10'), 240, 5).dpi, 240);
   const sp = spreadPx(sizeById('10x15'));
   assert.equal(sp.W, 9071); assert.equal(sp.H, 3071);
 });

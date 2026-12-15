@@ -34,3 +34,13 @@ test('partial metadata: only what is known', () => {
   const m = readExif(ab(out));
   assert.equal(m.model, 'ILCE-7M4'); assert.equal(m.shutter, 2.5); assert.equal(m.iso, null); assert.equal(m.lens, null);
 });
+
+test('an ICC profile goes in as APP2 and reads back', async () => {
+  const { buildIcc } = await import('../public/js/core/print/icc.js');
+  const { readIcc } = await import('../public/js/core/jpegmeta.js');
+  const icc = buildIcc('adobe');
+  const out = setJpegMeta(face, { dpi: 300, icc });
+  assert.deepEqual(readIcc(out), icc);
+  assert.equal(readDpi(out), 300);
+  assert.equal(readIcc(setJpegMeta(out, { dpi: 300, icc: buildIcc('srgb') })).length, buildIcc('srgb').length, 'replaced, not doubled');
+});

@@ -15,15 +15,16 @@ export const newText = cover => ({ text: 'Tajuk', x: 0.5, y: cover ? 0.82 : 0.5,
 
 // ---- sheets ----
 // index -1 = cover; otherwise a spread. pages: [{side: 'C'|'L'|'R', page}] where page = {tpl, photos, texts?, crops?}
-export function sheetOf(album, index) {
-  const size = sizeById(album.size);
+// print: {dpi, bleedMm} for the export (screen and thumbnails use the defaults, 300 DPI and 3 mm)
+export function sheetOf(album, index, print = {}) {
+  const size = sizeById(album.size), dpi = print.dpi ?? 300, bleed = print.bleedMm ?? 3;
   if (index < 0) {
     const c = album.cover ?? { photo: null, texts: [] };
-    return { sp: coverPx(size), pages: [{ side: 'C', page: { tpl: 'cover', photos: c.photo ? [c.photo] : [], texts: c.texts ?? [], crops: c.crops } }] };
+    return { sp: coverPx(size, dpi, bleed), pages: [{ side: 'C', page: { tpl: 'cover', photos: c.photo ? [c.photo] : [], texts: c.texts ?? [], crops: c.crops } }] };
   }
   const s = album.spreads[index];
-  if (s.design) return { sp: spreadPx(size), pages: [], design: s.design };
-  return { sp: spreadPx(size), pages: s.pages.map((page, i) => ({ side: i ? 'R' : 'L', page })) };
+  if (s.design) return { sp: spreadPx(size, dpi, bleed), pages: [], design: s.design };
+  return { sp: spreadPx(size, dpi, bleed), pages: s.pages.map((page, i) => ({ side: i ? 'R' : 'L', page })) };
 }
 
 // Slot rectangles in print pixels: [{side, page (index), slot, id, rect}].

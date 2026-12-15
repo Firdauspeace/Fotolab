@@ -84,14 +84,27 @@ export function buildExif(m, dpi) {
 }
 
 // jpeg bytes -> new bytes with our JFIF (DPI) and, when `exif` is given, our EXIF. Old APP0/APP1 are dropped.
-export function setJpegMeta(b, { dpi = 72, exif = null } = {}) {
-  const segs = segments(b).filter(s => s.marker === 0xe0 || s.marker === 0xe1);
+// APP2 ICC_PROFILE segment (a profile under 64 KB fits in one)
+export function iccSegment(icc) {
+  const len = 2 + 12 + 2 + icc.length, seg = new Uint8Array(2 + len - 0);
+  seg.set([0xff, 0xe2, len >> 8, len & 255]); seg.set([...'ICC_PROFILE'].map(c => c.charCodeAt(0)), 4); seg[15] = 0; seg[16] = 1; seg[17] = 1;
+  seg.set(icc, 18);
+  return seg.subarray(0, 4 + 12 + 2 + icc.length);
+}
+export function readIcc(b) {
+  const s = segments(b).find(x => x.marker === 0xe2 && String.fromCharCode(...b.slice(x.start + 4, x.start + 15)) === 'ICC_PROFILE');
+  return s ? b.slice(s.start + 18, s.end) : null;
+}
+
+export function setJpegMeta(b, { dpi = 72, exif = null, icc = null } = {}) {
+  const segs = segments(b).filter(s => s.marker === 0xe0 || s.marker === 0xe1 || (s.marker === 0xe2 && icc));
   const keep = [];
   let p = 2;
   for (const s of segs) { keep.push(b.subarray(p, s.start)); p = s.end; }
   keep.push(b.subarray(p));
   const head = [Uint8Array.from([0xff, 0xd8]), jfif(dpi)];
   if (exif) head.push(buildExif(exif, dpi));
+  if (icc) head.push(iccSegment(icc));
   const parts = [...head, ...keep], out = new Uint8Array(parts.reduce((s, x) => s + x.length, 0));
   let o = 0; for (const x of parts) { out.set(x, o); o += x.length; }
   return out;

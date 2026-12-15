@@ -2,8 +2,13 @@
 import { tplById } from './layout.js';
 
 // Named by page size (landscape pages, as photographers order them); w x h is the open spread (two pages).
-const P = (h, pw) => ({ id: `${h}x${pw}`, w: 2 * pw, h, label: `${h}×${pw} inci (spread ${h}×${2 * pw})` });
-export const SIZES = [P(10, 15), P(10, 18), P(8, 12), P(12, 18), P(12, 15)];
+const P = (h, pw) => {
+  const orient = pw > h ? 'landscape' : pw < h ? 'portrait' : 'square';
+  const label = orient === 'landscape' ? `${h}×${pw} inci (spread ${h}×${2 * pw})` : orient === 'portrait' ? `${pw}×${h} inci tegak (spread ${2 * pw}×${h})` : `${h}×${pw} inci segi empat (spread ${2 * pw}×${h})`;
+  return { id: `${h}x${pw}`, w: 2 * pw, h, orient, label };
+};
+export const SIZES = [P(10, 15), P(10, 18), P(8, 12), P(12, 18), P(12, 15), P(10, 8), P(12, 8), P(15, 10), P(10, 10), P(12, 12), P(8, 8)];
+export const ORIENTS = [['landscape', 'Landskap'], ['portrait', 'Tegak'], ['square', 'Segi empat']];
 const OLD_IDS = { '12x36': '12x18', '12x30': '12x15', '10x30': '10x15', '8x24': '8x12' }; // albums saved before sizes were per page
 export const sizeById = id => SIZES.find(s => s.id === (OLD_IDS[id] ?? id)) ?? SIZES[0];
 export const MARGIN_IN = 0.4, GUTTER_IN = 0.15;

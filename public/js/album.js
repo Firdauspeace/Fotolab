@@ -8,7 +8,7 @@ import { photoTime } from './core/exif.js';
 import { faceBoxes } from './core/album/crop.js';
 import { sharpness, signature, collapseBursts, groupMoments } from './core/album/select.js';
 import { buildAlbum, nextTemplate } from './core/album/layout.js';
-import { SIZES, sizeById, spreadPx, pageAspect } from './core/album/geometry.js';
+import { SIZES, ORIENTS, sizeById, spreadPx, pageAspect } from './core/album/geometry.js';
 import { drawSheet, sheetOf, sheetSlots, cropFor, textRect, ensureFonts, newText } from './album-render.js';
 import { layersKey } from './core/layers.js';
 import { injectFontPreviews, fontPickerHtml, wireFontCats } from './font-load.js';
@@ -33,7 +33,7 @@ view.innerHTML = `
         <button data-v="all" class="on">Semua</button><button data-v="sel">Dipilih</button>
       </div></div>
     <label class="field"><span class="label">Saiz album</span>
-      <select id="album-size">${SIZES.map(s => `<option value="${s.id}">${s.label}</option>`).join('')}</select></label>
+      <select id="album-size">${ORIENTS.map(([o, l]) => `<optgroup label="${l}">${SIZES.filter(s => s.orient === o).map(s => `<option value="${s.id}">${s.label}</option>`).join('')}</optgroup>`).join('')}</select></label>
     <div class="field"><span class="label">Gaya</span>
       <div class="seg" id="album-style">
         <button data-v="kemas" class="on">Kemas</button><button data-v="collage">Collage</button><button data-v="template">Template</button>
