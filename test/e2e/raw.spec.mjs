@@ -37,6 +37,36 @@ export default async function ({ page, base, fx }) {
   assert.equal(time.raw, true);
   assert.equal(new Date(time.time).getUTCFullYear(), 2026);
 
+  // the original on disk is re-read for export (desktop app keeps its path); Develop exposure brightens it
+  const meanOf = async file => page.evaluate(async b64 => {
+    const bmp = await createImageBitmap(new Blob([Uint8Array.from(atob(b64), c => c.charCodeAt(0))], { type: 'image/jpeg' }));
+    const c = new OffscreenCanvas(bmp.width, bmp.height), g = c.getContext('2d'); g.drawImage(bmp, 0, 0);
+    const d = g.getImageData(0, 0, bmp.width, bmp.height).data; let s = 0;
+    for (let i = 0; i < d.length; i += 4) s += d[i] + d[i + 1] + d[i + 2];
+    return s / (d.length / 4) / 3;
+  }, readFileSync(file).toString('base64'));
+  const base0 = await meanOf(await dl.path());
+  await page.evaluate(async ([path]) => {
+    const db = await new Promise((r, j) => { const q = indexedDB.open('fotolab'); q.onsuccess = () => r(q.result); q.onerror = j; });
+    const all = await new Promise(r => { const q = db.transaction('photos').objectStore('photos').getAll(); q.onsuccess = () => r(q.result); });
+    const rec = all[0]; rec.source = { path, folder: 'fixtures' }; rec.recipe = { ...rec.recipe, develop: { exposure: 1 } };
+    await new Promise(r => { const t = db.transaction('photos', 'readwrite'); t.objectStore('photos').put(rec); t.oncomplete = r; });
+  }, [fx('tiny.dng')]);
+  let reads = 0;
+  await page.route('**/api/file?**', r => { reads++; r.continue(); });
+  const [dl2] = await Promise.all([page.waitForEvent('download'), page.click('#btn-export')]);
+  assert.equal(reads, 1, 'RAW original read from disk');
+  assert.deepEqual(jpegSize(readFileSync(await dl2.path())), [160, 96]);
+  const bright = await meanOf(await dl2.path());
+  assert.ok(bright > base0 + 10, `exposure +1 brightens: ${base0} -> ${bright}`);
+  // original gone (drive unplugged): export still works from the stored copy, still brighter
+  await page.unroute('**/api/file?**');
+  await page.route('**/api/file?**', r => r.fulfill({ status: 404, body: '{}' }));
+  const [dl3] = await Promise.all([page.waitForEvent('download'), page.click('#btn-export')]);
+  const fallback = await meanOf(await dl3.path());
+  assert.ok(fallback > base0 + 8, `fallback also developed: ${fallback}`);
+  await page.unroute('**/api/file?**');
+
   // camera info is read from the RAW
   const info = await page.evaluate(async () => {
     const db = await new Promise((r, j) => { const q = indexedDB.open('fotolab'); q.onsuccess = () => r(q.result); q.onerror = j; });

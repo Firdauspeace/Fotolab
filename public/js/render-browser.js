@@ -4,8 +4,12 @@ import { applyLut, buildLut } from './core/lut.js';
 import { framedSize, isExpand, blendOriginal, rotateFill } from './core/frame.js';
 import { getPreset } from './store.js';
 import { compositeLayers } from './layers-render.js';
+import { developImageData, sharpenNoise, isDefaultDevelop } from './core/develop-raw.js';
 
 export const decode = blob => createImageBitmap(blob, { imageOrientation: 'from-image' });
+// Bitmaps already developed from RAW data (raw-source.js): renderBase must not develop them again.
+const developed = new WeakSet();
+export const markDeveloped = bmp => developed.add(bmp);
 
 function canvas(w, h) {
   if (typeof OffscreenCanvas !== 'undefined') return new OffscreenCanvas(w, h);
@@ -64,6 +68,11 @@ export async function renderBase(bitmap, recipe, maxSide = 0) {
   const c = canvas(W, H), g = c.getContext('2d', { willReadFrequently: true });
   g.drawImage(bitmap, 0, 0, W, H);
   const img = g.getImageData(0, 0, W, H);
+  // Develop (basic panel) comes first: everything else works on the developed photo.
+  if (!isDefaultDevelop(recipe.develop) && !developed.has(bitmap)) {
+    developImageData(img, recipe.develop);
+    sharpenNoise(img, recipe.develop, W / bitmap.width);
+  }
   const fills = [];
   for (const fl of recipe.fills || []) {
     const x = Math.max(0, Math.round(fl.box.x * W)), y = Math.max(0, Math.round(fl.box.y * H));

@@ -1,4 +1,4 @@
-import { rail, top, bottom, adjustments, workspace, syncColor } from './workspace.js';
+import { rail, top, bottom, workspace, syncColor } from './workspace.js';
 import { detectionPanel, assistantPanel, wireDetection, loadAssistants } from './detect.js';
 import { icon } from './icons.js';
 import { sendFill } from './ai-client.js';
@@ -11,6 +11,7 @@ import { $, toast } from './ui.js';
 import { presets } from './presets-ui.js';
 import { History } from './core/history.js';
 import { selectBase, layerPanelHtml, layerView, layerUi, wireLayers } from './editor-layers.js';
+import { developPanelHtml, syncDevelop, wireDevelop, loadDevelopSource, redevelop } from './editor-develop.js';
 import { RATIOS, cropFrame, expandFrame, moveFrame, isExpand, frameAspect, framedSize, rotateFill } from './core/frame.js';
 
 const PREVIEW = 1600;
@@ -26,15 +27,15 @@ const html = `
   </div></div>
   ${bottom}</div>
   <aside class="ed-side">
-    <div class="panel-head"><h2 id="panel-title">Warna</h2>
+    <div class="panel-head"><h2 id="panel-title">Develop</h2>
     <button id="ed-reset" title="Set semula warna">${icon('rotate-ccw')}</button>
     <button id="ed-keys" title="Tetapan API key">${icon('key-round')}</button></div>
-    <section class="ed-panel" id="panel-color">
+    ${developPanelHtml}
+    <section class="ed-panel" id="panel-color" hidden>
       <div class="panel-row"><h3>Preset warna</h3><button id="ed-import">${icon('plus')} Import</button></div>
       <input id="ed-import-file" type="file" accept=".cube,.xmp" multiple hidden>
       <div id="looks"></div><select hidden id="ed-preset"></select>
       <label class="slider"><span>Kekuatan <output id="ed-amount-out">100%</output></span><input id="ed-amount" type="range" min="0" max="100" value="100"></label>
-      <hr>${adjustments}
     </section>
     <section class="ed-panel" id="panel-skin" hidden>
       <button class="outline" id="ed-skin-auto" disabled>Retouch auto</button><span class="badge-blue" id="ed-faces">Mengesan muka…</span>
@@ -114,7 +115,7 @@ export async function openEditor(id) {
   const s = Math.min(1, PREVIEW / Math.max(full.width, full.height));
   const preview = await createImageBitmap(full, { resizeWidth: Math.round(full.width * s), resizeHeight: Math.round(full.height * s), resizeQuality: 'high' });
   if (ed.dataset.photo !== id) { full.close(); preview.close(); return; }
-  st = { id, full, preview, recipe: clone(p.recipe), pending: null, pendingExpand: null, erase: false, seq: 0, before: false, tab: 'color', aspect: preview.width / preview.height };
+  st = { id, full, preview, recipe: clone(p.recipe), pending: null, pendingExpand: null, erase: false, seq: 0, before: false, tab: 'develop', aspect: preview.width / preview.height };
   st.hist = new History(clone(st.recipe));
   initCompose();
   const cv = $('#ed-canvas'), ov = $('#ed-overlay');
@@ -133,7 +134,9 @@ export async function openEditor(id) {
   loadModels();
   renderFills();
   st.faceReady = findFaces();
+  syncDevelop(st.recipe);
   await draw();
+  loadDevelopSource(st, p, PREVIEW, () => draw());
 }
 
 function syncOutputs() {
@@ -191,7 +194,7 @@ async function draw(showBefore = st?.before ?? false) {
   const mine = st;
   let out;
   try {
-    if (showBefore) out = st.preview;
+    if (showBefore) out = st.basePreview || st.preview;
     else if (st.tab === 'fill') out = await renderRecipe(st.preview, { ...recipe, frame: null, expand: null, rotate: 0, layers: null }, 0); // fills are painted on the whole photo
     else if (st.tab === 'layer') out = await layerView();
     else if (st.tab === 'compose') out = await composeView();
@@ -222,6 +225,7 @@ async function restore(snap) {
   st.pending = null; st.pendingExpand = null; st.lmask = null;
   st.recipe = { ...clone(snap), faces: st.recipe.faces };
   refreshControls(); undoUi();
+  await redevelop(st);
   await draw();
   await setRecipe(st.id, clone(st.recipe));
 }
@@ -233,6 +237,7 @@ function refreshControls() {
   $('#ed-amount').value = Math.round((r.amount ?? 1) * 100);
   $('#ed-smooth').value = r.retouch?.smooth ?? 0; $('#ed-detail').value = r.retouch?.detail ?? 50;
   syncColor(r);
+  syncDevelop(r);
   syncOutputs();
   showChoice(false); $('#ed-overlay').style.opacity = '1';
   renderFills();
@@ -371,7 +376,7 @@ function close() {
   $('#nav-editor').classList.remove('on');
   $('#nav-photos').classList.add('on');
   $('#view-title').textContent = 'Gambar';
-  st.full.close(); st.preview.close(); st = null;
+  st.closed = true; st.full.close(); st.preview.close(); if (st.basePreview && st.basePreview !== st.preview) st.basePreview.close(); st = null;
   $('#editor').hidden = true; $('#editor').innerHTML = '';
   document.removeEventListener('keydown', onKey); document.removeEventListener('keyup', onKeyUp);
   return true;
@@ -393,13 +398,13 @@ function setBefore(on) {
 }
 function setTab(t, background = false) {
   st.tab = t;
-  $('#panel-title').textContent = background ? 'Buang latar' : {color:'Warna', skin:'Retouch kulit', compose:'Komposisi', fill:'AI Fill', layer:'Layer'}[t];
+  $('#panel-title').textContent = background ? 'Buang latar' : {develop:'Develop', color:'Warna', skin:'Retouch kulit', compose:'Komposisi', fill:'AI Fill', layer:'Layer'}[t];
   $('#ed-reset').hidden = $('#ed-all').hidden = t !== 'color';
   $('#ed-keys').hidden = !['compose','fill','layer'].includes(t);
   $('#ed-bg').classList.toggle('on', background);
   $('#panel-layer').classList.toggle('background-only', background);
   if (t !== 'layer') st.lmode = 'move';
-  for (const k of ['color', 'skin', 'compose', 'fill', 'layer']) {
+  for (const k of ['develop', 'color', 'skin', 'compose', 'fill', 'layer']) {
     $(`#tab-${k}`).classList.toggle('on', k === t && !background);
     $(`#tab-${k}`).setAttribute('aria-selected', String(k === t));
     $(`#panel-${k}`).hidden = k !== t;
@@ -418,10 +423,11 @@ function wire() {
   $('#ed-before').onclick = () => setBefore(true);
   $('#ed-undo').onclick = undo; $('#ed-redo').onclick = redo;
   $('#ed-after').onclick = () => setBefore(false);
-  for (const k of ['color', 'skin', 'compose', 'fill', 'layer']) $(`#tab-${k}`).onclick = () => setTab(k);
+  for (const k of ['develop', 'color', 'skin', 'compose', 'fill', 'layer']) $(`#tab-${k}`).onclick = () => setTab(k);
   $('#ed-keys').hidden = true;
-  $('#tab-color').classList.add('on');
+  $('#tab-develop').classList.add('on');
   wireLayers({ st: () => st, draw: () => draw(), save });
+  wireDevelop({ st: () => st, draw: () => draw(), save });
   $('#ed-keys').onclick = async () => {
     const { openSettings } = await import('./settings-ui.js');
     await openSettings();

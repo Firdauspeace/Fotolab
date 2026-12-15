@@ -178,3 +178,10 @@ button.rail-brand:hover { filter: brightness(1.15); }
 .progress span { flex: 1; }
 .progress .prog-btn { position: relative; height: 20px; padding: 0 10px; margin-right: 6px; font-size: 11px; border-radius: 6px; }
 .progress.paused div { background: rgba(255, 255, 255, .08); border-right-color: #888; }
+
+/* Develop tab */
+#panel-develop h3 { margin: 14px 0 2px; font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--dim, #9aa); }
+.dev-src { margin: 0 0 6px; padding: 8px 10px; border-radius: 8px; font-size: 12px; line-height: 1.4; background: rgba(255,255,255,.04); color: #b9bcc6; }
+.dev-src.ok { background: rgba(37, 99, 235, .14); color: #cfe0ff; }
+.dev-src.warn { background: rgba(220, 38, 38, .14); color: #ffd4d4; }
+#ed-dev-reset { margin-top: 12px; width: 100%; }

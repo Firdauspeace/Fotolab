@@ -4,9 +4,8 @@ import { libraryOrder, photos, setRecipe, setPick } from './library.js';
 import { presets, importPresetFiles } from './presets-ui.js';
 import { applyLut } from './core/lut.js';
 
-const controls = { light:'Kecerahan', contrast:'Kontras', warmth:'Suhu', saturation:'Ketepuan' };
 const tools = {
-  color:['Warna','sliders-horizontal'], skin:['Kulit','scan-face'], compose:['Crop','crop'],
+  develop:['Develop','aperture'], color:['Warna','sliders-horizontal'], skin:['Kulit','scan-face'], compose:['Crop','crop'],
   fill:['AI Fill','sparkles'], bg:['Latar','scan-line'], layer:['Layer','layers'],
 };
 const button = (id, name, glyph, show=false) => `<button id="${id}" title="${name}" aria-label="${name}">${icon(glyph)}${show?name:''}</button>`;
@@ -21,14 +20,7 @@ export const bottom = `<div class="ed-info"><span id="dimensions"></span>
   <div>${button('zoom-out','Kecilkan','minus')}<button id="zoom" title="Muat pada skrin">100%</button>${button('zoom-in','Besarkan','plus')}</div>
   <div>${button('favorite','Tandakan untuk disimpan','star')}<span id="position"></span></div></div>
   <div class="film">${button('previous','Sebelumnya','chevron-left')}<div id="frames"></div>${button('next','Seterusnya','chevron-right')}</div>`;
-export const adjustments = '<h3>Pelarasan</h3>' + Object.entries(controls).map(([id,label]) =>
-  `<label class="slider"><span>${label}<output id="out-${id}">0</output></span><input id="adj-${id}" min="-100" max="100" type="range" value="0"></label>`).join('');
 export function syncColor(recipe) {
-  for (const id of Object.keys(controls)) {
-    const val = recipe.adjustments?.[id] || 0;
-    $('#adj-'+id).value = val;
-    $('#out-'+id).value = val;
-  }
   for (const b of $('#looks').children) b.classList.toggle('on', b.dataset.id === (recipe.presetId || ''));
 }
 function renderLooks(s) {
@@ -100,17 +92,7 @@ export function workspace(s, draw, save, changePhoto) {
     sel.value = s.recipe.presetId || '';
     renderLooks(s);
   };
-  for (const id of Object.keys(controls)) {
-    const field = $('#adj-'+id);
-    field.oninput = () => {
-      s.recipe.adjustments = {...s.recipe.adjustments, [id]:+field.value};
-      $('#out-'+id).value = field.value;
-      draw();
-    };
-    field.onchange = save;
-  }
   $('#ed-reset').onclick = () => {
-    s.recipe.adjustments = null;
     $('#ed-preset').value = '';
     $('#ed-amount').value = 100;
     $('#ed-preset').onchange();
@@ -118,12 +100,12 @@ export function workspace(s, draw, save, changePhoto) {
   $('#ed-all').onclick = async e => {
     const others = ids.filter(id=>id!==s.id && photos.has(id));
     if (!others.length) return toast('Tiada gambar lain.');
-    if (!confirm('Guna preset dan pelarasan warna ini pada '+others.length+' gambar lain?')) return;
+    if (!confirm('Guna preset dan Develop gambar ini pada '+others.length+' gambar lain? (Crop, retouch dan layer tak disalin.)')) return;
     const b=e.currentTarget;
     b.disabled=true;
     try {
-      const {presetId,amount,adjustments} = s.recipe;
-      for (const id of others) await setRecipe(id,{...photos.get(id).recipe,presetId,amount,adjustments});
+      const {presetId,amount,adjustments,develop} = s.recipe;
+      for (const id of others) await setRecipe(id,{...photos.get(id).recipe,presetId,amount,adjustments,develop});
       toast('Warna digunakan pada '+others.length+' gambar.');
     } finally { b.disabled=false; }
   };

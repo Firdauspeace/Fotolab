@@ -107,3 +107,16 @@ test('sharpen raises edge contrast, noise lowers grain, zeros do nothing', () =>
   sharpenNoise(noisy, { sharpen: 0, noise: 100 }, 1);
   assert.ok(varOf(noisy.data) < v0 * 0.5);
 });
+
+test('downscaleLinear averages blocks into a Float32 image', async () => {
+  const { downscaleLinear } = await import('../public/js/core/develop-raw.js');
+  const w = 4, h = 2, d = new Uint16Array(w * h * 3);
+  for (let i = 0; i < w * h; i++) d.fill(i < 4 ? 65535 : 0, i * 3, i * 3 + 3); // top row white, bottom black
+  const o = downscaleLinear(d, w, h, 2);
+  assert.deepEqual([o.w, o.h], [2, 1]);
+  assert.ok(o.data instanceof Float32Array);
+  assert.ok(Math.abs(o.data[0] - 0.5) < 1e-6);
+  const same = downscaleLinear(d, w, h, 0);
+  assert.deepEqual([same.w, same.h], [4, 2]);
+  assert.equal(same.data, d);
+});

@@ -7,6 +7,8 @@ export const DEVELOP_DEFAULTS = Object.freeze({
   temp: 0, tint: 0, vibrance: 0, saturation: 0, sharpen: 0, noise: 0,
 });
 const KEYS = Object.keys(DEVELOP_DEFAULTS);
+// RAW data has highlight headroom; like other RAW editors, lift it a third of a stop by default.
+const RAW_BASELINE_EV = 0.33;
 export const isDefaultDevelop = d => !d || KEYS.every(k => !d[k]);
 // The colour/tone part only (sharpen and noise are spatial and run separately).
 const isToneDefault = d => !d || KEYS.every(k => k === 'sharpen' || k === 'noise' || !d[k]);
@@ -56,7 +58,7 @@ const enc8 = v => (v <= 0 ? 0 : v >= 1 ? 255 : ENC[Math.round(Math.sqrt(v) * ENC
 function makeDeveloper(d, raw) {
   const t = (d.temp || 0) / 100;
   const wr = 2 ** (0.35 * t), wb = 2 ** (-0.35 * t), wg = 2 ** (-0.25 * ((d.tint || 0) / 100));
-  const ev = 2 ** (d.exposure || 0);
+  const ev = 2 ** ((d.exposure || 0) + (raw ? RAW_BASELINE_EV : 0));
   const kr = wr * ev, kg = wg * ev, kb = wb * ev;
   const tone = toneLut(d, raw);
   const sat = 1 + (d.saturation || 0) / 100, vib = (d.vibrance || 0) / 100;
@@ -130,4 +132,18 @@ export function sharpenNoise(img, { sharpen = 0, noise = 0 } = {}, scale = 1) {
     a[q] = r; a[q + 2] = b; a[q + 1] = (y - 0.299 * r - 0.114 * b) / 0.587;
   }
   return img;
+}
+
+// Box-average linear RGB down so the longest side <= maxSide (0 = keep). Returns Float32 (1 = white) when scaled.
+export function downscaleLinear(data, w, h, maxSide) {
+  const k = maxSide ? Math.ceil(Math.max(w, h) / maxSide) : 1;
+  if (k <= 1) return { w, h, data };
+  const sc = data instanceof Uint16Array ? 1 / 65535 : 1;
+  const W = Math.floor(w / k), H = Math.floor(h / k), out = new Float32Array(W * H * 3), inv = sc / (k * k);
+  for (let Y = 0; Y < H; Y++) for (let X = 0; X < W; X++) {
+    let r = 0, g = 0, b = 0;
+    for (let y = Y * k; y < Y * k + k; y++) for (let x = X * k, j = (y * w + x) * 3; x < X * k + k; x++, j += 3) { r += data[j]; g += data[j + 1]; b += data[j + 2]; }
+    const o = (Y * W + X) * 3; out[o] = r * inv; out[o + 1] = g * inv; out[o + 2] = b * inv;
+  }
+  return { w: W, h: H, data: out };
 }

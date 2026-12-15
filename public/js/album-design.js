@@ -5,6 +5,7 @@ import { $, toast } from './ui.js';
 import * as lib from './library.js';
 import { getPhoto, putAlbum, getAlbum } from './store.js';
 import { decode, renderRecipe } from './render-browser.js';
+import { loadSource } from './raw-source.js';
 import { faceBoxes } from './core/album/crop.js';
 import { buildAlbum } from './core/album/layout.js';
 import { sizeById, pageAspect } from './core/album/geometry.js';
@@ -375,7 +376,7 @@ export function createDesign(app) {
 
   async function fullImage(id, maxSide) {
     const p = await getPhoto(id); if (!p) return null;
-    const bmp = await decode(p.blob);
+    const { bitmap: bmp } = await loadSource(p, maxSide);
     try { return await renderRecipe(bmp, p.recipe, maxSide); } finally { bmp.close(); }
   }
   async function aiFill() {

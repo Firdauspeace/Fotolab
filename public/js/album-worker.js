@@ -1,6 +1,7 @@
 // Renders one album sheet at full print size: {album, index (-1 = cover), info, quality} -> {blob} | {error}.
 import { getPhoto } from './store.js';
-import { decode, renderRecipe } from './render-browser.js';
+import { renderRecipe } from './render-browser.js';
+import { loadSource } from './raw-source.js';
 import { drawSheet, sheetOf } from './album-render.js';
 
 self.onmessage = async ({ data: { album, index, info, quality = 0.95 } }) => {
@@ -11,7 +12,7 @@ self.onmessage = async ({ data: { album, index, info, quality = 0.95 } }) => {
     await drawSheet(g, sheet, 1, new Map(Object.entries(info)), async (id, maxSide) => {
       const p = await getPhoto(id);
       if (!p) return null;
-      const bmp = await decode(p.blob);
+      const { bitmap: bmp } = await loadSource(p, maxSide);
       try { return await renderRecipe(bmp, p.recipe, maxSide); } finally { bmp.close(); }
     });
     self.postMessage({ blob: await c.convertToBlob({ type: 'image/jpeg', quality }) });

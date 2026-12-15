@@ -172,7 +172,7 @@ export async function importFiles(files) {
       const t = await makeThumb(blob);
       const info = dev ? dev.meta : readExif(await head(f));
       const rec = { id: crypto.randomUUID(), name: f.name, blob, raw: !!dev, thumb: t.blob, aspect: t.aspect, time: info?.time ?? null,
-        meta: info, source: sourceOf(f), lastModified: f.lastModified, recipe: defaultRecipe(), added: Date.now() + done };
+        meta: info, source: sourceOf(f), w: dev?.w, h: dev?.h, lastModified: f.lastModified, recipe: defaultRecipe(), added: Date.now() + done };
       if (job.cancelled) return;
       await putPhoto(rec);
       photos.set(rec.id, meta(rec));
