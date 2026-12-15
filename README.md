@@ -115,6 +115,15 @@ Panel kanan (**Gaya spread**) tukar gaya untuk spread yang sedang dibuka sahaja:
   - **Jana latar**: Nano Banana jana latar belakang (kertas, bunga, tekstur) untuk seluruh spread, sebagai layer paling bawah yang dikunci. Tanda **Ikut gaya contoh design** untuk tiru gaya contoh terakhir yang dibaca.
   - **AI Fill kawasan**: tekan **Pilih kawasan**, seret kotak atas spread, tulis prompt, **Generate**. Hasil jadi layer baru (boleh buang atau undo).
 
+#### 100 template, tema dan custom album
+
+- **100 template** dalam 6 gaya: Minimalis, Klasik, Moden, Romantik, Tradisional Melayu, Mewah. Setiap gaya ada beberapa warna (contoh Songket Merah, Hijau Diraja, Hitam Emas, Blush). Tab **Template** di panel kanan: tapis ikut gaya, bilangan gambar dan orientasi; pratonton ikut saiz album. **Import pek template (.json)** untuk tambah template kemudian.
+- **Butiran & tema album** (panel kiri): nama pasangan, tarikh majlis dan tajuk. Teks nama / tarikh / tajuk dalam template terisi sendiri dan ikut bila diubah (kecuali teks yang awak taip sendiri).
+- **Tema**: pilih gaya + warna, bingkai gambar (tiada, putih nipis / tebal, emas, hitam), jarak gambar (rapat, sederhana, lapang), corak latar (songket, bunga, marmar, titik) dan warna latar. **Guna pada semua spread** untuk tukar semua spread Template / Collage / Bebas sekali gus.
+- **Bilangan gambar**: kosong = semua; nombor = yang terbaik sahaja (bintang, tajam, muka jelas), tanpa gambar berulang. Gambar 5 bintang dan yang dilindungi sentiasa masuk. **Bilangan spread**: anggaran bilangan spread (gaya Template dan Collage).
+- **Urus spread** (bar atas): ◀ ▶ alih spread, **Salin**, **+ Spread** kosong, 🔒 **kunci** (tak berubah bila Susun semula), **Set semula** susunan spread ni, ✕ buang. Semua boleh **Undo / Redo** (↶ ↷ atau Ctrl+Z / Ctrl+Y).
+- **Gambar belum guna** (bawah senarai spread): seret gambar ke spread untuk masukkan atau ganti. Seret gambar dari spread ke situ untuk keluarkan.
+
 Album disimpan dalam browser, jadi masih ada bila app dibuka semula. Gambar dalam album guna versi yang dah diedit (preset, retouch, AI fill).
 
 

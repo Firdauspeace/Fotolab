@@ -68,6 +68,9 @@ const decor = (theme, A, items) => {
   return out;
 };
 
+// filled shapes (colour blocks, circles) sit under the photos; lines, bands and corners go over them like a printed frame
+const stack = (orn, items) => [...orn.filter(o => o.fill), ...items, ...orn.filter(o => !o.fill)];
+
 // tpl: {slots: [{x, y, w, h, kind, shape, role?, rotate?}], style?, colour?}. Extra photos stay in the spread as hidden layers.
 // opts: {bg, info: {names, date, title}, theme} (a string = bg, as before). Templates with a style bring its look.
 export function templateDesign(tpl, photos, A, opts = {}) {
@@ -79,7 +82,7 @@ export function templateDesign(tpl, photos, A, opts = {}) {
     : (theme ? framed : x => x)(photoItem(ids[i], { x: s.x, y: s.y, w: s.w, h: s.h, rotate: s.rotate || 0 }, { shape: s.shape || 'rect' }), theme));
   extra.forEach((id, k) => items.push(photoItem(id, { x: 0.4 + k * 0.01, y: 0.35, w: 0.2, h: 0.3 }, { hidden: true })));
   const d = { style: 'template', tpl: tpl.id ?? null, bg: theme?.bg ?? opts.bg ?? '#ffffff', items };
-  if (theme) { d.theme = { style: theme.style, colour: theme.colour }; d.pattern = theme.pattern; d.items = [...decor(theme, A, items), ...items]; }
+  if (theme) { d.theme = { style: theme.style, colour: theme.colour }; d.pattern = theme.pattern; d.items = stack(decor(theme, A, items), items); }
   return d;
 }
 
@@ -87,7 +90,7 @@ export function templateDesign(tpl, photos, A, opts = {}) {
 export function applyTheme(design, theme, A) {
   const items = design.items.filter(i => !i.theme).map(i => i.kind === 'photo' ? framed(i, theme)
     : i.kind === 'text' ? { ...i, color: theme.ink, font: i.role ? theme.fonts[ROLE_FONT[i.role]] ?? i.font : i.font } : i);
-  return { ...design, bg: theme.bg, pattern: theme.pattern, theme: { style: theme.style, colour: theme.colour }, items: [...decor(theme, A, items), ...items] };
+  return { ...design, bg: theme.bg, pattern: theme.pattern, theme: { style: theme.style, colour: theme.colour }, items: stack(decor(theme, A, items), items) };
 }
 
 // The couple's names / date / title changed: every text that still has its role follows.

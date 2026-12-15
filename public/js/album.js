@@ -173,7 +173,7 @@ async function draw() {
   $('#album-relayout').onclick = () => layout?.click();
   $('#album-add-text').hidden = isDesign;
   $('#album-add-text').onclick = () => chosen?.querySelector('.add-text')?.click();
-  strip();
+  strip(); spreadToolsUi(); tray(); undoUi(); syncDetails();
   const off = new OffscreenCanvas(Math.round(sp.W * scale * dpr), Math.round(sp.H * scale * dpr));
   await drawSheet(off.getContext('2d'), sheet, scale * dpr, info(), safePreview);
   if (token !== drawToken) return;
@@ -350,7 +350,28 @@ function showInfo() {
     : '';
 }
 
-const save = () => putAlbum(album);
+// Album-wide undo / redo: a snapshot after each change (quick changes in a row count as one).
+let ahist = null, histTm = null;
+const snapAlbum = () => structuredClone(album);
+function resetHist() { clearTimeout(histTm); histTm = null; ahist = album ? new History(snapAlbum(), designKey) : null; undoUi(); }
+function flushHist() { if (!histTm) return; clearTimeout(histTm); histTm = null; if (album) ahist?.push(snapAlbum()); }
+function undoUi() {
+  const u = $('#album-undo'), r = $('#album-redo'); if (!u) return;
+  u.disabled = !(ahist?.canUndo || histTm); r.disabled = !ahist?.canRedo;
+}
+async function undo(redo) {
+  flushHist();
+  const s = redo ? ahist?.redo() : ahist?.undo(); if (!s) return undoUi();
+  album = structuredClone(s);
+  selText = null; adjust = null; D.reset(); thumbs.clear(); undoUi(); draw();
+  await putAlbum(album);
+}
+const save = () => {
+  clearTimeout(histTm);
+  histTm = setTimeout(() => { histTm = null; if (album) ahist?.push(snapAlbum()); undoUi(); }, 250);
+  undoUi();
+  return putAlbum(album);
+};
 
 // ---- build ----
 let faceDetectionBroken = false;
@@ -375,9 +396,12 @@ async function analyse(id) {
 }
 
 async function build() {
-  const ids = source === 'sel' ? [...lib.selected] : lib.keptIds();
+  // locked spreads stay as they are, with their photos
+  const locked = (album?.spreads ?? []).map((spread, i) => ({ i, spread })).filter(x => x.spread.locked);
+  const lockedIds = usedPhotos({ spreads: locked.map(x => x.spread) });
+  const ids = (source === 'sel' ? [...lib.selected] : lib.keptIds()).filter(id => !lockedIds.has(id));
   if (!ids.length) return toast(lib.photos.size ? 'Tiada gambar: semua ditanda Dibuang di tab Pilih.' : 'Tiada gambar. Import gambar dulu di tab Gambar.');
-  if (album && !confirm('Susunan sekarang (termasuk perubahan tangan) akan diganti. Teruskan?')) return;
+  if (album && !confirm(`Susunan sekarang (termasuk perubahan tangan) akan diganti${locked.length ? `, kecuali ${locked.length} spread yang dikunci` : ''}. Teruskan?`)) return;
   $('#album-build').disabled = true;
   try {
     const items = [];
@@ -391,17 +415,29 @@ async function build() {
     for (const it of items) {
       it.score = it.sharp / top + (it.faces ? 0.5 + Math.min(1, it.faceArea * 8) : 0) + (it.aspect >= 1 ? 0.5 : 0);
     }
-    const kept = collapseBursts(items);
+    for (const it of items) { const p = lib.photos.get(it.id); it.rating = p?.rating || 0; it.protect = !!p?.protect; }
+    // no near-duplicates (one per burst), but five-star and protected photos always stay
+    let kept = collapseBursts(items);
+    for (const it of items) if ((it.rating >= 5 || it.protect) && !kept.includes(it)) kept.push(it);
+    kept.sort((a, b) => a.time - b.time);
+    kept = pickBest(kept, Math.max(0, Math.round(+$('#album-count').value || 0)));
+    const wantSpreads = Math.max(0, Math.round(+$('#album-spreads').value || 0)), per = perSpread(kept.length, Math.max(0, wantSpreads - locked.length));
     const moments = groupMoments(kept).map(m => m.map(({ id, aspect, score }) => ({ id, aspect, score })));
     const best = [...kept].sort((a, b) => (b.faces > 0) - (a.faces > 0) || b.score - a.score)[0];
     const meta = info(), A = size().w / size().h;
     const rich = moments.map(m => m.map(x => ({ ...x, faces: faceBoxes(meta.get(x.id)?.faces) })));
-    const spreads = style === 'collage' ? collageSpreads(rich, A) : style === 'template' ? templateSpreads(rich, A) : buildAlbum(moments, pageAspect(size())).spreads;
-    album = { id: 'current', size: size().id, spreads, cover: { photo: best?.id ?? null, texts: [] }, count: kept.length, dropped: items.length - kept.length,
-      scores: Object.fromEntries(kept.map(k => [k.id, k.score])) };
+    const d = details(), theme = lookTheme(d.look);
+    const fresh = style === 'collage' ? collageSpreads(rich, A, { per: wantSpreads ? per : 0, theme })
+      : style === 'template' ? templateSpreads(rich, A, undefined, { per, theme, info: d.info, style: d.look.style })
+      : buildAlbum(moments, pageAspect(size())).spreads;
+    const first = !album;
+    album = { id: 'current', size: size().id, spreads: mergeLocked(fresh, locked), cover: album?.cover?.photo ? album.cover : { photo: best?.id ?? null, texts: [] },
+      count: kept.length + lockedIds.size, dropped: items.length - kept.length, info: d.info, look: d.look,
+      scores: { ...(album?.scores ?? {}), ...Object.fromEntries(kept.map(k => [k.id, k.score])) } };
     selText = null; adjust = null; D.reset();
     cur = 0; thumbs.clear();
     await save();
+    if (first) resetHist();
     await draw();
   } finally { $('#album-build').disabled = false; }
 }
@@ -466,13 +502,19 @@ addEventListener('pointermove', e => {
     drag.over?.classList.add('target');
   }
 });
-addEventListener('pointerup', () => {
-  if (D.pointerup()) return;
+addEventListener('pointerup', e => {
+  if (D.pointerup(e)) return;
   if (!drag) return;
   const d = drag; drag = null;
   if (d.kind !== 'swap') { save(); draw(); return; }
   const { from, over } = d;
   from.classList.remove('dragging'); over?.classList.remove('target');
+  if (e && cur >= 0 && document.elementFromPoint(e.clientX, e.clientY)?.closest('#album-tray')) {
+    const page = album.spreads[cur].pages[+from.dataset.page], meta = info();
+    page.photos.splice(+from.dataset.slot, 1); delete page.crops?.[from.dataset.id];
+    page.tpl = page.photos.length ? pickTemplate(page.photos.map(id => meta.get(id)?.aspect ?? 1.5), pageAspect(size())).id : 'blank';
+    adjust = null; save(); draw(); toast('Gambar dikeluarkan dari spread.'); return;
+  }
   if (!over) {
     adjust = { page: +from.dataset.page, id: from.dataset.id };
     selText = null; draw(); return;
@@ -531,6 +573,110 @@ async function exportAlbum() {
   toast(`${n - errors.length} spread${withCover ? ' + cover' : ''} siap export.`);
 }
 
+// ---- album details (names, date, title) and look (theme, frame, spacing, pattern, background) ----
+const DRAFT = 'fotolab.albumDraft';
+const draft = () => { try { return JSON.parse(localStorage.getItem(DRAFT)) || {}; } catch { return {}; } };
+let detailsShown = false; // the inputs hold the truth once they have been filled in from the album
+const readInfo = () => ({ names: $('#album-names').value.trim(), date: $('#album-date').value.trim(), title: $('#album-title').value.trim() });
+function details() {
+  const d = album ? { info: album.info ?? {}, look: album.look ?? {} } : draft();
+  return { info: detailsShown ? readInfo() : { ...(d.info ?? {}) }, look: { spacing: 'sederhana', ...(d.look ?? {}) } };
+}
+function setDetails(info, look) {
+  if (album) { album.info = info; album.look = look; }
+  localStorage.setItem(DRAFT, JSON.stringify({ info, look }));
+}
+function syncDetails() {
+  const { info, look } = details(), set = (id, v) => { const e = $(id); if (e && document.activeElement !== e) e.value = v ?? ''; };
+  set('#album-names', info.names); set('#album-date', info.date); set('#album-title', info.title);
+  set('#album-theme', look.style ? `${look.style}:${look.colour ?? 0}` : '');
+  set('#album-frame', look.frame || ''); set('#album-spacing', look.spacing || 'sederhana'); set('#album-pattern', look.pattern || '');
+  set('#album-bg', look.bg || lookTheme({ ...look, bg: null })?.bg || '#ffffff');
+  detailsShown = true;
+}
+// names / date / title: every text that still has its role follows, on every spread
+const namesChanged = (() => { let tm; return () => { clearTimeout(tm); tm = setTimeout(() => {
+  const { look } = details(), info = readInfo();
+  setDetails(info, look);
+  if (!album) return;
+  for (const sp of album.spreads) if (sp.design) sp.design = fillRoles(sp.design, info);
+  thumbs.clear(); save(); draw();
+}, 250); }; })();
+for (const id of ['#album-names', '#album-date', '#album-title']) $(id).addEventListener('input', namesChanged);
+function lookChanged() {
+  const { info, look } = details(), [style, colour] = ($('#album-theme').value || ':').split(':');
+  const next = { style: style || null, colour: +colour || 0, frame: $('#album-frame').value || null, spacing: $('#album-spacing').value, pattern: $('#album-pattern').value || null,
+    bg: look.style === (style || null) && look.colour === (+colour || 0) && look.bg ? look.bg : null };
+  setDetails(info, next); syncDetails();
+}
+for (const id of ['#album-theme', '#album-frame', '#album-spacing', '#album-pattern']) $(id).addEventListener('change', lookChanged);
+$('#album-bg').addEventListener('change', e => { const { info, look } = details(); setDetails(info, { ...look, bg: e.target.value }); });
+$('#album-theme-all').onclick = () => {
+  const { look } = details(), theme = lookTheme(look);
+  if (!theme) return toast('Pilih Tema dulu.', { error: true });
+  if (!album) return toast('Tema akan diguna bila awak tekan Susun auto (gaya Template atau Collage).');
+  const A = size().w / size().h, k = SPACING[look.spacing] ?? 1;
+  let done = 0, kemas = 0;
+  for (const sp of album.spreads) {
+    if (!sp.design) { kemas++; continue; }
+    const tpl = TEMPLATE_LIBRARY.find(t => t.id === sp.design.tpl);
+    let d = applyTheme(sp.design, theme, A);
+    if (tpl) d = respace(d, tpl, k);
+    sp.design = fillRoles(d, details().info); done++;
+  }
+  thumbs.clear(); save(); draw();
+  toast(`Tema "${theme.name}" diguna pada ${done} spread.${kemas ? ` ${kemas} spread gaya Kemas tak berubah (tukar ke Template atau Bebas dulu).` : ''}`);
+};
+
+// ---- spread tools: move, copy, add, lock, reset, remove ----
+function spreadOp(fn, nextCur = cur) { album = fn(album); cur = Math.max(0, Math.min(nextCur, album.spreads.length - 1)); D.reset(); thumbs.clear(); save(); draw(); }
+$('#sp-left').onclick = () => spreadOp(a => moveSpread(a, cur, -1), cur - 1);
+$('#sp-right').onclick = () => spreadOp(a => moveSpread(a, cur, 1), cur + 1);
+$('#sp-dup').onclick = () => spreadOp(a => duplicateSpread(a, cur), cur + 1);
+$('#sp-add').onclick = () => spreadOp(a => addBlankSpread(a, cur, lookTheme(details().look)?.bg ?? '#ffffff'), cur + 1);
+$('#sp-del').onclick = () => { if (album.spreads.length > 1 && confirm(`Buang spread ${cur + 1}? (Boleh Undo.)`)) spreadOp(a => removeSpread(a, cur)); };
+$('#sp-lock').onclick = () => { const sp = album.spreads[cur]; sp.locked = !sp.locked || undefined; save(); draw(); toast(sp.locked ? 'Spread dikunci: tak berubah bila Susun semula.' : 'Kunci dibuka.'); };
+$('#sp-reset').onclick = () => {
+  const sp = album.spreads[cur];
+  if (sp.design) { D.restyle(); return; }
+  const meta = info(), aspect = pageAspect(size());
+  for (const page of sp.pages) { if (page.photos.length) page.tpl = pickTemplate(page.photos.map(id => meta.get(id)?.aspect ?? 1.5), aspect).id; delete page.crops; }
+  save(); draw();
+};
+function spreadToolsUi() {
+  const on = !!album && cur >= 0, sp = on ? album.spreads[cur] : null;
+  $('#sp-tools').hidden = !on; if (!on) return;
+  $('#sp-left').disabled = cur <= 0; $('#sp-right').disabled = cur >= album.spreads.length - 1;
+  $('#sp-del').disabled = album.spreads.length <= 1;
+  $('#sp-lock').classList.toggle('on', !!sp.locked);
+}
+
+// ---- tray of photos not in the album yet: drag onto the spread ----
+function tray() {
+  const box = $('#album-tray'); if (!box || !album) return;
+  const used = usedPhotos(album), ids = lib.keptIds().filter(id => !used.has(id) && lib.photos.has(id));
+  $('#album-tray-label').textContent = ids.length ? `Gambar belum guna (${ids.length}): seret ke spread. Seret gambar dari spread ke sini untuk keluarkan.` : 'Semua gambar dah ada dalam album. Seret gambar dari spread ke sini untuk keluarkan.';
+  const key = ids.join(','); if (box.dataset.key === key) return; box.dataset.key = key;
+  for (const img of box.querySelectorAll('img')) URL.revokeObjectURL(img.src);
+  box.replaceChildren(...ids.slice(0, 300).map(id => {
+    const img = new Image(); img.src = URL.createObjectURL(lib.photos.get(id).thumb);
+    img.draggable = true; img.dataset.id = id; img.title = lib.photos.get(id).name; img.alt = '';
+    img.ondragstart = e => { e.dataTransfer.setData('text/x-fotolab-photo', id); e.dataTransfer.effectAllowed = 'copy'; };
+    return img;
+  }));
+}
+$('#album-stage').addEventListener('dragover', e => { if (e.dataTransfer.types.includes('text/x-fotolab-photo') && cur >= 0) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; } });
+$('#album-stage').addEventListener('drop', e => {
+  const id = e.dataTransfer.getData('text/x-fotolab-photo'); if (!id || cur < 0) return;
+  e.preventDefault();
+  if (D.active()) { D.dropPhoto(id, e); return; }
+  const s = document.elementFromPoint(e.clientX, e.clientY)?.closest('.slot');
+  if (!s) return toast('Letak atas gambar dalam spread untuk tukar.');
+  const page = album.spreads[cur].pages[+s.dataset.page];
+  page.photos[+s.dataset.slot] = id; delete page.crops?.[s.dataset.id];
+  adjust = null; save(); draw();
+});
+
 // ---- wiring ----
 $('#album-build').onclick = build;
 $('#album-export').onclick = exportAlbum;
@@ -546,18 +692,28 @@ $('#album-size').onchange = e => {
 addEventListener('resize', () => { if (!view.hidden) draw(); });
 document.addEventListener('keydown', e => {
   if ($('#settings').open || view.hidden || !album || e.target.matches('input, textarea, select') || !$('#editor').hidden) return;
+  const mod = e.ctrlKey || e.metaKey;
+  if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); undo(e.shiftKey); return; }
+  if (mod && e.key.toLowerCase() === 'y') { e.preventDefault(); undo(true); return; }
   if (D.keydown(e)) return;
   if (e.key === 'Escape' && (adjust || selText)) { adjust = null; selText = null; draw(); return; }
   if (e.key === 'ArrowLeft' && cur > -1) goTo(cur - 1);
   if (e.key === 'ArrowRight' && cur < album.spreads.length - 1) goTo(cur + 1);
 });
 
-const D = createDesign({ album: () => album, cur: () => cur, save: () => save(), draw: () => draw(), info, measure, openPicker });
+const D = createDesign({ album: () => album, cur: () => cur, save: () => save(), draw: () => draw(), info, measure, openPicker, undoUi: () => undoUi() });
+// a new action starts: the change before it becomes its own undo step (a quick series of the same action stays one)
+view.addEventListener('pointerdown', e => { if (!e.target.closest('#album-undo, #album-redo')) flushHist(); }, true);
+view.addEventListener('keydown', e => { if (!(e.ctrlKey || e.metaKey)) flushHist(); }, true);
+$('#album-undo').onclick = () => undo(false);
+$('#album-redo').onclick = () => undo(true);
 await loadTemplates();
 album = (await getAlbum()) ?? null;
 if (album) {
   sizeId = album.size;
   album.cover ??= { photo: album.spreads[0]?.pages[0]?.photos[0] ?? null, texts: [] }; // albums made before covers existed
 }
+resetHist();
+syncDetails();
 
 export function showAlbum() { draw(); }
