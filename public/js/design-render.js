@@ -33,11 +33,61 @@ export function photoInner(it, r, sp) {
 }
 export const designCrop = (it, meta, aspect) => (it.adj ? adjustedCrop(meta.aspect, aspect, it.adj) : smartCrop(meta.aspect, faceBoxes(meta.faces), aspect));
 
-const shapePath = (g, it, x, y, w, h) => {
+const shapePath = (g, it, x, y, w, h, r = 0) => {
   g.beginPath();
   if (it.shape === 'oval') g.ellipse(x + w / 2, y + h / 2, w / 2, h / 2, 0, 0, Math.PI * 2);
+  else if (r > 0 && g.roundRect) g.roundRect(x, y, w, h, Math.min(r, w / 2, h / 2));
   else g.rect(x, y, w, h);
 };
+
+// ---- theme decoration: background patterns and ornament shapes ----
+function rand(seed) { let s = seed >>> 0; return () => { s = (s + 0x6d2b79f5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+export function drawPattern(g, p, sp, scale) {
+  if (!p) return;
+  const W = sp.W * scale, H = sp.H * scale, u = sp.trimH * scale;
+  g.save(); g.globalAlpha = p.opacity ?? 0.2; g.strokeStyle = g.fillStyle = p.color || '#000';
+  if (p.type === 'songket') { // diamond lattice with a dot in each diamond
+    const c = u * 0.06; g.lineWidth = Math.max(0.5, u * 0.0015);
+    g.beginPath();
+    for (let x = -H; x < W + H; x += c) { g.moveTo(x, 0); g.lineTo(x + H, H); g.moveTo(x + H, 0); g.lineTo(x, H); }
+    g.stroke();
+    for (let y = c / 2, j = 0; y < H + c; y += c / 2, j++) for (let x = (j % 2) * (c / 2); x < W + c; x += c) { g.beginPath(); g.arc(x, y, u * 0.003, 0, Math.PI * 2); g.fill(); }
+  } else if (p.type === 'floral') { // scattered five-petal flowers
+    const r = rand(7), n = Math.round((W * H) / (u * u) * 14);
+    for (let i = 0; i < n; i++) {
+      const x = r() * W, y = r() * H, s = u * (0.008 + r() * 0.01);
+      for (let k = 0; k < 5; k++) { const a = (k / 5) * Math.PI * 2 + i; g.beginPath(); g.ellipse(x + Math.cos(a) * s, y + Math.sin(a) * s, s, s * 0.55, a, 0, Math.PI * 2); g.fill(); }
+    }
+  } else if (p.type === 'marble') { // soft veins
+    const r = rand(11); g.lineWidth = Math.max(0.5, u * 0.0018);
+    for (let i = 0; i < 9; i++) {
+      g.beginPath(); let x = r() * W, y = 0; g.moveTo(x, y);
+      while (y < H) { const nx = x + (r() - 0.5) * u * 0.5, ny = y + u * (0.1 + r() * 0.15); g.quadraticCurveTo(x + (r() - 0.5) * u * 0.3, (y + ny) / 2, nx, ny); x = nx; y = ny; }
+      g.stroke();
+    }
+  } else if (p.type === 'dots') {
+    const c = u * 0.05;
+    for (let y = c / 2; y < H; y += c) for (let x = c / 2; x < W; x += c) { g.beginPath(); g.arc(x, y, u * 0.003, 0, Math.PI * 2); g.fill(); }
+  }
+  g.restore();
+}
+function drawShape(g, it, sp, scale, x, y, w, h) {
+  const u = sp.trimH * scale, lw = Math.max(0.5, (it.stroke || 0.002) * u);
+  g.strokeStyle = g.fillStyle = it.color || '#000'; g.lineWidth = lw;
+  if (it.shape === 'rect') { if (it.fill) g.fillRect(x, y, w, h); else g.strokeRect(x + lw / 2, y + lw / 2, w - lw, h - lw); }
+  else if (it.shape === 'line') g.fillRect(x, y, w, Math.max(lw, h));
+  else if (it.shape === 'circle') { g.beginPath(); g.ellipse(x + w / 2, y + h / 2, w / 2, h / 2, 0, 0, Math.PI * 2); if (it.fill) g.fill(); else g.stroke(); }
+  else if (it.shape === 'corner') { // an L with a small curl and a diamond
+    g.beginPath(); g.moveTo(x, y + h); g.lineTo(x, y); g.lineTo(x + w, y); g.stroke();
+    g.beginPath(); g.moveTo(x + w * 0.18, y + h * 0.7); g.quadraticCurveTo(x + w * 0.18, y + h * 0.18, x + w * 0.7, y + h * 0.18); g.stroke();
+    const d = Math.min(w, h) * 0.12; g.beginPath(); g.moveTo(x + w * 0.18, y + h * 0.18 - d); g.lineTo(x + w * 0.18 + d, y + h * 0.18); g.lineTo(x + w * 0.18, y + h * 0.18 + d); g.lineTo(x + w * 0.18 - d, y + h * 0.18); g.closePath(); g.fill();
+  } else if (it.shape === 'band') { // songket stripe: two rules with a row of diamonds between
+    const t = Math.max(1, h * 0.08);
+    g.fillRect(x, y, w, t); g.fillRect(x, y + h - t, w, t);
+    const s = h * 0.5, step = s * 1.4;
+    for (let cx = x + step / 2; cx < x + w; cx += step) { g.beginPath(); g.moveTo(cx, y + h / 2 - s / 2); g.lineTo(cx + s / 2, y + h / 2); g.lineTo(cx, y + h / 2 + s / 2); g.lineTo(cx - s / 2, y + h / 2); g.closePath(); g.fill(); }
+  }
+}
 
 export const designFonts = d => [...new Set(d.items.filter(i => i.kind === 'text').map(i => i.font))];
 
@@ -47,6 +97,7 @@ export async function drawDesign(ctx, sheet, scale, info, getImage, opts = {}) {
   ctx.save();
   ctx.fillStyle = design.bg || '#ffffff';
   ctx.fillRect(0, 0, Math.round(sp.W * scale), Math.round(sp.H * scale));
+  drawPattern(ctx, design.pattern, sp, scale);
   await Promise.all(designFonts(design).map(ensureFont));
   for (const it of design.items) {
     if (it.hidden || it.uid === opts.hide) continue;
@@ -62,6 +113,7 @@ export async function drawDesign(ctx, sheet, scale, info, getImage, opts = {}) {
         ctx.rotate(((it.rotate || 0) * Math.PI) / 180);
         const x = -r.w / 2 * scale, y = -r.h / 2 * scale, w = r.w * scale, h = r.h * scale;
         if (it.kind === 'image') ctx.drawImage(await bitmapOf(it.blob), x, y, w, h);
+        else if (it.kind === 'shape') drawShape(ctx, it, sp, scale, x, y, w, h);
         else await drawPhoto(ctx, it, sp, scale, { x, y, w, h }, r, info, getImage);
       }
     } finally { ctx.restore(); }
@@ -70,16 +122,16 @@ export async function drawDesign(ctx, sheet, scale, info, getImage, opts = {}) {
 }
 
 async function drawPhoto(g, it, sp, scale, box, r, info, getImage) {
-  const { x, y, w, h } = box, b = (it.border || 0) * sp.trimH * scale;
+  const { x, y, w, h } = box, b = (it.border || 0) * sp.trimH * scale, rad = (it.radius || 0) * sp.trimH * scale;
   if (it.shadow || b > 0) {
     g.save();
     if (it.shadow) { g.shadowColor = 'rgba(0,0,0,0.28)'; g.shadowBlur = Math.max(2, 0.012 * sp.trimH * scale); g.shadowOffsetY = 0.004 * sp.trimH * scale; }
-    g.fillStyle = b > 0 ? '#ffffff' : '#000000';
-    shapePath(g, it, x, y, w, h); g.fill();
+    g.fillStyle = b > 0 ? it.borderColor || '#ffffff' : '#000000';
+    shapePath(g, it, x, y, w, h, rad); g.fill();
     g.restore();
   }
   const ix = x + b, iy = y + b, iw = Math.max(1, w - 2 * b), ih = Math.max(1, h - 2 * b);
-  shapePath(g, it, ix, iy, iw, ih); g.clip();
+  shapePath(g, it, ix, iy, iw, ih, Math.max(0, rad - b)); g.clip();
   const meta = it.photo && info.get(it.photo);
   if (!meta) { g.fillStyle = '#DCDCE2'; g.fillRect(ix, iy, iw, ih); return; }
   const inner = photoInner(it, r, sp), c0 = designCrop(it, meta, inner.w / inner.h);

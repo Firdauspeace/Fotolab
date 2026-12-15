@@ -12,6 +12,11 @@ import { sizeById, pageAspect } from './core/album/geometry.js';
 import { readSketch, tidy as tidySlots } from './core/album/sketch.js';
 import { collageDesign, templateDesign, templateOf, designFromSlots, designPhotos, cloneDesign, photoItem, imageItem, textItem, photoSlots, chunkByTemplates, uid } from './core/album/design.js';
 import { BLENDS } from './core/layers.js';
+import { TEMPLATE_LIBRARY, filterTemplates } from './core/album/templates.js';
+import { STYLES } from './core/album/themes.js';
+import { perSpread } from './core/album/spreads.js';
+import { drawDesign } from './design-render.js';
+import { spreadPx } from './core/album/geometry.js';
 import { History, recipeKey } from './core/history.js';
 import { drawSheet, sheetOf, sheetSlots, cropFor, textRect } from './album-render.js';
 import { itemRect, designTextRect, photoInner, designCrop } from './design-render.js';
@@ -28,30 +33,37 @@ export const BUILTIN = [
 ];
 
 let saved = [];                         // the owner's templates
-export const allTemplates = () => [...saved, ...BUILTIN];
+export const allTemplates = () => [...saved, ...TEMPLATE_LIBRARY, ...BUILTIN];
 export async function loadTemplates() { saved = (await getAlbum('templates'))?.list ?? []; }
 const saveTemplates = () => putAlbum({ id: 'templates', list: saved });
 
 // ---- building whole albums in the free styles ----
 // moments: [[{id, aspect, score, faces (boxes)}]] in time order; A = trim aspect of the spread
-const groupsOf = n => { const k = Math.max(1, Math.ceil(n / 5)); return Array.from({ length: k }, (_, i) => Math.floor(((i + 1) * n) / k) - Math.floor((i * n) / k)); };
-export function collageSpreads(moments, A) {
+const groupsOf = (n, per = 5) => { const k = Math.max(1, Math.ceil(n / per)); return Array.from({ length: k }, (_, i) => Math.floor(((i + 1) * n) / k) - Math.floor((i * n) / k)); };
+// opts: {per (photos per spread, 0 = default), theme (album look), info (names, date, title), style (templates of this style first)}
+export function collageSpreads(moments, A, opts = {}) {
   const out = []; let seed = 1;
   for (const m of moments) {
     let i = 0;
-    for (const g of groupsOf(m.length)) { out.push({ pages: [], design: collageDesign(m.slice(i, i + g), A, seed++) }); i += g; }
+    for (const g of groupsOf(m.length, opts.per || 5)) {
+      const d = collageDesign(m.slice(i, i + g), A, seed++);
+      if (opts.theme) { d.bg = opts.theme.bg; d.pattern = opts.theme.pattern; }
+      out.push({ pages: [], design: d }); i += g;
+    }
   }
   return out;
 }
-export function templateSpreads(moments, A, templates = allTemplates()) {
+export function templateSpreads(moments, A, templates = allTemplates(), opts = {}) {
+  const pool = opts.style ? templates.filter(t => t.style === opts.style) : templates;
+  const list = pool.length ? pool : templates;
   const out = [], used = new Map();
   for (const m of moments) {
     let i = 0;
-    for (const g of chunkByTemplates(m.length, templates)) {
-      const fits = templates.filter(t => photoSlots(t) === g);
+    for (const g of chunkByTemplates(m.length, list, opts.per || 4)) {
+      const fits = list.filter(t => photoSlots(t) === g);
       const k = used.get(g) ?? 0; used.set(g, k + 1);
-      const tpl = fits.length ? fits[k % fits.length] : templates[0];
-      const d = templateDesign(tpl, m.slice(i, i + g), A); d.tpl = tpl.id;
+      const tpl = fits.length ? fits[k % fits.length] : list[0];
+      const d = templateDesign(tpl, m.slice(i, i + g), A, { info: opts.info, theme: opts.theme && tpl.style === opts.theme.style ? opts.theme : undefined }); d.tpl = tpl.id;
       out.push({ pages: [], design: d });
       i += g;
     }
@@ -101,7 +113,14 @@ export function createDesign(app) {
         <label class="outline btn-like">Dari contoh (AI)<input id="dz-sample" type="file" accept="image/*" hidden></label>
       </div>
       <p class="dim small">Lukis kotak atas kertas (gambar = kotak, teks = kotak nipis panjang, bulat = oval), ambil gambar, kemudian pilih <b>Dari sketch</b>. Contoh design dari Pinterest dibaca oleh AI Gemini.</p>
+      <div class="tpl-filters">
+        <select id="dz-f-style" aria-label="Gaya"><option value="all">Semua gaya</option><option value="mine">Template saya</option>${STYLES.map(s => `<option value="${s.id}">${s.label}</option>`).join('')}</select>
+        <select id="dz-f-n" aria-label="Bilangan gambar"><option value="0">Semua bilangan</option>${[1, 2, 3, 4, 5, 6, 7].map(n => `<option value="${n}">${n} gambar</option>`).join('')}<option value="8">8+ gambar</option></select>
+        <select id="dz-f-orient" aria-label="Orientasi"><option value="all">Semua orientasi</option><option value="landscape">Landskap</option><option value="portrait">Potret</option><option value="mix">Campur</option></select>
+      </div>
+      <p class="dim small" id="dz-tpl-count"></p>
       <div id="dz-tpl-grid" class="tpl-grid"></div>
+      <label class="outline btn-like">Import pek template (.json)<input id="dz-tpl-import" type="file" accept=".json,application/json" hidden></label>
     </section>
     <section class="dz-sec" data-t="ai">
       <p class="dim small dz-need">Pilih gaya <b>Bebas</b>, <b>Collage</b> atau <b>Template</b> dulu.</p>
@@ -162,7 +181,7 @@ export function createDesign(app) {
       c.items.unshift(...keepExtras(sp)); sp.design = c;
     } else if (style === 'template') {
       const t = tpl ?? allTemplates().find(t => photoSlots(t) === meta.length) ?? allTemplates()[0];
-      const c = templateDesign(t, meta, A(), sp.design?.style === 'collage' ? '#ffffff' : sp.design?.bg ?? '#ffffff');
+      const c = templateDesign(t, meta, A(), { bg: sp.design?.style === 'collage' ? '#ffffff' : sp.design?.bg ?? '#ffffff', info: app.album().info });
       c.tpl = t.id; c.items.unshift(...keepExtras(sp)); sp.design = c;
     } else if (style === 'free') {
       if (sp.design) { sp.design.style = 'free'; }
@@ -196,9 +215,7 @@ export function createDesign(app) {
     for (const s of panel.querySelectorAll('.dz-sec')) s.hidden = s.dataset.t !== tab;
     for (const e of panel.querySelectorAll('.dz-need')) e.hidden = !!d;
     for (const e of panel.querySelectorAll('.dz-design')) e.hidden = !d;
-    $('#album-undo').hidden = $('#album-redo').hidden = !d;
-    $('#album-undo').disabled = !(hist?.i === app.cur() && hist.h.canUndo);
-    $('#album-redo').disabled = !(hist?.i === app.cur() && hist.h.canRedo);
+    app.undoUi?.();
     if (tab === 'tpl') templateGrid();
     if (!d) return;
     if (document.activeElement !== q('#dz-bg')) q('#dz-bg').value = d.bg || '#ffffff';
@@ -211,7 +228,7 @@ export function createDesign(app) {
 
   const itemName = it => it.kind === 'photo' ? (it.photo ? lib.photos.get(it.photo)?.name ?? 'Gambar' : 'Slot kosong')
     : it.kind === 'text' ? `“${String(it.text).split('\n')[0].slice(0, 22)}”` : it.name || 'Gambar';
-  const ICON = { photo: '▣', text: 'T', image: '✦' };
+  const ICON = { photo: '▣', text: 'T', image: '✦', shape: '◇' };
   function layerList() {
     const ul = q('#dz-layers'), items = [...design().items].reverse();
     ul.replaceChildren(...items.map(it => {
@@ -240,6 +257,9 @@ export function createDesign(app) {
       <div class="seg" id="dp-shape"><button data-v="rect">Segi</button><button data-v="oval">Oval</button></div>
       <div class="dz-two"><label class="check"><input id="dp-border" type="checkbox"> Bingkai putih</label><label class="check"><input id="dp-shadow" type="checkbox"> Bayang</label></div>
       <p class="dim small">Klik dua kali gambar untuk alih crop.</p>`;
+    if (it.kind === 'shape') h += `
+      <div class="dz-colors" id="dp-colors">${['#c9a54e', '#d4a537', '#ffffff', '#1a1a1a', '#e3a6b2', '#2563eb'].map(c => `<button data-c="${c}" style="background:${c}" aria-label="${c}"></button>`).join('')}<input id="dp-color" type="color"></div>
+      <p class="dim small">Hiasan tema. Buang tanda Kunci untuk alih.</p>`;
     if (it.kind === 'text') h += `
       <textarea id="dp-text" rows="2"></textarea>
       ${fontPickerHtml('dp-font-cat', 'dp-font')}
@@ -259,7 +279,7 @@ export function createDesign(app) {
     on('#dp-shape', 'onclick', e => { const b = e.target.closest('button'); if (b) { I().shape = b.dataset.v; commit(); } });
     on('#dp-border', 'onchange', e => { I().border = e.target.checked ? 0.012 : 0; commit(); });
     on('#dp-shadow', 'onchange', e => { I().shadow = e.target.checked; commit(); });
-    on('#dp-text', 'oninput', e => { I().text = e.target.value; live(); });
+    on('#dp-text', 'oninput', e => { I().text = e.target.value; delete I().role; live(); }); // typed by hand: no longer follows the album's names / date
     on('#dp-colors', 'onclick', e => { const b = e.target.closest('button'); if (b) { I().color = b.dataset.c; commit(); } });
     on('#dp-color', 'oninput', e => { I().color = e.target.value; live(); });
     on('#dp-size', 'oninput', e => { I().size = +e.target.value / 100; syncProps(I()); live(); });
@@ -280,6 +300,7 @@ export function createDesign(app) {
       q('#dp-border').checked = (it.border || 0) > 0; q('#dp-shadow').checked = !!it.shadow;
       q('#dp-swap').textContent = it.photo ? 'Tukar gambar' : 'Pilih gambar';
     }
+    if (it.kind === 'shape') set('#dp-color', /^#[0-9a-f]{6}$/i.test(it.color) ? it.color : '#000000');
     if (it.kind === 'text') {
       set('#dp-text', it.text); set('#dp-size', Math.round(it.size * 100)); out('#dp-size', Math.round(it.size * 100));
       set('#dp-color', /^#[0-9a-f]{6}$/i.test(it.color) ? it.color : '#000000');
@@ -304,11 +325,34 @@ export function createDesign(app) {
       : s.shape === 'oval' ? `<ellipse cx="${(s.x + s.w / 2) * W}" cy="${(s.y + s.h / 2) * 100}" rx="${(s.w / 2) * W}" ry="${(s.h / 2) * 100}"/>`
         : `<rect x="${s.x * W}" y="${s.y * 100}" width="${s.w * W}" height="${s.h * 100}"/>`).join('')}</svg>`;
   };
+  // previews: themed templates drawn small with grey photo boxes (same renderer as the album), lazily
+  const previewIo = new IntersectionObserver(es => { for (const e of es) if (e.isIntersecting) { previewIo.unobserve(e.target); drawPreview(e.target); } }, { root: null, rootMargin: '200px' });
+  const previewCache = new Map();
+  async function drawPreview(cv) {
+    const t = allTemplates().find(x => x.id === cv.dataset.id); if (!t) return;
+    const size = sizeById(app.album()?.size), a = size.w / size.h, key = `${t.id}|${size.id}`;
+    const sp = { ...spreadPx(size, 12, 0) };
+    if (!previewCache.has(key)) {
+      const fake = Array.from({ length: photoSlots(t) }, (_, i) => ({ id: null, aspect: 1.5, score: -i }));
+      const d = templateDesign(t, fake, a, { info: app.album()?.info });
+      const off = new OffscreenCanvas(Math.round(sp.W), Math.round(sp.H));
+      await drawDesign(off.getContext('2d'), { sp, design: d }, 1, new Map(), async () => null);
+      previewCache.set(key, await createImageBitmap(off));
+    }
+    const bmp = previewCache.get(key);
+    cv.width = bmp.width; cv.height = bmp.height; cv.getContext('2d').drawImage(bmp, 0, 0);
+  }
+  const filters = { style: 'all', n: 0, orient: 'all' };
   function templateGrid() {
-    const cur = design()?.tpl;
-    q('#dz-tpl-grid').innerHTML = allTemplates().map(t => `<div class="tpl${t.id === cur ? ' on' : ''}" data-id="${t.id}">
-      <button class="tpl-use" title="Guna template ni">${tplSvg(t)}</button>
+    const cur = design()?.tpl, list = filterTemplates(allTemplates(), filters, A());
+    q('#dz-tpl-count').textContent = `${list.length} template · pratonton ikut saiz album ${sizeById(app.album()?.size).id.replace('x', '×')}`;
+    const grid = q('#dz-tpl-grid'), key = JSON.stringify([filters, cur, list.length, app.album()?.size, saved.length]);
+    if (grid.dataset.key === key) return;
+    grid.dataset.key = key;
+    grid.innerHTML = list.map(t => `<div class="tpl${t.id === cur ? ' on' : ''}" data-id="${t.id}">
+      <button class="tpl-use" title="Guna template ni">${t.style ? `<canvas data-id="${t.id}"></canvas>` : tplSvg(t)}</button>
       <div class="tpl-meta"><span>${escapeHtml(t.name)} · ${photoSlots(t)} gambar</span>${t.builtin ? '' : '<button class="tpl-del" title="Buang template">×</button>'}</div></div>`).join('');
+    grid.querySelectorAll('canvas').forEach(c => previewIo.observe(c));
   }
   const escapeHtml = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   async function addTemplate(t, apply = true) {
@@ -484,7 +528,7 @@ export function createDesign(app) {
     if (e.target.classList.contains('h-scale')) drag = { kind: 'scale', it, c, d0: Math.hypot(e.clientX - c.x, e.clientY - c.y) || 1 };
     else if (e.target.classList.contains('h-rot')) drag = { kind: 'rot', it, c };
     else if (pan === it.uid) drag = { kind: 'pan', it, x: e.clientX, y: e.clientY };
-    else drag = { kind: 'move', it, x: e.clientX, y: e.clientY, g };
+    else drag = { kind: 'move', it, x: e.clientX, y: e.clientY, g, orig: { x: it.x, y: it.y } };
     return true;
   }
   function pointermove(e) {
@@ -513,9 +557,14 @@ export function createDesign(app) {
     redrawSoon();
     return true;
   }
-  function pointerup() {
+  function pointerup(e) {
     if (!drag) return false;
     const d = drag; drag = null;
+    // a photo dropped on the tray of unused photos leaves the spread (its slot stays, empty)
+    if (d.kind === 'move' && d.it.kind === 'photo' && d.it.photo && e && document.elementFromPoint(e.clientX, e.clientY)?.closest('#album-tray')) {
+      Object.assign(d.it, d.orig); d.it.photo = null; delete d.it.adj; commit();
+      toast('Gambar dikeluarkan dari spread.'); return true;
+    }
     if (d.kind === 'fill') {
       if (fillRect && (fillRect.w < 0.01 || fillRect.h < 0.02)) fillRect = null;
       fillMode = false; app.draw(); if (fillRect) q('#dz-fill-prompt').focus();
@@ -543,9 +592,6 @@ export function createDesign(app) {
   }
   function keydown(e) {
     if (!design()) return false;
-    const mod = e.ctrlKey || e.metaKey;
-    if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); undoRedo(e.shiftKey); return true; }
-    if (mod && e.key.toLowerCase() === 'y') { e.preventDefault(); undoRedo(true); return true; }
     if (e.key === 'Escape' && (sel || pan || fillMode || fillRect)) { sel = null; pan = null; fillMode = false; fillRect = null; app.draw(); return true; }
     const it = selItem(); if (!it) return false;
     if (e.key === 'Delete' || e.key === 'Backspace') { remove(); return true; }
@@ -607,6 +653,19 @@ export function createDesign(app) {
   };
   q('#dz-sketch').onchange = e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) fromSketch(f).catch(err => toast(String(err.message || err), { error: true })); };
   q('#dz-sample').onchange = e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) fromSample(f).catch(err => toast(String(err.message || err), { error: true })); };
+  for (const [id, k] of [['#dz-f-style', 'style'], ['#dz-f-n', 'n'], ['#dz-f-orient', 'orient']]) q(id).onchange = e => { filters[k] = k === 'n' ? +e.target.value : e.target.value; templateGrid(); };
+  // a template pack: {templates: [{name, slots: [{x, y, w, h, kind, shape, role?}], style?, colour?}]}
+  q('#dz-tpl-import').onchange = async e => {
+    const f = e.target.files?.[0]; e.target.value = ''; if (!f) return;
+    try {
+      const data = JSON.parse(await f.text()), list = Array.isArray(data) ? data : data.templates;
+      const ok = (list || []).filter(t => Array.isArray(t.slots) && t.slots.length && t.slots.every(s => [s.x, s.y, s.w, s.h].every(Number.isFinite)));
+      if (!ok.length) throw new Error('Tiada template yang sah dalam fail ni.');
+      for (const t of ok.reverse()) saved.unshift({ ...t, id: `t${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`, builtin: false, name: String(t.name || 'Template') });
+      await saveTemplates(); refresh();
+      toast(`${ok.length} template ditambah.`);
+    } catch (err) { toast(`${f.name}: ${err.message}`, { error: true }); }
+  };
   q('#dz-tpl-grid').onclick = async e => {
     const card = e.target.closest('.tpl'); if (!card) return;
     if (e.target.closest('.tpl-del')) { saved = saved.filter(t => t.id !== card.dataset.id); await saveTemplates(); refresh(); return; }
@@ -615,11 +674,32 @@ export function createDesign(app) {
   q('#dz-gen-bg').onclick = genBackground;
   q('#dz-fill-mode').onclick = () => { fillMode = true; fillRect = null; sel = null; pan = null; app.draw(); };
   q('#dz-fill-go').onclick = aiFill;
-  $('#album-undo').onclick = () => undoRedo(false);
-  $('#album-redo').onclick = () => undoRedo(true);
   loadModels();
 
+  // a photo from the tray dropped on the spread: into the photo layer under the pointer, or as a new layer there
+  function dropPhoto(id, e) {
+    const d = design(); if (!d) return false;
+    const el = document.elementFromPoint(e.clientX, e.clientY)?.closest('.ditem.k-photo');
+    const it = el && d.items.find(i => i.uid === el.dataset.uid);
+    if (it) { it.photo = id; delete it.adj; it.hidden = false; sel = it.uid; }
+    else {
+      const p = toTrim(e, geo()), a = A(), asp = lib.photos.get(id)?.aspect || 1.5, h = 0.32, w = (h * asp) / a;
+      const n = photoItem(id, { x: Math.max(0, Math.min(1 - w, p.x - w / 2)), y: Math.max(0, Math.min(1 - h, p.y - h / 2)), w, h }, { border: d.style === 'collage' ? 0.012 : 0, shadow: d.style === 'collage' });
+      d.items.push(n); sel = n.uid;
+    }
+    commit(); return true;
+  }
+  // "Set semula": the same style (and template) laid out again with the photos the spread has now
+  function restyle() {
+    const d = design(); if (!d) return false;
+    if (d.style === 'collage') setStyle('collage');
+    else if (d.style === 'template') setStyle('template', allTemplates().find(t => t.id === d.tpl) ?? null);
+    else { toast('Spread Bebas tiada susunan asal. Pilih Collage atau Template.'); return true; }
+    return true;
+  }
+
   return {
+    dropPhoto, restyle,
     active: () => !!design(),
     refresh, overlays, pointerdown, pointermove, pointerup, dblclick, wheel, keydown,
     reset() { sel = null; pan = null; drag = null; fillMode = false; fillRect = null; resetHistory(); },

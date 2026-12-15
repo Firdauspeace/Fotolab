@@ -3,10 +3,13 @@
 // Items, bottom first:
 //   photo: {kind, uid, photo (id | null = empty slot), x, y, w, h, rotate, shape: 'rect'|'oval', adj?, border, shadow, score?}
 //   image: {kind, uid, blob, name, x, y, w, h, rotate}           (AI background, PNG ornament, AI fill patch)
-//   text:  {kind, uid, text, font, color, size (of trim height), x, y (centre), rotate}
+//   text:  {kind, uid, text, font, color, size (of trim height), x, y (centre), rotate, role? ('names'|'date'|'title')}
+//   shape: {kind, uid, shape: 'rect'|'line'|'circle'|'corner'|'band', x, y, w, h, color, stroke?, fill?, theme?} (ornaments)
+// Photos may carry borderColor and radius (theme frames). The design may carry pattern {type, color, opacity} and theme {style, colour}.
 // Every item also has opacity, blend and hidden.
 import { collage } from './collage.js';
 import { tidy as tidySlots } from './sketch.js';
+import { themeOf, ornaments } from './themes.js';
 
 let n = 0;
 export const uid = () => `d${Date.now().toString(36)}${(n++).toString(36)}${Math.random().toString(36).slice(2, 6)}`;
@@ -43,14 +46,53 @@ export function assignSlots(slots, photos, A) {
   return { ids: out, extra: left.map(p => p.id) };
 }
 
-// tpl: {aspect, slots: [{x, y, w, h, kind, shape}]}. Extra photos stay in the spread as hidden layers.
-export function templateDesign(tpl, photos, A, bg = '#ffffff') {
+// Words for text slots with a role, from the album's details (names of the couple, date, title).
+export const ROLE_TEXT = { names: 'Nama & Nama', date: 'Tarikh majlis', title: 'Raikan Cinta' };
+export const roleText = (role, info = {}) => (info[role] || '').trim() || ROLE_TEXT[role] || 'Tulis di sini';
+const ROLE_FONT = { names: 'names', title: 'title', date: 'small' };
+
+// Photo frame + text look of a theme, for one item.
+function framed(item, theme) {
+  return { ...item, border: theme.frame.border, borderColor: theme.frame.color, shadow: theme.frame.shadow, radius: theme.frame.radius };
+}
+function themedText(slot, theme, info) {
+  const size = slot.role === 'names' ? Math.min(0.11, slot.h * 0.6) : slot.role === 'title' ? Math.min(0.06, slot.h * 0.75) : Math.min(0.04, slot.h * 0.7);
+  return textItem({ text: roleText(slot.role, info), role: slot.role, font: theme.fonts[ROLE_FONT[slot.role]] ?? theme.fonts.small,
+    color: theme.ink, size, x: slot.x + slot.w / 2, y: slot.y + slot.h / 2 });
+}
+const decor = (theme, A, items) => {
+  const out = ornaments(theme, A).map(o => ({ ...o, uid: uid(), theme: true }));
+  const names = items.find(i => i.kind === 'text' && i.role === 'names');
+  if (theme.ornaments.includes('underline') && names) out.push({ kind: 'shape', shape: 'line', uid: uid(), theme: true, locked: true, hidden: false, rotate: 0, opacity: 0.5, blend: 'normal',
+    color: theme.ink, x: names.x - 0.07, y: names.y + names.size * 0.9, w: 0.14, h: 0.004, name: 'Garis' });
+  return out;
+};
+
+// tpl: {slots: [{x, y, w, h, kind, shape, role?, rotate?}], style?, colour?}. Extra photos stay in the spread as hidden layers.
+// opts: {bg, info: {names, date, title}, theme} (a string = bg, as before). Templates with a style bring its look.
+export function templateDesign(tpl, photos, A, opts = {}) {
+  if (typeof opts === 'string') opts = { bg: opts };
   const { ids, extra } = assignSlots(tpl.slots, photos, A);
+  const theme = opts.theme ?? (tpl.style ? themeOf(tpl.style, tpl.colour ?? 0) : null);
   const items = tpl.slots.map((s, i) => s.kind === 'text'
-    ? textItem({ text: 'Tulis di sini', font: 'serif', size: Math.min(0.12, s.h * 0.75), x: s.x + s.w / 2, y: s.y + s.h / 2 })
-    : photoItem(ids[i], { x: s.x, y: s.y, w: s.w, h: s.h }, { shape: s.shape || 'rect' }));
+    ? (theme && s.role ? themedText(s, theme, opts.info) : textItem({ text: s.role ? roleText(s.role, opts.info) : 'Tulis di sini', role: s.role, font: 'serif', size: Math.min(0.12, s.h * 0.75), x: s.x + s.w / 2, y: s.y + s.h / 2 }))
+    : (theme ? framed : x => x)(photoItem(ids[i], { x: s.x, y: s.y, w: s.w, h: s.h, rotate: s.rotate || 0 }, { shape: s.shape || 'rect' }), theme));
   extra.forEach((id, k) => items.push(photoItem(id, { x: 0.4 + k * 0.01, y: 0.35, w: 0.2, h: 0.3 }, { hidden: true })));
-  return { style: 'template', tpl: tpl.id ?? null, bg, items };
+  const d = { style: 'template', tpl: tpl.id ?? null, bg: theme?.bg ?? opts.bg ?? '#ffffff', items };
+  if (theme) { d.theme = { style: theme.style, colour: theme.colour }; d.pattern = theme.pattern; d.items = [...decor(theme, A, items), ...items]; }
+  return d;
+}
+
+// Put a theme on an existing spread: background, pattern, ornaments, frames, text fonts and colours. Photos stay put.
+export function applyTheme(design, theme, A) {
+  const items = design.items.filter(i => !i.theme).map(i => i.kind === 'photo' ? framed(i, theme)
+    : i.kind === 'text' ? { ...i, color: theme.ink, font: i.role ? theme.fonts[ROLE_FONT[i.role]] ?? i.font : i.font } : i);
+  return { ...design, bg: theme.bg, pattern: theme.pattern, theme: { style: theme.style, colour: theme.colour }, items: [...decor(theme, A, items), ...items] };
+}
+
+// The couple's names / date / title changed: every text that still has its role follows.
+export function fillRoles(design, info) {
+  return { ...design, items: design.items.map(i => (i.kind === 'text' && i.role ? { ...i, text: roleText(i.role, info) } : i)) };
 }
 
 // A spread's layout saved as a reusable template (photo and text boxes only).
@@ -63,14 +105,14 @@ export function templateOf(design, A) {
 export const photoSlots = tpl => tpl.slots.filter(s => s.kind !== 'text').length;
 
 // Split n photos into groups that fit the templates (each group = one spread): the closest count, about 4 per spread.
-export function chunkByTemplates(nPhotos, templates) {
+export function chunkByTemplates(nPhotos, templates, per = 4) {
   const counts = [...new Set(templates.map(photoSlots).filter(c => c > 0))].sort((a, b) => a - b);
   if (!counts.length) return [];
   const out = [];
   let left = nPhotos;
   while (left > 0) {
     const fits = counts.filter(c => c <= left);
-    const c = fits.length ? fits.reduce((b, x) => (Math.abs(x - 4) < Math.abs(b - 4) ? x : b)) : counts[0];
+    const c = fits.length ? fits.reduce((b, x) => (Math.abs(x - per) < Math.abs(b - per) ? x : b)) : counts[0];
     out.push(Math.min(c, left)); left -= c;
   }
   return out;
@@ -87,4 +129,4 @@ export function designFromSlots(slots, texts, sp) {
 }
 
 // Deep copy that keeps Blob references (for undo snapshots).
-export const cloneDesign = d => ({ ...d, items: d.items.map(i => ({ ...i, adj: i.adj ? { ...i.adj } : undefined })) });
+export const cloneDesign = d => ({ ...d, pattern: d.pattern ? { ...d.pattern } : d.pattern, items: d.items.map(i => ({ ...i, adj: i.adj ? { ...i.adj } : undefined })) });

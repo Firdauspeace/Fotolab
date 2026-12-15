@@ -14,7 +14,12 @@ import { layersKey } from './core/layers.js';
 import { injectFontPreviews, fontPickerHtml, wireFontCats } from './font-load.js';
 import { frameAspect, mapFaces } from './core/frame.js';
 import { createDesign, collageSpreads, templateSpreads, loadTemplates } from './album-design.js';
-import { recipeKey as designKey } from './core/history.js';
+import { recipeKey as designKey, History } from './core/history.js';
+import { STYLES, THEMES } from './core/album/themes.js';
+import { applyTheme, fillRoles, photoItem } from './core/album/design.js';
+import { duplicateSpread, removeSpread, moveSpread, addBlankSpread, usedPhotos, pickBest, perSpread, mergeLocked, respace, lookTheme, FRAMES, SPACING } from './core/album/spreads.js';
+import { TEMPLATE_LIBRARY } from './core/album/templates.js';
+import { pickTemplate } from './core/album/layout.js';
 
 const view = $('#view-album');
 view.innerHTML = `
@@ -34,6 +39,27 @@ view.innerHTML = `
         <button data-v="kemas" class="on">Kemas</button><button data-v="collage">Collage</button><button data-v="template">Template</button>
       </div>
       <p class="dim small" id="album-style-hint"></p></div>
+    <details class="field album-more" id="album-details" open>
+      <summary class="label">Butiran & tema album</summary>
+      <label class="field"><span class="label">Nama pasangan</span><input id="album-names" type="text" placeholder="Aisyah & Hakim" maxlength="60"></label>
+      <div class="two-in"><label class="field"><span class="label">Tarikh majlis</span><input id="album-date" type="text" placeholder="12 . 12 . 2026" maxlength="40"></label>
+      <label class="field"><span class="label">Tajuk</span><input id="album-title" type="text" placeholder="Raikan Cinta" maxlength="40"></label></div>
+      <label class="field"><span class="label">Tema</span><select id="album-theme"><option value="">Tiada (warna template)</option>${STYLES.map(s => THEMES[s.id].colours.map((c, i) => `<option value="${s.id}:${i}">${s.label} · ${c.name}</option>`).join('')).join('')}</select></label>
+      <div class="two-in">
+        <label class="field"><span class="label">Bingkai</span><select id="album-frame"><option value="">Ikut tema</option><option value="none">Tiada</option><option value="thin">Putih nipis</option><option value="thick">Putih tebal</option><option value="gold">Emas</option><option value="black">Hitam</option></select></label>
+        <label class="field"><span class="label">Jarak</span><select id="album-spacing"><option value="sederhana">Sederhana</option><option value="rapat">Rapat</option><option value="lapang">Lapang</option></select></label>
+      </div>
+      <div class="two-in">
+        <label class="field"><span class="label">Corak latar</span><select id="album-pattern"><option value="">Ikut tema</option><option value="none">Tiada</option><option value="songket">Songket</option><option value="floral">Bunga</option><option value="marble">Marmar</option><option value="dots">Titik</option></select></label>
+        <label class="field"><span class="label">Warna latar</span><input id="album-bg" type="color" value="#ffffff"></label>
+      </div>
+      <button id="album-theme-all" class="outline">Guna pada semua spread</button>
+      <div class="two-in">
+        <label class="field"><span class="label">Bilangan gambar</span><input id="album-count" type="number" min="0" step="1" placeholder="Semua"></label>
+        <label class="field"><span class="label">Bilangan spread</span><input id="album-spreads" type="number" min="0" step="1" placeholder="Auto"></label>
+      </div>
+      <p class="dim small">Bilangan gambar: yang terbaik (bintang, tajam, muka jelas) dipilih. Gambar 5 bintang dan yang dilindungi sentiasa masuk.</p>
+    </details>
     <button id="album-build" class="primary big">Susun auto</button>
     <p id="album-info" class="dim"></p>
     <div id="album-text-panel" class="field tool-panel" hidden>
@@ -65,8 +91,15 @@ view.innerHTML = `
         <button id="album-prev" class="outline icon" aria-label="Spread sebelum">‹</button>
         <span id="album-pos"></span>
         <button id="album-next" class="outline icon" aria-label="Spread seterusnya">›</button>
-        <button id="album-undo" class="outline icon" title="Undo (Ctrl+Z)" hidden>↶</button>
-        <button id="album-redo" class="outline icon" title="Redo (Ctrl+Y)" hidden>↷</button>
+        <button id="album-undo" class="outline icon" title="Undo (Ctrl+Z)">↶</button>
+        <button id="album-redo" class="outline icon" title="Redo (Ctrl+Y)">↷</button>
+        <span class="sp-tools" id="sp-tools">
+          <button id="sp-left" class="outline icon" title="Alih spread ke kiri">◀</button><button id="sp-right" class="outline icon" title="Alih spread ke kanan">▶</button>
+          <button id="sp-dup" class="outline" title="Salin spread ni">Salin</button><button id="sp-add" class="outline" title="Tambah spread kosong selepas ni">+ Spread</button>
+          <button id="sp-lock" class="outline icon" title="Kunci spread: tak berubah bila Susun semula">🔒</button>
+          <button id="sp-reset" class="outline" title="Susun semula spread ni sahaja">Set semula</button>
+          <button id="sp-del" class="danger icon" title="Buang spread">✕</button>
+        </span>
         <span class="grow"></span>
         <span class="dim small" id="album-hint">Seret gambar ke gambar lain untuk tukar tempat</span>
       </div>
@@ -74,6 +107,7 @@ view.innerHTML = `
         <div id="album-stage" class="album-stage"><canvas id="album-canvas"></canvas></div>
       </div>
       <div id="album-strip" class="album-strip"></div>
+      <div class="album-tray-wrap"><span class="dim small" id="album-tray-label">Gambar belum guna: seret ke spread. Seret gambar dari spread ke sini untuk buang.</span><div id="album-tray" class="album-tray"></div></div>
       <div id="album-picker" class="album-picker" hidden><div class="picker-head"><b id="album-picker-title">Pilih gambar cover</b><button id="album-picker-close" class="outline">Tutup</button></div><div class="picker-grid"></div></div>
     </div>
   </main>`;
