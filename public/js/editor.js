@@ -3,7 +3,7 @@ import { detectionPanel, assistantPanel, wireDetection, loadAssistants } from '.
 import { icon } from './icons.js';
 import { sendFill } from './ai-client.js';
 import { getPhoto } from './store.js';
-import { decode, renderRecipe } from './render-browser.js';
+import { decode, renderRecipe, orientImage } from './render-browser.js';
 import { maskBounds, cropBox } from './core/fillgeo.js';
 import { detectFaces } from './faces.js';
 import { setRecipe, photos } from './library.js';
@@ -43,6 +43,7 @@ const html = `
     <section class="ed-panel" id="panel-compose" hidden>
       <div class="step"><span class="st">Nisbah</span>
         <div class="ratios" id="ed-ratios">${RATIOS.map(([l]) => `<button data-r="${l}">${l}</button>`).join('')}</div></div>
+      <div class="two"><button id="ed-turn-left" class="outline" title="Putar 90° lawan jam">⟲ Putar kiri</button><button id="ed-turn-right" class="outline" title="Putar 90° ikut jam">Putar kanan ⟳</button></div>
       <label class="slider"><span>Luruskan <output id="ed-rotate-out">0°</output></span><input id="ed-rotate" type="range" min="-10" max="10" step="0.5" value="0"></label>
       <div class="seg" role="group" aria-label="Cara">
         <button id="ed-mode-crop" class="on">Crop</button><button id="ed-mode-expand">Luaskan guna AI</button>
@@ -112,11 +113,13 @@ export async function openEditor(id) {
   const s = Math.min(1, PREVIEW / Math.max(full.width, full.height));
   const preview = await createImageBitmap(full, { resizeWidth: Math.round(full.width * s), resizeHeight: Math.round(full.height * s), resizeQuality: 'high' });
   if (ed.dataset.photo !== id) { full.close(); preview.close(); return; }
-  st = { id, full, preview, recipe: clone(p.recipe), pending: null, pendingExpand: null, erase: false, seq: 0, before: false, tab: 'develop', aspect: preview.width / preview.height };
+  const o = p.recipe.orient || 0; // turned 90/180/270: the editor works on the turned picture
+  st = { id, srcFull: full, srcPreview: preview, full: await orientImage(full, o), preview: await orientImage(preview, o), recipe: clone(p.recipe), pending: null, pendingExpand: null, erase: false, seq: 0, before: false, tab: 'develop' };
+  st.aspect = st.preview.width / st.preview.height; st.orientNow = o;
   st.hist = new History(clone(st.recipe));
   initCompose();
   const cv = $('#ed-canvas'), ov = $('#ed-overlay');
-  cv.width = ov.width = preview.width; cv.height = ov.height = preview.height;
+  cv.width = ov.width = st.preview.width; cv.height = ov.height = st.preview.height;
   const ps = $('#ed-preset');
   ps.replaceChildren(new Option('Tiada preset', ''), ...presets.map(x => new Option(x.name, x.id)));
   ps.value = presets.some(x => x.id === st.recipe.presetId) ? st.recipe.presetId : '';
@@ -222,7 +225,9 @@ function undoUi() {
 async function restore(snap) {
   if (!snap || !st) return;
   st.pending = null; st.pendingExpand = null; st.lmask = null;
-  st.recipe = { ...clone(snap), faces: st.recipe.faces };
+  const turned = (snap.orient || 0) !== (st.recipe.orient || 0);
+  st.recipe = { ...clone(snap), faces: turned ? snap.faces ?? null : st.recipe.faces };
+  if (turned) { await applyOrient(); st.faceReady = findFaces(); }
   refreshControls(); undoUi();
   await redevelop(st);
   await draw();
@@ -355,6 +360,34 @@ async function changePhoto(id) {
   switching = true;
   try { await openEditor(id); } finally { switching = false; }
 }
+// Putar 90°: the picture turns, so crop, AI fills and found faces (all in picture coordinates) start again.
+async function turn(d) {
+  if (!st) return;
+  const r = st.recipe;
+  if ((r.fills?.length || r.expand) && !confirm('Putar akan buang AI Fill dan Luaskan pada gambar ni (boleh Undo). Teruskan?')) return;
+  const mine = st, o = (((r.orient || 0) + d) % 360 + 360) % 360;
+  st.recipe = { ...r, orient: o || undefined, frame: null, expand: null, fills: [], faces: null };
+  st.pending = null; st.pendingExpand = null;
+  if (!(await applyOrient(mine))) return;
+  initCompose(); composeUi(); renderFills(); clearOverlay();
+  await draw(); await save();
+  st.faceReady = findFaces();
+}
+// rebuild the working pictures for st.recipe.orient (after a turn, or an undo across one)
+async function applyOrient(mine = st) {
+  const o = st.recipe.orient || 0;
+  if (st.orientNow === o && st.full) return true;
+  const full = await orientImage(st.srcFull, o), base = await orientImage(st.srcPreview, o);
+  if (st !== mine) return false;
+  for (const b of new Set([st.full, st.preview, st.basePreview])) if (b !== st.srcFull && b !== st.srcPreview) b?.close?.();
+  st.full = full; st.basePreview = st.preview = base; st.aspect = base.width / base.height; st.orientNow = o;
+  await redevelop(st);
+  const cv = $('#ed-canvas'), ov = $('#ed-overlay');
+  cv.width = ov.width = st.preview.width; cv.height = ov.height = st.preview.height;
+  $('#dimensions').textContent = st.full.width + ' × ' + st.full.height + ' px';
+  return true;
+}
+
 // A preset of your own picked in the Warna tab: only its setting groups change.
 async function applySnippet(snip) {
   if (!st) return;
@@ -378,7 +411,9 @@ function close() {
   $('#nav-editor').classList.remove('on');
   $('#nav-photos').classList.add('on');
   $('#view-title').textContent = 'Gambar';
-  st.closed = true; st.full.close(); st.preview.close(); if (st.basePreview && st.basePreview !== st.preview) st.basePreview.close(); st = null;
+  st.closed = true;
+  for (const b of new Set([st.full, st.preview, st.basePreview, st.srcFull, st.srcPreview])) b?.close?.();
+  st = null;
   $('#editor').hidden = true; $('#editor').innerHTML = '';
   document.removeEventListener('keydown', onKey); document.removeEventListener('keyup', onKeyUp);
   return true;
@@ -610,6 +645,8 @@ function wireCompose() {
   $('#ed-pos').oninput = () => { st.compose.pos = +$('#ed-pos').value / 100; applyCompose(); };
   $('#ed-expand-gen').onclick = generateExpand;
   const rotated = debounce(() => { if (st) { draw(); save(); } }, 80);
+  $('#ed-turn-left').onclick = () => turn(-90);
+  $('#ed-turn-right').onclick = () => turn(90);
   $('#ed-rotate').oninput = () => { st.recipe.rotate = +$('#ed-rotate').value || 0; $('#ed-rotate-out').textContent = `${st.recipe.rotate}°`; rotated(); };
   $('#ed-expand-retry').onclick = () => { st.pendingExpand = null; generateExpand(); };
   $('#ed-expand-cancel').onclick = () => { st.pendingExpand = null; composeUi(); draw(); };

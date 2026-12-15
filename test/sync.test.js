@@ -16,7 +16,7 @@ const tgt = {
 };
 
 test('groups and defaults', () => {
-  assert.deepEqual(GROUPS.map(g => g.id), ['light', 'wb', 'color', 'detail', 'look', 'skin', 'crop', 'layers']);
+  assert.deepEqual(GROUPS.map(g => g.id), ['light', 'wb', 'color', 'detail', 'lens', 'look', 'skin', 'crop', 'layers']);
   assert.deepEqual(DEFAULT_GROUPS, ['light', 'wb', 'color', 'detail', 'look']);
 });
 

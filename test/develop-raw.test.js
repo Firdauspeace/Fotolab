@@ -13,7 +13,7 @@ const lin = (...vals) => Float32Array.from(vals);
 
 test('defaults are all zero and detected', () => {
   assert.ok(Object.values(DEVELOP_DEFAULTS).every(v => v === 0));
-  assert.equal(Object.keys(DEVELOP_DEFAULTS).length, 12);
+  assert.equal(Object.keys(DEVELOP_DEFAULTS).length, 14);
   assert.ok(isDefaultDevelop(undefined));
   assert.ok(isDefaultDevelop({}));
   assert.ok(isDefaultDevelop(D()));

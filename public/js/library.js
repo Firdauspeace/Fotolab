@@ -11,7 +11,7 @@ import { chooseImports, isRaw, rawErrorText } from './core/rawfiles.js';
 import { developRaw } from './raw.js';
 
 export const photos = new Map(); // id -> {id, name, recipe, thumb, time, aspect, lastModified, added}
-const meta = p => ({ id: p.id, name: p.name, recipe: p.recipe, thumb: p.thumb, time: p.time, aspect: p.aspect, faces: p.faces, pick: p.pick, rating: p.rating, protect: p.protect, cull: p.cull, lastModified: p.lastModified, added: p.added, raw: p.raw, meta: p.meta, source: p.source, w: p.w, h: p.h });
+const meta = p => ({ id: p.id, name: p.name, recipe: p.recipe, thumb: p.thumb, time: p.time, aspect: p.aspect, faces: p.faces, pick: p.pick, facesOrient: p.facesOrient, rating: p.rating, protect: p.protect, cull: p.cull, lastModified: p.lastModified, added: p.added, raw: p.raw, meta: p.meta, source: p.source, w: p.w, h: p.h });
 export const selected = new Set();
 let order = [], anchor = null;
 const THUMB = 480;

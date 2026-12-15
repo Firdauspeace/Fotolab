@@ -4,11 +4,13 @@ import { $ } from './ui.js';
 import { icon } from './icons.js';
 import { DEVELOP_DEFAULTS, downscaleLinear, isDefaultDevelop } from './core/develop-raw.js';
 import { loadLinear, developBitmap } from './raw-source.js';
+import { orientImage } from './render-browser.js';
 
 export const SLIDERS = [
   ['Cahaya', [['exposure', 'Exposure', -5, 5, 0.05], ['contrast', 'Contrast'], ['highlights', 'Highlights'], ['shadows', 'Shadows'], ['whites', 'Whites'], ['blacks', 'Blacks']]],
   ['Warna', [['temp', 'Temp'], ['tint', 'Tint'], ['vibrance', 'Vibrance'], ['saturation', 'Saturation']]],
   ['Detail', [['sharpen', 'Sharpening', 0, 100], ['noise', 'Noise', 0, 100]]],
+  ['Lensa', [['distortion', 'Herotan (lengkung)'], ['vignette', 'Bucu gelap']]],
 ];
 const ALL = SLIDERS.flatMap(([, s]) => s);
 const fmt = (k, v) => (k === 'exposure' ? `${v > 0 ? '+' : ''}${Number(v).toFixed(2)}` : `${v > 0 ? '+' : ''}${v}`);
@@ -62,7 +64,8 @@ export async function loadDevelopSource(st, p, PREVIEW, draw) {
 export async function redevelop(st) {
   if (!st.lin) return;
   const my = st.devSeq = (st.devSeq || 0) + 1;
-  const bmp = await developBitmap(st.lin, st.recipe.develop, 0, st.fullW);
+  let bmp = await developBitmap(st.lin, st.recipe.develop, 0, st.fullW);
+  if (st.recipe.orient) { const t = await orientImage(bmp, st.recipe.orient); bmp.close(); bmp = t; }
   if (st.closed || my !== st.devSeq) { bmp.close(); return; }
   if (st.preview !== st.basePreview) st.preview.close?.();
   st.preview = bmp;

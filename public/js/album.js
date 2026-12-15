@@ -20,6 +20,8 @@ import { applyTheme, fillRoles, photoItem } from './core/album/design.js';
 import { duplicateSpread, removeSpread, moveSpread, addBlankSpread, usedPhotos, pickBest, perSpread, mergeLocked, respace, lookTheme, FRAMES, SPACING } from './core/album/spreads.js';
 import { TEMPLATE_LIBRARY } from './core/album/templates.js';
 import { pickTemplate } from './core/album/layout.js';
+import { orientedAspect } from './core/lens.js';
+import { orientImage } from './render-browser.js';
 import { openAlbumExport, drawGuides } from './album-print.js';
 
 const view = $('#view-album');
@@ -119,7 +121,8 @@ const size = () => sizeById(album?.size ?? sizeId);
 
 // ---- photo info and preview images ----
 // aspect and faces as the photo looks after its Komposisi (crop / expansion)
-const shape = p => ({ aspect: frameAspect(p.aspect || 1.5, p.recipe.frame), faces: mapFaces(p.recipe.faces ?? p.faces ?? [], p.recipe.frame) });
+const albumFaces = p => p.recipe.faces ?? ((p.facesOrient || 0) === (p.recipe.orient || 0) ? p.faces : null) ?? [];
+const shape = p => ({ aspect: frameAspect(orientedAspect(p.aspect || 1.5, p.recipe.orient), p.recipe.frame), faces: mapFaces(albumFaces(p), p.recipe.frame) });
 const info = () => new Map([...lib.photos.values()].map(p => [p.id, shape(p)]));
 const previews = new Map(); // key -> Promise<canvas>, oldest first
 const MAX_PREVIEWS = 150;    // ~0.6 MB each
@@ -381,12 +384,12 @@ const save = () => {
 let faceDetectionBroken = false;
 async function analyse(id) {
   const p = await lib.ensureMeta(id);
-  const bmp = await createImageBitmap(p.thumb);
+  const bmp = await orientImage(await createImageBitmap(p.thumb), p.recipe.orient);
   try {
-    if (!p.recipe.faces && !p.faces && !faceDetectionBroken) {
+    if (!p.recipe.faces && !(p.faces && (p.facesOrient || 0) === (p.recipe.orient || 0)) && !faceDetectionBroken) {
       try {
-        p.faces = await detectFaces(bmp);
-        const full = await getPhoto(id); full.faces = p.faces; await putPhoto(full);
+        p.faces = await detectFaces(bmp); p.facesOrient = p.recipe.orient || 0;
+        const full = await getPhoto(id); full.faces = p.faces; full.facesOrient = p.facesOrient; await putPhoto(full);
       } catch (e) { faceDetectionBroken = true; console.warn('face detection off:', e); }
     }
     const c = new OffscreenCanvas(bmp.width, bmp.height), g = c.getContext('2d', { willReadFrequently: true });
@@ -545,7 +548,7 @@ $('#album-stage').addEventListener('wheel', e => {
 }, { passive: false });
 
 // ---- print: guides, checks, export ----
-const pixels = id => { const p = lib.photos.get(id); if (!p?.w) return null; const f = p.recipe.frame; return { w: p.w * (f?.w ?? 1), h: p.h * (f?.h ?? 1) }; };
+const pixels = id => { const p = lib.photos.get(id); if (!p?.w) return null; const f = p.recipe.frame, t = (p.recipe.orient || 0) % 180; return { w: (t ? p.h : p.w) * (f?.w ?? 1), h: (t ? p.w : p.h) * (f?.h ?? 1) }; };
 const photoName = id => lib.photos.get(id)?.name ?? id;
 let guides = localStorage.getItem('fotolab.printGuides') === '1';
 async function exportAlbum() {

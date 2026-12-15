@@ -3,6 +3,7 @@ import { $, toast, progress } from './ui.js';
 import { photos, setRecipes } from './library.js';
 import { renderRecipe } from './render-browser.js';
 import { detectFaces } from './faces.js';
+import { orientImage } from './render-browser.js';
 
 const PREVIEW_N = 6, PREVIEW_PX = 220;
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
@@ -29,7 +30,7 @@ async function draw(canvas, rec, recipe) {
 export async function ensureFaces(id) {
   const p = photos.get(id);
   if (p.recipe.faces) return p.recipe.faces;
-  const bmp = await createImageBitmap(p.thumb);
+  const bmp = await orientImage(await createImageBitmap(p.thumb), p.recipe.orient);
   try { return (p.recipe = { ...p.recipe, faces: await detectFaces(bmp) }).faces; }
   catch (e) { console.warn('faces', e); return []; } finally { bmp.close(); }
 }

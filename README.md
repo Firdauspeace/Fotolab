@@ -46,6 +46,8 @@ Guna Chrome atau Edge: kedua-duanya boleh simpan export terus ke folder yang awa
 | Retouch seorang sahaja (gambar berkumpulan) | Tab **Kulit**: setiap muka bernombor atas gambar. Klik muka (atau butang **Muka 2**) dan laras slider untuk orang tu sahaja. Buang tanda **Retouch muka ni** untuk biar muka tu asli. **Ikut tetapan semua muka** untuk kembali |
 | Crop semula | Dalam editor, tab **Komposisi**: pilih nisbah (1:1, 4:5, 2:3, 3:2, 16:9), mod **Crop**. Seret kotak untuk alih, slider **Saiz** untuk zoom, **Crop auto** untuk mula semula |
 | Luruskan gambar senget | Tab **Komposisi**, slider **Luruskan** (−10° hingga +10°). Gambar dibesarkan sikit supaya tiada bucu kosong |
+| Putar 90° | Tab **Crop / Komposisi**: **⟲ Putar kiri** / **Putar kanan ⟳**. Crop, AI Fill dan muka dikesan semula (boleh Undo) |
+| Lens correction | Tab **Develop**, kumpulan **Lensa**: *Herotan (lengkung)* (+ untuk betulkan garisan melengkung keluar dari lensa lebar, − untuk melengkung ke dalam) dan *Bucu gelap* (+ cerahkan bucu yang gelap, − gelapkan bucu untuk kesan vignette). Laras sendiri: app tiada profil lensa. Boleh disalin ke gambar lain guna **Sync…** (kumpulan Lensa) |
 | Luaskan guna AI | Tab **Komposisi**, mod **Luaskan guna AI**: pilih nisbah, seret gambar dalam kanvas, prompt tak wajib, **Generate**, lepas tu **Terima** / **Cuba lagi** / **Batal** |
 | Generative fill | Dalam editor, tab **AI Fill**: conteng, tulis prompt, pilih AI, **Generate**, lepas tu **Terima** / **Cuba lagi** / **Batal** |
 | Layer (gabung gambar, PNG, teks) | Tab **Layer**: **+ Gambar / PNG** atau **+ Teks** (50 font). Setiap layer ada opacity, blend (Multiply, Screen, Overlay, Soft light), saiz, putar, dan butang ● untuk sorok. Klik layer atas gambar untuk pilih, seret untuk alih, scroll untuk besar / kecil |
@@ -155,7 +157,7 @@ Untuk terbitkan versi baru (developer): naikkan `version` dalam `package.json`, 
 
 - **RAW**: diuji dengan fail sebenar Sony ARW (FX30), Nikon NEF (D3S), Canon CR2 (5D Mark II) dan DNG. **CR3 dan Fujifilm RAF belum diuji dengan fail sebenar** (LibRaw menyokongnya). Warna asas lain sikit daripada Lightroom kerana enjinnya lain, jadi preset `.xmp` mungkin tak 100% sama.
 - **RAW asal dari cakera hanya dalam app desktop.** Dalam browser, editor guna salinan yang dibuat masa import. Fail RAW asal tak pernah ditulis atau dipadam.
-- **Belum ada**: profil lensa (lens correction), putar 90°.
+- **Lens correction** dilaras dengan tangan (tiada pangkalan data profil lensa).
 - **Samakan warna** padankan kecerahan, white balance dan warna kulit secara keseluruhan (bukan setiap warna satu-satu). Gambar yang suasananya sangat lain (contoh dalam dewan vs luar) mungkin perlu dilaras sikit lagi.
 - **Undo** hanya untuk editor yang sedang terbuka. Tutup editor, sejarah undo gambar tu hilang (edit tetap disimpan).
 - **Sebahagian setting `.xmp` tak boleh ditiru**: Clarity, Texture, Dehaze, Sharpening, Vignette, Grain dan masking. App akan senaraikan setting yang dilangkau masa import. Warna, tone, HSL, curve dan color grading semua disokong.

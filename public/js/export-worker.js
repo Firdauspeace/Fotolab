@@ -24,7 +24,7 @@ self.onmessage = async ({ data: { id, opts = {}, quality, clearLuts } }) => {
     p = await getPhoto(id);
     const r = p.recipe, f = r.frame;
     // output size: the framed photo, then the size setting (never upscaled)
-    const W = p.w || 0, H = p.h || 0;
+    const t = (r.orient || 0) % 180, W = (t ? p.h : p.w) || 0, H = (t ? p.w : p.h) || 0;
     const want = W ? outSize(framedSize(W, H, f).w, framedSize(W, H, f).h, opts).maxSide : (opts.size === 'long' ? opts.long : 0);
     const srcMax = want ? Math.ceil(want / Math.min(1, Math.max(f?.w ?? 1, f?.h ?? 1))) : 0;
     const { bitmap: bmp } = await loadSource(p, srcMax);

@@ -5,11 +5,30 @@ import { framedSize, isExpand, blendOriginal, rotateFill } from './core/frame.js
 import { getPreset } from './store.js';
 import { compositeLayers } from './layers-render.js';
 import { developImageData, sharpenNoise, isDefaultDevelop } from './core/develop-raw.js';
+import { lensCorrect, hasLens } from './core/lens.js';
 
 export const decode = blob => createImageBitmap(blob, { imageOrientation: 'from-image' });
 // Bitmaps already developed from RAW data (raw-source.js): renderBase must not develop them again.
-const developed = new WeakSet();
+const developed = new WeakSet(), oriented = new WeakSet();
 export const markDeveloped = bmp => developed.add(bmp);
+// Turned 90 / 180 / 270 degrees clockwise (recipe.orient). Marked so renderBase doesn't turn it twice.
+export function orientBitmap(src, deg) {
+  deg = ((deg || 0) % 360 + 360) % 360;
+  if (!deg) return src;
+  const swap = deg % 180 !== 0, w = swap ? src.height : src.width, h = swap ? src.width : src.height;
+  const c = canvas(w, h), g = c.getContext('2d');
+  g.translate(w / 2, h / 2); g.rotate((deg * Math.PI) / 180); g.drawImage(src, -src.width / 2, -src.height / 2);
+  oriented.add(c); if (developed.has(src)) developed.add(c);
+  return c;
+}
+export const markOriented = bmp => oriented.add(bmp);
+// The same as an ImageBitmap (face detection and the editor want bitmaps), still marked.
+export async function orientImage(src, deg) {
+  if (!((deg || 0) % 360)) return src;
+  const c = orientBitmap(src, deg), b = await createImageBitmap(c);
+  oriented.add(b); if (developed.has(src)) developed.add(b);
+  return b;
+}
 
 function canvas(w, h) {
   if (typeof OffscreenCanvas !== 'undefined') return new OffscreenCanvas(w, h);
@@ -62,6 +81,7 @@ export async function renderRecipe(bitmap, recipe, maxSide = 0, live = null) {
 
 // The photo itself, without layers (the editor caches this while layers move).
 export async function renderBase(bitmap, recipe, maxSide = 0) {
+  if (recipe.orient && !oriented.has(bitmap)) bitmap = orientBitmap(bitmap, recipe.orient);
   const f = recipe.frame || null;
   const { w: OW, h: OH, s } = framedSize(bitmap.width, bitmap.height, f, maxSide);
   const W = Math.max(1, Math.round(bitmap.width * s)), H = Math.max(1, Math.round(bitmap.height * s));
@@ -73,6 +93,7 @@ export async function renderBase(bitmap, recipe, maxSide = 0) {
     developImageData(img, recipe.develop);
     sharpenNoise(img, recipe.develop, W / bitmap.width);
   }
+  if (hasLens(recipe.develop)) img.data.set(lensCorrect(img, recipe.develop).data); // lens, also for RAW developed from the original
   const fills = [];
   for (const fl of recipe.fills || []) {
     const x = Math.max(0, Math.round(fl.box.x * W)), y = Math.max(0, Math.round(fl.box.y * H));

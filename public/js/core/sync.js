@@ -7,6 +7,7 @@ export const GROUPS = [
   { id: 'wb', label: 'White balance', develop: ['temp', 'tint'] },
   { id: 'color', label: 'Warna', develop: ['vibrance', 'saturation'] },
   { id: 'detail', label: 'Detail', develop: ['sharpen', 'noise'] },
+  { id: 'lens', label: 'Lensa', develop: ['distortion', 'vignette'] },
   { id: 'look', label: 'Preset warna' },
   { id: 'skin', label: 'Retouch kulit' },
   { id: 'crop', label: 'Crop & luruskan' },

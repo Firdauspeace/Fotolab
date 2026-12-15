@@ -175,7 +175,7 @@ async function check(list, o, q) {
   for (const id of list) {
     const p = photos.get(id);
     try {
-      const sz = await ensureSize(id), fs = framedSize(sz.w, sz.h, p.recipe.frame);
+      const s0 = await ensureSize(id), sz = (p.recipe.orient || 0) % 180 ? { w: s0.h, h: s0.w } : s0, fs = framedSize(sz.w, sz.h, p.recipe.frame);
       const bmp = await createImageBitmap(p.thumb);
       const c = await renderRecipe(bmp, { ...p.recipe, layers: null }, 320), c0 = await renderRecipe(bmp, defaultRecipe(), 320); bmp.close();
       const st = cv => toneStats(cv.getContext('2d').getImageData(0, 0, cv.width, cv.height));

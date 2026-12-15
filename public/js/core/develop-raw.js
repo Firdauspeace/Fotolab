@@ -5,13 +5,15 @@ import { boxBlur } from './retouch.js';
 export const DEVELOP_DEFAULTS = Object.freeze({
   exposure: 0, contrast: 0, highlights: 0, shadows: 0, whites: 0, blacks: 0,
   temp: 0, tint: 0, vibrance: 0, saturation: 0, sharpen: 0, noise: 0,
+  distortion: 0, vignette: 0, // lens: applied as a separate (spatial) step, see core/lens.js
 });
 const KEYS = Object.keys(DEVELOP_DEFAULTS);
 // RAW data has highlight headroom; like other RAW editors, lift it a third of a stop by default.
 const RAW_BASELINE_EV = 0.33;
 export const isDefaultDevelop = d => !d || KEYS.every(k => !d[k]);
 // The colour/tone part only (sharpen and noise are spatial and run separately).
-const isToneDefault = d => !d || KEYS.every(k => k === 'sharpen' || k === 'noise' || !d[k]);
+const SPATIAL = new Set(['sharpen', 'noise', 'distortion', 'vignette']);
+const isToneDefault = d => !d || KEYS.every(k => SPATIAL.has(k) || !d[k]);
 
 const toLin = v => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
 // sRGB encode, extended above 1 with the slope at 1 so super-whites stay ordered.
