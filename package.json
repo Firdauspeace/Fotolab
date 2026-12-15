@@ -21,6 +21,8 @@
     "libraw-wasm": "^1.6.0"
   },
   "author": "FotoLab",
+  "repository": "github:Firdauspeace/Fotolab",
+  "homepage": "https://github.com/Firdauspeace/Fotolab",
   "build": {
     "appId": "local.fotolab.app",
     "productName": "FotoLab",
