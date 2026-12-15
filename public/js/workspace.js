@@ -1,8 +1,7 @@
 import { icon } from './icons.js';
 import { $, toast } from './ui.js';
 import { libraryOrder, photos, setRecipe, setPick } from './library.js';
-import { presets, importPresetFiles } from './presets-ui.js';
-import { applyLut } from './core/lut.js';
+import { presets, importPresetFiles, previewPreset } from './presets-ui.js';
 
 const tools = {
   develop:['Develop','aperture'], color:['Warna','sliders-horizontal'], skin:['Kulit','scan-face'], compose:['Crop','crop'],
@@ -23,7 +22,7 @@ export const bottom = `<div class="ed-info"><span id="dimensions"></span>
 export function syncColor(recipe) {
   for (const b of $('#looks').children) b.classList.toggle('on', b.dataset.id === (recipe.presetId || ''));
 }
-function renderLooks(s) {
+function renderLooks(s, applySnippet) {
   const root = $('#looks');
   root.replaceChildren();
   const source = document.createElement('canvas');
@@ -36,10 +35,11 @@ function renderLooks(s) {
     const b = document.createElement('button'), cv = source.cloneNode();
     b.dataset.id = preset.id; b.title = preset.name;
     const data = new ImageData(base.data.slice(),150,100);
-    if (preset.lut) applyLut(data,preset.lut);
+    previewPreset(preset, data);
     cv.getContext('2d').putImageData(data,0,0);
     b.append(cv,document.createTextNode(preset.name));
     b.onclick = () => {
+      if (preset.kind === 'user') return applySnippet?.(preset.snippet); // own preset: its setting groups
       $('#ed-preset').value = preset.id;
       $('#ed-preset').onchange();
     };
@@ -48,7 +48,7 @@ function renderLooks(s) {
   syncColor(s.recipe);
 }
 
-export function workspace(s, draw, save, changePhoto) {
+export function workspace(s, draw, save, changePhoto, applySnippet) {
   const ids = libraryOrder(), i = ids.indexOf(s.id);
   $('#dimensions').textContent = s.full.width + ' × ' + s.full.height + ' px';
   $('#position').textContent = (i+1) + ' / ' + ids.length;
@@ -90,24 +90,12 @@ export function workspace(s, draw, save, changePhoto) {
     const sel = $('#ed-preset');
     sel.replaceChildren(new Option('Asal',''), ...presets.map(x => new Option(x.name,x.id)));
     sel.value = s.recipe.presetId || '';
-    renderLooks(s);
+    renderLooks(s, applySnippet);
   };
   $('#ed-reset').onclick = () => {
     $('#ed-preset').value = '';
     $('#ed-amount').value = 100;
     $('#ed-preset').onchange();
   };
-  $('#ed-all').onclick = async e => {
-    const others = ids.filter(id=>id!==s.id && photos.has(id));
-    if (!others.length) return toast('Tiada gambar lain.');
-    if (!confirm('Guna preset dan Develop gambar ini pada '+others.length+' gambar lain? (Crop, retouch dan layer tak disalin.)')) return;
-    const b=e.currentTarget;
-    b.disabled=true;
-    try {
-      const {presetId,amount,adjustments,develop} = s.recipe;
-      for (const id of others) await setRecipe(id,{...photos.get(id).recipe,presetId,amount,adjustments,develop});
-      toast('Warna digunakan pada '+others.length+' gambar.');
-    } finally { b.disabled=false; }
-  };
-  renderLooks(s);
+  renderLooks(s, applySnippet);
 }

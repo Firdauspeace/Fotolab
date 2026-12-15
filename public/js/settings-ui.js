@@ -170,9 +170,9 @@ function aboutHtml(c) {
     </dl>
     <h3>Apa yang ada</h3>
     <ul class="about-list">
-      <li><b>Gambar</b>: import JPEG, PNG dan RAW (NEF, CR3, CR2, ARW, RAF, DNG…), maklumat kamera, susun ikut folder / tarikh / kamera / babak, preset .xmp / .cube, export resolusi penuh</li>
+      <li><b>Gambar</b>: import JPEG, PNG dan RAW (NEF, CR3, CR2, ARW, RAF, DNG…), maklumat kamera, susun ikut folder / tarikh / kamera / babak, preset .xmp / .cube dan preset sendiri, export resolusi penuh</li>
       <li><b>Pilih</b>: tanda gambar kabur, mata tutup dan berulang</li>
-      <li><b>Editor</b>: Develop RAW (12 slider), warna, kulit, crop dan luaskan, AI Fill, buang latar, layer, undo</li>
+      <li><b>Editor</b>: Develop RAW (12 slider), Sync dan Samakan warna, warna, kulit, crop dan luaskan, AI Fill, buang latar, layer, undo</li>
       <li><b>Album</b>: Kemas, Collage, Template, sketch jadi template, latar AI, cover dan teks, 50 font</li>
     </ul>
     <h3>Model AI (perlu key)</h3><ul class="about-list">${models}</ul>
@@ -180,6 +180,7 @@ function aboutHtml(c) {
     <ul class="about-list"><li>Pengesan muka</li><li>Buang latar (orang)</li><li>Pengesan objek</li></ul>
     <h3>Apa baru</h3>
     <ul class="about-list">
+      <li><b>0.8.0</b>: Sync setting terpilih, Samakan warna satu majlis, preset sendiri, pratonton dan Undo untuk edit pukal</li>
       <li><b>0.7.0</b>: RAW sebenar dari cakera, tab Develop (12 slider), maklumat kamera, susun ikut folder / tarikh / kamera / babak, Pause dan Batal</li>
       <li><b>0.6.0</b>: update automatik dari GitHub (FotoLab-Setup)</li>
       <li><b>0.5.0</b>: Tetapan di atas kiri, Semak AI, halaman Tentang</li>

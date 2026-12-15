@@ -200,3 +200,31 @@ button.rail-brand:hover { filter: brightness(1.15); }
 .photo-info dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin: 0; font-size: 12px; }
 .photo-info dt { color: #8b90a0; }
 .photo-info dd { margin: 0; overflow-wrap: anywhere; }
+
+/* bulk change: preview + undo */
+#bulk { width: min(860px, 96vw); max-height: 90vh; padding: 22px 24px; }
+.bulk-head { display: flex; align-items: center; justify-content: space-between; }
+.bulk-head h2 { margin: 0; font-size: 18px; }
+.bulk-head .x { background: none; border: 0; font-size: 16px; color: #9ba0ad; }
+.bulk-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; margin: 12px 0; }
+.bulk-grid figure { margin: 0; padding: 8px; border-radius: 12px; background: rgba(255,255,255,.035); }
+.bulk-grid .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+.bulk-grid canvas { width: 100%; height: auto; border-radius: 6px; background: #0b0c10; aspect-ratio: 3 / 2; object-fit: contain; }
+.bulk-grid figcaption { margin-top: 6px; font-size: 11px; color: #9ba0ad; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bulk-grid figure.bad { outline: 1px solid var(--red, #dc2626); }
+.toast { display: flex; align-items: center; gap: 12px; }
+.toast-act { margin-left: auto; padding: 4px 12px; border-radius: 8px; font-size: 12px; font-weight: 600; background: var(--blue, #2563eb); color: #fff; border: 0; }
+
+/* Sync dialog */
+#sync { width: min(560px, 94vw); padding: 22px 24px; }
+#sync h3 { margin: 16px 0 6px; font-size: 12px; letter-spacing: .06em; text-transform: uppercase; color: #9ba0ad; }
+.sync-mode { display: flex; margin: 14px 0 6px; }
+.sync-mode button { flex: 1; }
+.sync-groups { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 14px; }
+.sync-groups label, .sync-targets label { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 13px; color: inherit; }
+.sync-groups input, .sync-targets input { width: auto; }
+.sync-targets { display: grid; gap: 6px; }
+#sync .btns { align-items: center; }
+#sync .btns .grow { flex: 1; }
+.toast-act { pointer-events: auto; }
+#sync .sync-groups + p { margin-top: 10px; }

@@ -1,6 +1,8 @@
 import { icon } from './icons.js';
 import { $, toast, progress, startJob, endJob } from './ui.js';
-import { refreshPresets, importPresetFiles, selectedPresetId } from './presets-ui.js';
+import { refreshPresets, importPresetFiles, selectedPresetId, presets } from './presets-ui.js';
+import { openBulk, ensureFaces } from './bulk.js';
+import { applySettings } from './core/sync.js';
 import * as lib from './library.js';
 import { exportPhotos } from './export.js';
 
@@ -43,8 +45,19 @@ $('#preset-input').onchange = async e => { await importPresetFiles([...e.target.
 $('#amount').oninput = () => { $('#amount-out').textContent = `${$('#amount').value}%`; };
 
 const amount = () => Number($('#amount').value) / 100;
-$('#btn-apply-all').onclick = () => lib.applyPreset([...lib.photos.keys()], selectedPresetId(), amount());
-$('#btn-apply-sel').onclick = () => lib.applyPreset([...lib.selected], selectedPresetId(), amount());
+// Apply the chosen preset with a preview first (and Undo after)
+function applyChosen(ids) {
+  const id = selectedPresetId(), p = presets.find(x => x.id === id), a = amount();
+  if (p?.kind === 'user') {
+    const skin = p.snippet.groups?.includes('skin');
+    return openBulk({ title: `Preset "${p.name}"`, ids, action: 'Apply',
+      make: async (pid, r) => { const out = applySettings(r, p.snippet); if (skin && !out.faces) out.faces = await ensureFaces(pid); return out; } });
+  }
+  return openBulk({ title: p ? `Preset "${p.name}"` : 'Buang preset warna', ids, action: 'Apply',
+    note: p ? `Kekuatan ${Math.round(a * 100)}%.` : '', make: (pid, r) => ({ ...r, presetId: id || null, amount: a }) });
+}
+$('#btn-apply-all').onclick = () => applyChosen([...lib.photos.keys()]);
+$('#btn-apply-sel').onclick = () => applyChosen([...lib.selected]);
 
 $('#btn-export').onclick = async () => {
   const current = $('#editor').dataset.photo;

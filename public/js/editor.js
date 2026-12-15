@@ -12,6 +12,7 @@ import { presets } from './presets-ui.js';
 import { History } from './core/history.js';
 import { selectBase, layerPanelHtml, layerView, layerUi, wireLayers } from './editor-layers.js';
 import { developPanelHtml, syncDevelop, wireDevelop, loadDevelopSource, redevelop } from './editor-develop.js';
+import { applySettings } from './core/sync.js';
 import { RATIOS, cropFrame, expandFrame, moveFrame, isExpand, frameAspect, framedSize, rotateFill } from './core/frame.js';
 
 const PREVIEW = 1600;
@@ -91,7 +92,7 @@ const html = `
       <ul class="fills" id="ed-fills"></ul>
     </section>
     ${layerPanelHtml()}
-    <div class="ed-bottom"><button id="ed-all">${icon('copy')} Guna semua</button><button id="ed-done" class="primary">${icon('check')} Siap</button></div>
+    <div class="ed-bottom"><button id="ed-sync" title="Salin setting ke gambar lain, atau samakan warna">${icon('copy')} Sync…</button><button id="ed-done" class="primary">${icon('check')} Siap</button></div>
   </aside>
 </div>`;
 
@@ -128,7 +129,8 @@ export async function openEditor(id) {
   syncOutputs();
   wire();
   undoUi();
-  workspace(st, draw, save, changePhoto);
+  workspace(st, draw, save, changePhoto, applySnippet);
+  $('#ed-sync').onclick = async () => { await save(); (await import('./sync-ui.js')).openSync({ id: st.id, recipe: clone(st.recipe) }); };
   wireDetection(st, clearOverlay);
   document.addEventListener('keys-changed', loadModels);
   loadModels();
@@ -360,6 +362,13 @@ async function changePhoto(id) {
   switching = true;
   try { await openEditor(id); } finally { switching = false; }
 }
+// A preset of your own picked in the Warna tab: only its setting groups change.
+async function applySnippet(snip) {
+  if (!st) return;
+  st.recipe = applySettings(st.recipe, snip);
+  refreshControls();
+  await redevelop(st); await draw(); await save();
+}
 export const closeEditor = () => close();
 function close() {
   if (!st) {
@@ -399,7 +408,7 @@ function setBefore(on) {
 function setTab(t, background = false) {
   st.tab = t;
   $('#panel-title').textContent = background ? 'Buang latar' : {develop:'Develop', color:'Warna', skin:'Retouch kulit', compose:'Komposisi', fill:'AI Fill', layer:'Layer'}[t];
-  $('#ed-reset').hidden = $('#ed-all').hidden = t !== 'color';
+  $('#ed-reset').hidden = t !== 'color';
   $('#ed-keys').hidden = !['compose','fill','layer'].includes(t);
   $('#ed-bg').classList.toggle('on', background);
   $('#panel-layer').classList.toggle('background-only', background);

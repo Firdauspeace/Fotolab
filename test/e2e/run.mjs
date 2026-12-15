@@ -21,6 +21,7 @@ const suites = {
   settings: (await import('./settings.spec.mjs')).default,
   develop: (await import('./develop.spec.mjs')).default,
   sort: (await import('./sort.spec.mjs')).default,
+  sync: (await import('./sync.spec.mjs')).default,
 };
 
 const srv = createServer({ env: { GEMINI_API_KEY: 'test-key' }, settingsPath: null });

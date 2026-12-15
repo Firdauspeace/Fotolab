@@ -23,6 +23,11 @@ export default async function ({ page, base, fx, shots }) {
   await page.click('.preset-card:has-text("Warm Test")');
   assert.equal(await page.locator('.preset-card.on').textContent().then(t => t.includes('Warm Test')), true);
   await page.click('#btn-apply-all');
+  // preview first, then apply
+  await page.waitForFunction(() => document.querySelector('#bulk')?.dataset.ready === '1');
+  assert.equal(await page.locator('#bulk figure').count(), 2);
+  await page.click('#bulk-go');
+  await page.getByText('2 gambar diubah').first().waitFor();
   await page.waitForFunction(() => document.querySelectorAll('.tile canvas[data-ready]').length === 2 && !document.querySelector('.tile canvas:not([data-ready])'));
   await page.waitForTimeout(300);
   const after = await centre(page, 'portrait-orient6.jpg');

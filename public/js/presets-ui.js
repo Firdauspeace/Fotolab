@@ -3,6 +3,7 @@ import { parseCube, applyLut } from './core/lut.js';
 import { parseXmp } from './core/xmp.js';
 import { developToLut } from './core/develop.js';
 import { putPreset, listPresets, deletePreset } from './store.js';
+import { developImageData } from './core/develop-raw.js';
 import { $, toast } from './ui.js';
 
 export let presets = [];
@@ -10,9 +11,18 @@ let selected = '';
 export const selectedPresetId = () => selected;
 
 const SAMPLES = [[236, 208, 184], [158, 124, 100], [52, 44, 40]]; // highlight, skin mid, shadow
-function strip(lut) {
+// What a preset does to three sample tones. Presets of your own: their Develop, then their colour preset.
+export function previewPreset(p, img) {
+  if (p.kind === 'user') {
+    const s = p.snippet || {};
+    if (s.develop) developImageData(img, s.develop);
+    const look = s.presetId && presets.find(x => x.id === s.presetId)?.lut;
+    if (look) applyLut(img, look, s.amount ?? 1);
+  } else if (p.lut) applyLut(img, p.lut);
+}
+function strip(p) {
   const img = { width: 3, height: 1, data: new Uint8ClampedArray(SAMPLES.flatMap(c => [...c, 255])) };
-  if (lut) applyLut(img, lut);
+  previewPreset(p, img);
   return [0, 1, 2].map(i => `rgb(${img.data[i * 4]},${img.data[i * 4 + 1]},${img.data[i * 4 + 2]})`);
 }
 
@@ -23,10 +33,10 @@ function card(p) {
   pick.className = 'pick';
   pick.setAttribute('aria-pressed', String(selected === p.id));
   const st = document.createElement('span'); st.className = 'strip'; st.setAttribute('aria-hidden', 'true');
-  for (const c of strip(p.lut)) { const i = document.createElement('i'); i.style.background = c; st.append(i); }
+  for (const c of strip(p)) { const i = document.createElement('i'); i.style.background = c; st.append(i); }
   const meta = document.createElement('span'); meta.className = 'meta';
   const n = document.createElement('span'); n.className = 'pname'; n.textContent = p.name;
-  const k = document.createElement('span'); k.className = 'kind'; k.textContent = p.kind === 'xmp' ? 'Lightroom .xmp' : p.kind === 'cube' ? 'LUT .cube' : p.kind === 'studio' ? 'FotoLab' : 'Warna asal';
+  const k = document.createElement('span'); k.className = 'kind'; k.textContent = p.kind === 'user' ? 'Preset saya' : p.kind === 'xmp' ? 'Lightroom .xmp' : p.kind === 'cube' ? 'LUT .cube' : p.kind === 'studio' ? 'FotoLab' : 'Warna asal';
   meta.append(n, k); pick.append(st, meta);
   pick.onclick = () => { selected = p.id; renderCards(); };
   wrap.append(pick);
@@ -75,6 +85,14 @@ export async function importPresetFiles(files) {
     }
   }
   await refreshPresets(last);
+}
+
+// Preset of your own: chosen setting groups of one photo (see core/sync.js).
+export async function saveUserPreset(name, snippet) {
+  const preset = { id: crypto.randomUUID(), name, kind: 'user', snippet, lut: null, unsupported: [] };
+  await putPreset(preset);
+  await refreshPresets();
+  return preset;
 }
 
 async function removePreset(p) {

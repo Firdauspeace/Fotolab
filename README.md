@@ -30,7 +30,10 @@ Guna Chrome atau Edge: kedua-duanya boleh simpan export terus ke folder yang awa
 | Nak buat | Cara |
 |---|---|
 | Import preset | **+ Import preset** dan pilih fail `.xmp` / `.cube` (boleh seret terus ke app) |
-| Apply pada semua | Klik kad preset, set **Kekuatan**, tekan **Apply ke semua** |
+| Apply pada semua | Klik kad preset, set **Kekuatan**, tekan **Apply ke semua**. Pratonton keluar dulu (sekarang / selepas), kemudian tekan **Apply**. Lepas tu ada butang **Undo** |
+| Sync setting ke gambar lain | Dalam editor, tekan **Sync…**. Tanda apa yang disalin: Cahaya, White balance, Warna, Detail, Preset warna, Retouch kulit, Crop & luruskan, Layer. Pilih ke mana: gambar dipilih, babak yang sama, atau semua. **Pratonton**, kemudian **Sync**. Ada **Undo** |
+| Samakan warna satu majlis | Buka gambar rujukan, **Sync…** → **Samakan warna**. Setiap gambar lain dilaras Exposure, Temp dan Tint supaya kecerahan, white balance dan warna kulit sama dengan rujukan. Hasilnya nampak dalam slider Develop gambar tu, boleh diubah lagi |
+| Preset sendiri | Dalam **Sync…**, tanda apa yang nak disimpan, tekan **Simpan jadi preset…**. Preset tu keluar sebagai *Preset saya* dalam senarai preset (tab Gambar) dan tab Warna editor |
 | Apply pada sesetengah | Klik gambar (Ctrl/Shift untuk pilih banyak), tekan **Apply ke N dipilih** |
 | Import RAW | Terus import fail **NEF, CR3, CR2, ARW, RAF, DNG, ORF, RW2, PEF** dan lain-lain (enjin LibRaw). Kira-kira 2–3 saat setiap gambar. Kalau ada RAW dan JPEG kamera dengan nama sama, hanya RAW diambil. Butang **Pause** / **Batal** pada bar kemajuan |
 | Edit RAW sebenar | Dalam app desktop, app ingat lokasi fail RAW asal. Editor dan export baca semula data RAW 16-bit dari cakera. Kalau fail tu dialih atau drive dicabut, app guna salinan yang dibuat masa import, dan beritahu dalam tab Develop |
@@ -127,7 +130,8 @@ Untuk terbitkan versi baru (developer): naikkan `version` dalam `package.json`, 
 
 - **RAW**: diuji dengan fail sebenar Sony ARW (FX30), Nikon NEF (D3S), Canon CR2 (5D Mark II) dan DNG. **CR3 dan Fujifilm RAF belum diuji dengan fail sebenar** (LibRaw menyokongnya). Warna asas lain sikit daripada Lightroom kerana enjinnya lain, jadi preset `.xmp` mungkin tak 100% sama.
 - **RAW asal dari cakera hanya dalam app desktop.** Dalam browser, editor guna salinan yang dibuat masa import. Fail RAW asal tak pernah ditulis atau dipadam.
-- **Belum ada**: profil lensa (lens correction), putar 90°, preset Develop sendiri dan sync terpilih (fasa seterusnya).
+- **Belum ada**: profil lensa (lens correction), putar 90°.
+- **Samakan warna** padankan kecerahan, white balance dan warna kulit secara keseluruhan (bukan setiap warna satu-satu). Gambar yang suasananya sangat lain (contoh dalam dewan vs luar) mungkin perlu dilaras sikit lagi.
 - **Undo** hanya untuk editor yang sedang terbuka. Tutup editor, sejarah undo gambar tu hilang (edit tetap disimpan).
 - **Sebahagian setting `.xmp` tak boleh ditiru**: Clarity, Texture, Dehaze, Sharpening, Vignette, Grain dan masking. App akan senaraikan setting yang dilangkau masa import. Warna, tone, HSL, curve dan color grading semua disokong.
 - Data EXIF (tarikh, kamera) tak disalin ke fail export. Orientasi gambar tetap betul.

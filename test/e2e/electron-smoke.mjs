@@ -38,6 +38,9 @@ await page.click('.tile[data-name="tiny.dng"]'); await page.keyboard.press('Dele
 await page.waitForFunction(() => !document.querySelector('.tile[data-name="tiny.dng"]'));
 await page.setInputFiles('#preset-input', [fx('warm.cube')]);
 await page.click('#btn-apply-all');
+await page.waitForFunction(() => document.querySelector('#bulk')?.dataset.ready === '1');
+await page.click('#bulk-go');
+await page.getByText('gambar diubah').first().waitFor();
 const saved = await page.evaluate(async () => (await fetch('/api/settings', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ falKey: 'test' }) })).json());
 assert.deepEqual(saved, { gemini: false, fal: true }, 'settings POST works inside the app');
 await page.dblclick('.tile[data-name="face.jpg"]');

@@ -1,9 +1,15 @@
 export const $ = s => document.querySelector(s);
 
-export function toast(msg, { error = false, ms = 5000 } = {}) {
+export function toast(msg, { error = false, ms = 5000, action = null } = {}) {
   const el = document.createElement('div');
   el.className = 'toast' + (error ? ' error' : '');
   el.textContent = msg;
+  if (action) { // e.g. Undo after a bulk change
+    const b = document.createElement('button');
+    b.className = 'toast-act'; b.textContent = action.label;
+    b.onclick = () => { el.remove(); action.onClick(); };
+    el.append(b);
+  }
   $('#toasts').append(el);
   setTimeout(() => el.remove(), error ? ms * 2 : ms);
 }

@@ -243,6 +243,18 @@ export async function setRecipe(id, recipe) {
   refreshTiles([id]);
 }
 
+// Save many recipes at once (bulk apply / undo), then redraw their tiles.
+export async function setRecipes(map) {
+  for (const [id, recipe] of map) {
+    const p = photos.get(id); if (!p) continue;
+    p.recipe = recipe;
+    const full = await getPhoto(id); if (!full) continue;
+    full.recipe = recipe; await putPhoto(full);
+  }
+  refreshTiles([...map.keys()].filter(id => photos.has(id)));
+  document.dispatchEvent(new CustomEvent('recipes-changed', { detail: [...map.keys()] }));
+}
+
 export async function applyPreset(ids, presetId, amount) {
   let done = 0;
   progress(0, ids.length, 'Apply');
