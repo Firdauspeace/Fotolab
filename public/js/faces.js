@@ -25,7 +25,10 @@ function hull(points) {
 
 export async function detectFaces(bitmap) {
   const { lm, FaceLandmarker: F } = await landmarker();
-  const res = lm.detect(bitmap);
+  if (!bitmap?.width) return []; // closed while the model was loading (editor shut quickly)
+  let res;
+  try { res = lm.detect(bitmap); }
+  catch (e) { landmarkerP = null; try { lm.close(); } catch { /* already broken */ } throw e; } // a failed graph stays broken: start fresh next time
   const pts = (marks, conns) => hull([...new Set(conns.flatMap(c => [c.start, c.end]))].map(i => [marks[i].x, marks[i].y]));
   return (res.faceLandmarks || []).map(m => ({
     oval: pts(m, F.FACE_LANDMARKS_FACE_OVAL),
@@ -48,7 +51,11 @@ async function blinkLandmarker() {
 }
 
 export async function detectFacesBlink(bitmap) {
-  const res = (await blinkLandmarker()).detect(bitmap);
+  const lm = await blinkLandmarker();
+  if (!bitmap?.width) return [];
+  let res;
+  try { res = lm.detect(bitmap); }
+  catch (e) { blinkP = null; try { lm.close(); } catch { /* already broken */ } throw e; }
   return (res.faceLandmarks || []).map((m, i) => {
     const xs = m.map(p => p.x), ys = m.map(p => p.y);
     const x = Math.max(0, Math.min(...xs)), y = Math.max(0, Math.min(...ys));

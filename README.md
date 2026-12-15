@@ -32,7 +32,12 @@ Guna Chrome atau Edge: kedua-duanya boleh simpan export terus ke folder yang awa
 | Import preset | **+ Import preset** dan pilih fail `.xmp` / `.cube` (boleh seret terus ke app) |
 | Apply pada semua | Klik kad preset, set **Kekuatan**, tekan **Apply ke semua** |
 | Apply pada sesetengah | Klik gambar (Ctrl/Shift untuk pilih banyak), tekan **Apply ke N dipilih** |
-| Import RAW | Terus import fail **CR3, CR2, NEF, ARW, DNG, RAF, ORF, RW2** dan lain-lain. App develop RAW sekali masa import (white balance kamera), kira-kira 2–3 saat setiap gambar. Kalau ada RAW dan JPEG kamera dengan nama sama, hanya RAW diambil |
+| Import RAW | Terus import fail **NEF, CR3, CR2, ARW, RAF, DNG, ORF, RW2, PEF** dan lain-lain (enjin LibRaw). Kira-kira 2–3 saat setiap gambar. Kalau ada RAW dan JPEG kamera dengan nama sama, hanya RAW diambil. Butang **Pause** / **Batal** pada bar kemajuan |
+| Edit RAW sebenar | Dalam app desktop, app ingat lokasi fail RAW asal. Editor dan export baca semula data RAW 16-bit dari cakera. Kalau fail tu dialih atau drive dicabut, app guna salinan yang dibuat masa import, dan beritahu dalam tab Develop |
+| Develop | Editor, tab **Develop** (tab pertama): Exposure, Contrast, Highlights, Shadows, Whites, Blacks, Temp, Tint, Vibrance, Saturation, Sharpening, Noise. Klik dua kali slider untuk kembali ke 0. **Set semula Develop** untuk buang semua |
+| RAW tak boleh dibuka | App sebut nama fail dan model kamera. Tukar fail tu ke DNG guna Adobe DNG Converter (percuma), kemudian import DNG |
+| Maklumat kamera | Pilih satu gambar: panel kanan tunjuk kamera, lensa, ISO, shutter, aperture, focal length, masa diambil dan folder |
+| Susun gambar | Menu **Susun** di atas grid: Ikut import, Masa diambil (ikut hari), Folder, Kamera, Babak (jarak lebih 20 minit = babak baru). Klik tajuk kumpulan untuk pilih semua dalam kumpulan tu |
 | Edit satu gambar | Klik dua kali pada gambar |
 | Retouch kulit | Dalam editor, tab **Kulit**: slider *Licin* (dan *Tekstur kulit* untuk kekalkan liang kulit) |
 | Crop semula | Dalam editor, tab **Komposisi**: pilih nisbah (1:1, 4:5, 2:3, 3:2, 16:9), mod **Crop**. Seret kotak untuk alih, slider **Saiz** untuk zoom, **Crop auto** untuk mula semula |
@@ -120,7 +125,9 @@ Untuk terbitkan versi baru (developer): naikkan `version` dalam `package.json`, 
 - **Luaskan guna AI**: AI pulangkan gambar sekitar 1000 px, jadi bahagian yang ditambah lebih lembut daripada gambar asal bila dicetak besar. Gambar asal sendiri tak diubah oleh AI. Kalau AI pulangkan nisbah lain, hasilnya diregang supaya muat.
 - Tab AI Fill tunjuk gambar penuh tanpa crop. Conteng di situ macam biasa; crop dan luaskan tetap diguna masa export.
 
-- **RAW**: develop guna LibRaw dengan white balance kamera, 8-bit. Warna asas lain sikit daripada Lightroom. Fail RAW asal tak disimpan dalam app (hanya hasil develop), dan fail asal dalam komputer tak disentuh. CR3 belum diuji dengan fail sebenar.
+- **RAW**: diuji dengan fail sebenar Sony ARW (FX30), Nikon NEF (D3S), Canon CR2 (5D Mark II) dan DNG. **CR3 dan Fujifilm RAF belum diuji dengan fail sebenar** (LibRaw menyokongnya). Warna asas lain sikit daripada Lightroom kerana enjinnya lain, jadi preset `.xmp` mungkin tak 100% sama.
+- **RAW asal dari cakera hanya dalam app desktop.** Dalam browser, editor guna salinan yang dibuat masa import. Fail RAW asal tak pernah ditulis atau dipadam.
+- **Belum ada**: profil lensa (lens correction), putar 90°, preset Develop sendiri dan sync terpilih (fasa seterusnya).
 - **Undo** hanya untuk editor yang sedang terbuka. Tutup editor, sejarah undo gambar tu hilang (edit tetap disimpan).
 - **Sebahagian setting `.xmp` tak boleh ditiru**: Clarity, Texture, Dehaze, Sharpening, Vignette, Grain dan masking. App akan senaraikan setting yang dilangkau masa import. Warna, tone, HSL, curve dan color grading semua disokong.
 - Data EXIF (tarikh, kamera) tak disalin ke fail export. Orientasi gambar tetap betul.
