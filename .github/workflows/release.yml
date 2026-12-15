@@ -22,7 +22,8 @@ jobs:
         run: |
           V=$(node -p "require('./package.json').version")
           echo "version=$V" >> "$GITHUB_OUTPUT"
-          if gh release view "v$V" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then echo "exists=true" >> "$GITHUB_OUTPUT"; else echo "exists=false" >> "$GITHUB_OUTPUT"; fi
+          # a release counts only when it holds latest.yml (what the app reads to update)
+          if gh release view "v$V" -R "$GITHUB_REPOSITORY" --json assets -q '.assets[].name' 2>/dev/null | grep -qx latest.yml; then echo "exists=true" >> "$GITHUB_OUTPUT"; else echo "exists=false" >> "$GITHUB_OUTPUT"; fi
   windows:
     needs: check
     if: needs.check.outputs.exists == 'false'
@@ -36,6 +37,15 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: node scripts/fetch-model.mjs
-      - run: npx electron-builder --win nsis --x64 --publish always
+      - run: npx electron-builder --win nsis --x64 --publish never
+      - name: Publish release
+        shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          V: ${{ needs.check.outputs.version }}
+        run: |
+          # remove a half-made release of this version (e.g. a failed earlier run), then publish
+          gh release delete "v$V" -R "$GITHUB_REPOSITORY" --cleanup-tag -y || true
+          gh release create "v$V" -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "FotoLab $V" \
+            --notes "Muat turun FotoLab-Setup-$V.exe dan install. Versi yang dah di-install update sendiri." \
+            "dist/FotoLab-Setup-$V.exe" "dist/FotoLab-Setup-$V.exe.blockmap" dist/latest.yml
