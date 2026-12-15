@@ -178,19 +178,6 @@ function aboutHtml(c) {
     <h3>Model AI (perlu key)</h3><ul class="about-list">${models}</ul>
     <h3>AI dalam komputer (tanpa key)</h3>
     <ul class="about-list"><li>Pengesan muka</li><li>Buang latar (orang)</li><li>Pengesan objek</li></ul>
-    <h3>Apa baru</h3>
-    <ul class="about-list">
-      <li><b>0.13.0</b>: putar 90°, lens correction (herotan dan bucu gelap)</li>
-      <li><b>0.12.0</b>: cetak album: panduan bleed dan kawasan selamat, PDF, DPI, bleed, sRGB / Adobe RGB, semakan cetak, album tegak dan segi empat</li>
-      <li><b>0.11.0</b>: 100 template album dalam 6 gaya, tema album (bingkai, jarak, corak), nama pasangan dan tarikh, urus spread, gambar terbaik ikut bintang, Undo seluruh album</li>
-      <li><b>0.10.0</b>: bintang, Lindungi dan Banding dalam tab Pilih; retouch seorang demi seorang, kurangkan kilat, jerawat; muka kecil dalam gambar berkumpulan dikesan</li>
-      <li><b>0.9.0</b>: skrin Export (saiz, DPI, nama fail, EXIF, watermark, folder, semakan), tapis Dah edit / Belum edit, Sebelum / Selepas di grid, lihat besar</li>
-      <li><b>0.8.0</b>: Sync setting terpilih, Samakan warna satu majlis, preset sendiri, pratonton dan Undo untuk edit pukal</li>
-      <li><b>0.7.0</b>: RAW sebenar dari cakera, tab Develop (12 slider), maklumat kamera, susun ikut folder / tarikh / kamera / babak, Pause dan Batal</li>
-      <li><b>0.6.0</b>: update automatik dari GitHub (FotoLab-Setup)</li>
-      <li><b>0.5.0</b>: Tetapan di atas kiri, Semak AI, halaman Tentang</li>
-      <li><b>0.4.0</b>: editor baru dari ChatGPT digabung dengan Design Creator album</li>
-    </ul>
     <h3>Kredit</h3>
     <p class="dim small">MediaPipe (Apache 2.0) · LibRaw (LGPL 2.1 / CDDL) · Electron (MIT) · ikon Lucide (ISC) · font Google Fonts (OFL / Apache 2.0) · Plus Jakarta Sans dan Inter (OFL)</p>`;
 }
