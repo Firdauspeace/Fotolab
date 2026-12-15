@@ -50,3 +50,12 @@ test('readExif on files without EXIF gives nulls, formatInfo gives dashes', asyn
   assert.equal(formatInfo({ make: 'Canon', model: 'Canon EOS R6', shutter: 2.5, aperture: 4, iso: null }).exposure, '2.5 s · f/4');
   assert.equal(formatInfo({ make: 'SONY', model: 'ILCE-7M4' }).camera, 'Sony ILCE-7M4');
 });
+
+test('imageSize reads JPEG/PNG size from the header, turned by the EXIF orientation', async () => {
+  const { imageSize } = await import('../public/js/core/exif.js');
+  const buf = f => { const b = readFileSync(new URL(`./fixtures/${f}`, import.meta.url)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.length); };
+  assert.deepEqual(imageSize(buf('face.jpg')), { w: 512, h: 512 });
+  assert.deepEqual(imageSize(buf('portrait-orient6.jpg')), { w: 200, h: 300 });
+  assert.deepEqual(imageSize(buf('exif/plain.png')), { w: 40, h: 30 });
+  assert.equal(imageSize(new ArrayBuffer(8)), null);
+});

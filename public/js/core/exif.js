@@ -79,3 +79,30 @@ export function formatInfo(meta) {
 }
 
 export const photoTime = rec => rec.time ?? rec.lastModified ?? rec.added ?? 0;
+
+// Pixel size from the file header (JPEG SOF / PNG IHDR), as displayed (EXIF orientation 5-8 swaps w/h). null if unknown.
+export function imageSize(buf) {
+  try {
+    const v = new DataView(buf);
+    if (v.byteLength > 24 && v.getUint32(0) === 0x89504e47) return { w: v.getUint32(16), h: v.getUint32(20) };
+    if (v.byteLength < 4 || v.getUint16(0) !== 0xffd8) return null;
+    let p = 2, orient = 1;
+    while (p + 9 <= v.byteLength) {
+      if (v.getUint8(p) !== 0xff) return null;
+      const m = v.getUint8(p + 1), len = v.getUint16(p + 2);
+      if (m === 0xe1 && v.getUint32(p + 4) === 0x45786966) orient = orientationOf(v, p + 10) || 1;
+      if (m >= 0xc0 && m <= 0xcf && m !== 0xc4 && m !== 0xc8 && m !== 0xcc) {
+        const h = v.getUint16(p + 5), w = v.getUint16(p + 7);
+        return orient >= 5 && orient <= 8 ? { w: h, h: w } : { w, h };
+      }
+      if (m === 0xda || m === 0xd9) return null;
+      p += 2 + len;
+    }
+  } catch { /* not an image we know */ }
+  return null;
+}
+function orientationOf(v, t) {
+  const le = v.getUint16(t) === 0x4949, ifd = t + v.getUint32(t + 4, le), n = v.getUint16(ifd, le);
+  for (let i = 0; i < n; i++) { const e = ifd + 2 + i * 12; if (v.getUint16(e, le) === 0x0112) return v.getUint16(e + 8, le); }
+  return 1;
+}
