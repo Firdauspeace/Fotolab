@@ -11,7 +11,7 @@ import { chooseImports, isRaw, rawErrorText } from './core/rawfiles.js';
 import { developRaw } from './raw.js';
 
 export const photos = new Map(); // id -> {id, name, recipe, thumb, time, aspect, lastModified, added}
-const meta = p => ({ id: p.id, name: p.name, recipe: p.recipe, thumb: p.thumb, time: p.time, aspect: p.aspect, faces: p.faces, pick: p.pick, cull: p.cull, lastModified: p.lastModified, added: p.added, raw: p.raw, meta: p.meta, source: p.source, w: p.w, h: p.h });
+const meta = p => ({ id: p.id, name: p.name, recipe: p.recipe, thumb: p.thumb, time: p.time, aspect: p.aspect, faces: p.faces, pick: p.pick, rating: p.rating, protect: p.protect, cull: p.cull, lastModified: p.lastModified, added: p.added, raw: p.raw, meta: p.meta, source: p.source, w: p.w, h: p.h });
 export const selected = new Set();
 let order = [], anchor = null;
 const THUMB = 480;
@@ -101,6 +101,29 @@ export async function setPick(ids, pick) {
     const full = await getPhoto(id); full.pick = p.pick; await putPhoto(full);
   }
   onSelectionChange();
+}
+
+// Pilih tab: stars 0-5 and Protect (a protected photo is never thrown out by mistake)
+export async function setRating(ids, rating) {
+  for (const id of ids) {
+    const p = photos.get(id); if (!p) continue;
+    p.rating = rating || undefined;
+    const full = await getPhoto(id); full.rating = p.rating; await putPhoto(full);
+    tileTags(id);
+  }
+}
+export async function setProtect(ids, on) {
+  for (const id of ids) {
+    const p = photos.get(id); if (!p) continue;
+    p.protect = on || undefined;
+    const full = await getPhoto(id); full.protect = p.protect; await putPhoto(full);
+    tileTags(id);
+  }
+}
+function tileTags(id) {
+  const p = photos.get(id), el = $('#grid').querySelector(`[data-id="${id}"] .tags`); if (!p || !el) return;
+  el.textContent = (p.rating ? '★'.repeat(p.rating) : '') + (p.protect ? ' 🔒' : '');
+  el.hidden = !el.textContent.trim();
 }
 
 export async function setCull(id, cull) {
@@ -213,11 +236,12 @@ export function refreshTiles(ids) {
 function addTile(p) {
   const el = document.createElement('div');
   el.className = 'tile'; el.dataset.id = p.id; el.dataset.name = p.name;
-  el.innerHTML = `<span class="badge" hidden></span><span class="name"></span><i class="edit-dot" title="Dah edit"></i><button class="view-btn" title="Lihat besar (Space)" aria-label="Lihat besar">${icon('eye')}</button>`;
+  el.innerHTML = `<span class="badge" hidden></span><span class="tags" hidden></span><span class="name"></span><i class="edit-dot" title="Dah edit"></i><button class="view-btn" title="Lihat besar (Space)" aria-label="Lihat besar">${icon('eye')}</button>`;
   el.querySelector('.name').textContent = p.name;
   el.title = p.name;
   $('#grid').append(el);
   order.push(p.id);
+  tileTags(p.id);
   io.observe(el);
 }
 
@@ -325,7 +349,9 @@ export async function applyPreset(ids, presetId, amount) {
 }
 
 export async function removeSelected() {
-  if (!selected.size || !confirm(`Buang ${selected.size} gambar dari senarai? (Fail asal tak disentuh.)`)) return;
+  const prot = [...selected].filter(id => photos.get(id)?.protect);
+  if (prot.length) { prot.forEach(id => selected.delete(id)); toast(`${prot.length} gambar dilindungi tak dibuang. Buka kunci di tab Pilih (kekunci L).`); }
+  if (!selected.size || !confirm(`Buang ${selected.size} gambar dari senarai? (Fail asal tak disentuh.)`)) { updateCount(); return; }
   for (const id of selected) {
     await deletePhoto(id); photos.delete(id);
     $('#grid').querySelector(`[data-id="${id}"]`)?.remove();

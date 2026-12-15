@@ -130,7 +130,13 @@ export default async function ({ page, base, fx, shots }) {
   await page.click('#dz-style [data-s="free"]'); await waitDrawn(page);
   assert.equal(await page.locator('#album-stage .ditem.k-photo').count(), kemasCount);
 
-  // reload keeps design spreads and saved templates
+  // reload keeps design spreads and saved templates (first let the save land in IndexedDB)
+  await page.waitForFunction(async () => {
+    const db = await new Promise((r, j) => { const q = indexedDB.open('fotolab'); q.onsuccess = () => r(q.result); q.onerror = j; });
+    const a = await new Promise(r => { const q = db.transaction('albums').objectStore('albums').get('current'); q.onsuccess = () => r(q.result); });
+    db.close();
+    return a?.spreads?.some(s => s.design?.style === 'free');
+  });
   await page.reload();
   await page.click('#nav-album');
   await waitDrawn(page);

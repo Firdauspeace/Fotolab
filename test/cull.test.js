@@ -57,3 +57,24 @@ test('suggest: any label -> reject', () => {
   assert.equal(suggest([]), 'keep'); assert.equal(suggest(['kabur']), 'reject');
   assert.equal(LABELS.mata, 'Mata tutup');
 });
+
+test('compareSet: the burst of the current photo, else it and the next ones', async () => {
+  const { compareSet } = await import('../public/js/core/cull.js');
+  const sig = [10, 10, 10, 10];
+  const items = [
+    { id: 'a', time: 1000, sig, sharp: 5 }, { id: 'b', time: 2000, sig, sharp: 9 }, { id: 'c', time: 2500, sig, sharp: 7 },
+    { id: 'd', time: 60_000, sig, sharp: 4 }, { id: 'e', time: 120_000, sig, sharp: 4 },
+  ];
+  const list = ['a', 'b', 'c', 'd', 'e'];
+  assert.deepEqual(compareSet('b', items, list), ['a', 'b', 'c']);
+  assert.deepEqual(compareSet('d', items, list), ['d', 'e']);
+  assert.deepEqual(compareSet('e', items, list), ['d', 'e'], 'last photo: with the one before');
+  assert.deepEqual(compareSet('a', items, list, 2), ['a', 'b']);
+  assert.deepEqual(compareSet('x', items, ['x']), ['x']);
+});
+
+test('suggest never rejects a protected photo', async () => {
+  const { suggest } = await import('../public/js/core/cull.js');
+  assert.equal(suggest(['kabur'], true), 'keep');
+  assert.equal(suggest(['kabur']), 'reject');
+});

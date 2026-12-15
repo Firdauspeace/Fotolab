@@ -25,4 +25,16 @@ export function cullLabels(items) {
   return out;
 }
 
-export const suggest = labels => (labels.length ? 'reject' : 'keep');
+export const suggest = (labels, isProtected = false) => (labels.length && !isProtected ? 'reject' : 'keep');
+
+// Photos to show side by side: the burst the current one belongs to, else it and its neighbours in the list.
+export function compareSet(curId, items, list, max = 4) {
+  const run = burstGroups(items).find(r => r.some(it => it.id === curId));
+  if (run && run.length > 1) {
+    const ids = run.map(it => it.id), i = ids.indexOf(curId), from = Math.max(0, Math.min(i - 1, ids.length - max));
+    return ids.slice(from, from + max);
+  }
+  const i = list.indexOf(curId); if (i < 0) return [curId];
+  const from = Math.max(0, Math.min(i, list.length - 2));
+  return list.slice(from, from + Math.min(max, 2));
+}

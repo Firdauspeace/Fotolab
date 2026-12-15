@@ -3,13 +3,13 @@ import { $, toast, progress } from './ui.js';
 import * as lib from './library.js';
 import { getPhoto } from './store.js';
 import { photoTime } from './core/exif.js';
-import { cullLabels, suggest, LABELS } from './core/cull.js';
+import { cullLabels, suggest, LABELS, compareSet } from './core/cull.js';
 import { analysePhoto } from './cull-analyse.js';
 
 const CULL_V = 1;
 const FILTERS = [
   ['all', 'Semua'], ['kabur', LABELS.kabur], ['mata', LABELS.mata], ['berulang', LABELS.berulang],
-  ['todo', 'Belum dianalisa'], ['keep', 'Disimpan'], ['reject', 'Dibuang'],
+  ['todo', 'Belum dianalisa'], ['keep', 'Disimpan'], ['reject', 'Dibuang'], ['rated', 'Ada bintang'], ['protect', 'Dilindungi'],
 ];
 
 const view = $('#view-pick');
@@ -25,7 +25,8 @@ view.innerHTML = `
     <div class="side-actions">
       <button id="pick-accept" class="outline big">Terima cadangan</button>
       <p class="dim small">Untuk gambar yang belum diputuskan: yang bertanda jadi Dibuang, yang lain Disimpan.</p>
-      <p class="dim small">Kekunci: <b>P</b> simpan · <b>X</b> buang · <b>U</b> belum pasti · <b>← →</b> gambar lain</p>
+      <p class="dim small">Kekunci: <b>P</b> simpan · <b>X</b> buang · <b>U</b> belum pasti · <b>1–5</b> bintang (<b>0</b> buang bintang) · <b>L</b> lindungi · <b>C</b> banding · <b>← →</b> gambar lain</p>
+      <p class="dim small">Gambar yang <b>dilindungi</b> tak boleh dibuang, dan tak kena "Terima cadangan".</p>
     </div>
   </aside>
   <main class="pick-main">
@@ -36,19 +37,23 @@ view.innerHTML = `
         <b id="pick-name"></b>
         <span id="pick-labels"></span>
         <span class="grow"></span>
+        <span class="stars" id="pick-stars">${[1, 2, 3, 4, 5].map(n => `<button data-r="${n}" aria-label="${n} bintang">★</button>`).join('')}</span>
+        <button id="pick-lock" class="lock" title="Lindungi (L)">🔒</button>
         <span id="pick-state" class="state"></span>
       </div>
       <div id="pick-wrap" class="pick-wrap"><canvas id="pick-canvas"></canvas></div>
+      <div id="pick-compare" class="pick-compare" hidden></div>
       <div class="pick-actions">
         <button id="pick-reject" class="danger">✕ Buang (X)</button>
         <button id="pick-unsure" class="outline">Belum pasti (U)</button>
         <button id="pick-keep" class="primary">✓ Simpan (P)</button>
+        <button id="pick-cmp" class="outline">Banding (C)</button>
       </div>
       <div id="pick-strip" class="pick-strip"></div>
     </div>
   </main>`;
 
-let filter = 'all', curId = null, curIdx = 0, labels = new Map();
+let filter = 'all', curId = null, curIdx = 0, labels = new Map(), comparing = false;
 
 const analysed = p => p.cull?.v === CULL_V;
 const byTime = ids => ids.sort((a, b) => photoTime(lib.photos.get(a)) - photoTime(lib.photos.get(b)) || lib.photos.get(a).name.localeCompare(lib.photos.get(b).name));
@@ -63,6 +68,8 @@ function matches(p, f) {
   if (f === 'all') return true;
   if (f === 'todo') return !analysed(p);
   if (f === 'keep' || f === 'reject') return p.pick === f;
+  if (f === 'rated') return p.rating > 0;
+  if (f === 'protect') return !!p.protect;
   return l.includes(f);
 }
 const list = () => byTime([...lib.photos.values()].filter(p => matches(p, filter)).map(p => p.id));
@@ -124,11 +131,15 @@ function render() {
   $('#pick-labels').replaceChildren(...(analysed(p) ? l : ['todo']).map(k => {
     const s = document.createElement('span'); s.className = `lab ${k}`; s.textContent = LABELS[k] ?? 'Belum dianalisa'; return s;
   }));
+  for (const b of view.querySelectorAll('#pick-stars button')) b.classList.toggle('on', +b.dataset.r <= (p.rating || 0));
+  $('#pick-lock').classList.toggle('on', !!p.protect); $('#pick-lock').setAttribute('aria-pressed', String(!!p.protect));
   const st = $('#pick-state');
   st.className = `state ${p.pick ?? 'none'}`;
   st.textContent = p.pick === 'keep' ? '✓ Disimpan' : p.pick === 'reject' ? '✕ Dibuang'
-    : analysed(p) ? `Cadangan: ${suggest(l) === 'keep' ? 'Simpan' : 'Buang'}` : 'Belum diputuskan';
-  paint(curId);
+    : analysed(p) ? `Cadangan: ${suggest(l, p.protect) === 'keep' ? 'Simpan' : 'Buang'}` : 'Belum diputuskan';
+  $('#pick-wrap').hidden = comparing; $('#pick-compare').hidden = !comparing;
+  $('#pick-cmp').classList.toggle('on', comparing);
+  if (comparing) compare(ids); else paint(curId);
   const near = ids.slice(Math.max(0, curIdx - 1), curIdx + 3);
   trimBig(near);
   const wrap = $('#pick-wrap'), dpr = devicePixelRatio || 1;
@@ -154,6 +165,7 @@ function strip(ids) {
 // ---- actions ----
 async function decide(pick, advance) {
   if (!curId) return;
+  if (pick === 'reject' && lib.photos.get(curId)?.protect) return toast('Gambar ni dilindungi. Tekan L untuk buka kunci dulu.');
   await lib.setPick([curId], pick);
   if (advance) {
     const ids = list(), i = ids.indexOf(curId);
@@ -191,12 +203,45 @@ async function acceptAll() {
   recompute();
   const undecided = [...lib.photos.values()].filter(p => !p.pick && analysed(p));
   if (!undecided.length) return toast('Tiada gambar yang belum diputuskan (atau belum dianalisa).');
-  const rej = undecided.filter(p => suggest(labels.get(p.id) ?? []) === 'reject').map(p => p.id);
+  const rej = undecided.filter(p => suggest(labels.get(p.id) ?? [], p.protect) === 'reject').map(p => p.id);
   const keep = undecided.filter(p => !rej.includes(p.id)).map(p => p.id);
   await lib.setPick(rej, 'reject'); await lib.setPick(keep, 'keep');
   toast(`${keep.length} disimpan, ${rej.length} dibuang. Boleh ubah bila-bila.`);
   render();
 }
+
+// ---- banding: the burst (or neighbours) side by side; keys act on the highlighted one ----
+async function compare(ids) {
+  const items = [...lib.photos.values()].filter(analysed).map(p => ({ id: p.id, time: p.time ?? null, ...p.cull }));
+  const set = compareSet(curId, items, ids);
+  const sharpest = set.reduce((b, id) => { const c = lib.photos.get(id).cull; const v = c ? (c.faceSharp ?? c.sharp) : -1; return v > b[1] ? [id, v] : b; }, [null, -1])[0];
+  const box = $('#pick-compare');
+  box.style.setProperty('--n', set.length);
+  box.replaceChildren(...set.map(id => {
+    const p = lib.photos.get(id), fig = document.createElement('figure');
+    fig.className = `cmp ${p.pick ?? ''}${id === curId ? ' on' : ''}`; fig.dataset.id = id;
+    const img = new Image(); img.alt = ''; img.src = thumbUrl(id);
+    const cap = document.createElement('figcaption');
+    cap.innerHTML = `<b></b><span class="stars small">${'★'.repeat(p.rating || 0)}</span>${p.protect ? '<span>🔒</span>' : ''}${id === sharpest && set.length > 1 && analysed(p) ? '<i class="best">Paling tajam</i>' : ''}<span class="cmp-state"></span>`;
+    cap.querySelector('b').textContent = p.name;
+    cap.querySelector('.cmp-state').textContent = p.pick === 'keep' ? '✓' : p.pick === 'reject' ? '✕' : '';
+    fig.append(img, cap);
+    fig.onclick = () => { curId = id; curIdx = ids.indexOf(id); render(); };
+    // sharper picture once decoded
+    const dpr = devicePixelRatio || 1;
+    bigImage(id, (box.clientWidth / set.length) * dpr, box.clientHeight * dpr).then(b => {
+      if (!b || !fig.isConnected) return;
+      const c = document.createElement('canvas'); c.width = b.width; c.height = b.height; c.getContext('2d').drawImage(b, 0, 0); img.replaceWith(c);
+    });
+    return fig;
+  }));
+  trimBig(set);
+}
+const rate = async n => { if (!curId) return; await lib.setRating([curId], n); render(); };
+const toggleLock = async () => { if (!curId) return; const on = !lib.photos.get(curId).protect; await lib.setProtect([curId], on); toast(on ? 'Dilindungi: tak boleh dibuang.' : 'Kunci dibuka.'); render(); };
+$('#pick-stars').onclick = e => { const b = e.target.closest('[data-r]'); if (!b) return; const p = lib.photos.get(curId); rate(p?.rating === +b.dataset.r ? 0 : +b.dataset.r); };
+$('#pick-lock').onclick = toggleLock;
+$('#pick-cmp').onclick = () => { comparing = !comparing; render(); };
 
 $('#pick-analyse').onclick = analyse;
 $('#pick-accept').onclick = acceptAll;
@@ -205,11 +250,15 @@ $('#pick-reject').onclick = () => decide('reject', true);
 $('#pick-unsure').onclick = () => decide(null, false);
 $('#pick-filters').onclick = e => { const b = e.target.closest('.chip'); if (b) { filter = b.dataset.f; curIdx = 0; curId = null; render(); } };
 document.addEventListener('keydown', e => {
-  if ($('#settings').open || view.hidden || !$('#editor').hidden || e.target.matches('input, textarea, select') || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (document.querySelector('dialog[open]') || view.hidden || !$('#editor').hidden || e.target.matches('input, textarea, select') || e.ctrlKey || e.metaKey || e.altKey) return;
   const k = e.key.toLowerCase();
   if (k === 'p') decide('keep', true);
   else if (k === 'x') decide('reject', true);
   else if (k === 'u') decide(null, false);
+  else if (/^[0-5]$/.test(k)) rate(+k);
+  else if (k === 'l') toggleLock();
+  else if (k === 'c') { comparing = !comparing; render(); }
+  else if (e.key === 'Escape' && comparing) { comparing = false; render(); }
   else if (e.key === 'ArrowRight') move(1);
   else if (e.key === 'ArrowLeft') move(-1);
   else return;

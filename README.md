@@ -42,7 +42,8 @@ Guna Chrome atau Edge: kedua-duanya boleh simpan export terus ke folder yang awa
 | Maklumat kamera | Pilih satu gambar: panel kanan tunjuk kamera, lensa, ISO, shutter, aperture, focal length, masa diambil dan folder |
 | Susun gambar | Menu **Susun** di atas grid: Ikut import, Masa diambil (ikut hari), Folder, Kamera, Babak (jarak lebih 20 minit = babak baru). Klik tajuk kumpulan untuk pilih semua dalam kumpulan tu |
 | Edit satu gambar | Klik dua kali pada gambar |
-| Retouch kulit | Dalam editor, tab **Kulit**: slider *Licin* (dan *Tekstur kulit* untuk kekalkan liang kulit) |
+| Retouch kulit | Dalam editor, tab **Kulit**: *Licin*, *Tekstur kulit* (kekalkan liang kulit), *Kurangkan kilat* (muka berminyak / kena flash) dan *Jerawat & bintik* (sementara: hanya pada gambar, bukan kekal) |
+| Retouch seorang sahaja (gambar berkumpulan) | Tab **Kulit**: setiap muka bernombor atas gambar. Klik muka (atau butang **Muka 2**) dan laras slider untuk orang tu sahaja. Buang tanda **Retouch muka ni** untuk biar muka tu asli. **Ikut tetapan semua muka** untuk kembali |
 | Crop semula | Dalam editor, tab **Komposisi**: pilih nisbah (1:1, 4:5, 2:3, 3:2, 16:9), mod **Crop**. Seret kotak untuk alih, slider **Saiz** untuk zoom, **Crop auto** untuk mula semula |
 | Luruskan gambar senget | Tab **Komposisi**, slider **Luruskan** (−10° hingga +10°). Gambar dibesarkan sikit supaya tiada bucu kosong |
 | Luaskan guna AI | Tab **Komposisi**, mod **Luaskan guna AI**: pilih nisbah, seret gambar dalam kanvas, prompt tak wajib, **Generate**, lepas tu **Terima** / **Cuba lagi** / **Batal** |
@@ -69,6 +70,9 @@ Semua edit tak memusnahkan fail asal. Fail asal tak pernah diubah. Export mengha
    - **Berulang**: gambar burst (hampir sama, dalam 3 saat). Yang paling tajam tak ditanda.
 2. Semak satu-satu: **P** simpan, **X** buang, **U** belum pasti, **← →** gambar lain. Klik penapis di kiri (contoh *Kabur*) untuk semak satu jenis sahaja.
 3. Atau tekan **Terima cadangan**: semua yang belum diputuskan jadi *Dibuang* kalau ada tanda, dan *Disimpan* kalau tiada.
+4. **Bintang**: kekunci **1–5** (**0** buang bintang), atau klik bintang di atas. Penapis *Ada bintang*.
+5. **Lindungi**: kekunci **L** atau butang 🔒. Gambar dilindungi tak boleh ditanda Buang, tak kena *Terima cadangan*, dan tak dibuang dengan Delete di tab Gambar. Penapis *Dilindungi*.
+6. **Banding**: kekunci **C** atau butang **Banding**. Gambar burst (atau gambar sebelah) ditunjuk sebelah-menyebelah, yang paling tajam ditanda. Klik satu, kemudian P / X / bintang kena pada gambar tu. Esc untuk keluar.
 
 Gambar *Dibuang* tak dipadam. Ia cuma tak masuk **Export** (bila export semua) dan tak masuk **Album** (pilihan *Semua*). Dalam tab Gambar ia nampak pudar. Kalau awak pilih gambar tu sendiri lepas tu tekan Export, ia tetap di-export. Gambar baru yang diimport selepas tu ditanda *Belum dianalisa*. Tekan Analisa sekali lagi dan keputusan lama tak berubah.
 
