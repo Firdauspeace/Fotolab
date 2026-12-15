@@ -1,3 +1,4 @@
+import { DB } from './store.js';
 // Full-resolution export with a small pool of workers. Names, size, DPI, EXIF and watermark come from the Export screen.
 export const outName = name => name.replace(/\.[^.]+$/, '') + '_fotolab.jpg';
 
@@ -12,7 +13,7 @@ export async function exportPhotos(ids, { names = ids.map(outName), dir = null, 
   const queue = ids.map((id, i) => [id, names[i]]), errors = [];
   let done = 0, skipped = 0;
   const work = async () => {
-    const w = new Worker(new URL('./export-worker.js', import.meta.url), { type: 'module' });
+    const w = new Worker(new URL('./export-worker.js', import.meta.url), { type: 'module', name: DB });
     try {
       while (queue.length) {
         if (job && !(await job.gate())) break;

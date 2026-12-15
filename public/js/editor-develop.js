@@ -34,6 +34,11 @@ export function syncDevelop(recipe) {
 function sourceLabel(st, p) {
   const el = $('#ed-dev-src'); if (!el) return;
   el.classList.remove('ok', 'warn');
+  if (p.linked) {
+    el.textContent = st.fromOriginal ? `Fail asal dari folder ${p.source?.folder || ''} (tak diubah).` : 'Fail asal tak dijumpai (dialih atau drive dicabut). Guna pratonton katalog. Cari semula dalam Tetapan → Katalog.';
+    if (st.fromOriginal) el.classList.add('ok'); else el.classList.add('warn');
+    return;
+  }
   if (!p.raw) { el.textContent = 'JPEG / PNG: dilaras dari piksel 8-bit.'; return; }
   if (st.lin) { el.textContent = `RAW asal dari cakera · ${p.meta?.model || 'kamera'}`; el.classList.add('ok'); return; }
   if (st.linLoading) { el.textContent = 'Membaca fail RAW asal…'; return; }

@@ -39,3 +39,10 @@ test('rawErrorText names the file, the camera and suggests DNG', async () => {
   assert.doesNotMatch(rawErrorText('a.NEF', new Error('x')), /undefined|null/);
   assert.match(rawErrorText('a.NEF', new Error('Cannot allocate memory')), /memori/i);
 });
+
+test('/api/exists tells which originals are still there', async () => {
+  await withServer({ settingsPath: null }, async base => {
+    const r = await fetch(`${base}/api/exists`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ paths: [fx('face.jpg'), fx('nope.jpg'), fx('sample.xmp'), 'relative/a.jpg'] }) });
+    assert.deepEqual((await r.json()).exists, [true, false, false, false]);
+  });
+});

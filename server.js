@@ -90,6 +90,12 @@ export function createServer({ env = process.env, fetchImpl = fetch, modelsDir =
         res.writeHead(200, { 'content-type': 'application/octet-stream', 'content-length': st.size, 'cache-control': 'no-store' });
         return createReadStream(p).pipe(res);
       }
+      // Which of these originals are still where the catalog thinks they are (Tetapan -> Katalog)
+      if (path === '/api/exists' && req.method === 'POST') {
+        const { paths = [] } = await readJson(req);
+        const ok = p => { try { return typeof p === 'string' && isAbsolute(p) && !/(^|[\\/])\.\.([\\/]|$)/.test(p) && (IMAGE_EXT.test(p) || RAW_EXT.test(p)) && statSync(p).isFile(); } catch { return false; } };
+        return sendJson(res, 200, { exists: paths.slice(0, 20000).map(ok) });
+      }
       for (const r of routes) {
         if (r.method === req.method && r.path === path) return await r.handler(req, res, ctx);
       }

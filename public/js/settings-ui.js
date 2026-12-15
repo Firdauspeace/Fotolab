@@ -1,5 +1,6 @@
 import { $, toast } from './ui.js';
 import { providers } from './ai-client.js';
+import { catalogHtml, wireCatalog } from './catalog-ui.js';
 
 const esc = t => String(t ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 
@@ -10,8 +11,9 @@ export async function openSettings(tab = 'keys') {
   const { profiles, localImageUrl, cloudflareAccountIdConfigured } = config;
   dlg.innerHTML = `
     <div class="set-head"><h2>Tetapan</h2><button id="set-x" class="icon outline" aria-label="Tutup">✕</button></div>
-    <div class="seg set-tabs" role="tablist"><button data-t="keys" role="tab">API key</button><button data-t="check" role="tab">Semak AI</button><button data-t="about" role="tab">Tentang</button></div>
+    <div class="seg set-tabs" role="tablist"><button data-t="keys" role="tab">API key</button><button data-t="check" role="tab">Semak AI</button><button data-t="catalog" role="tab">Katalog</button><button data-t="about" role="tab">Tentang</button></div>
     <section id="set-about" class="set-sec" hidden>${aboutHtml(config)}</section>
+    <section id="set-catalog" class="set-sec" hidden>${catalogHtml(config)}</section>
     <section id="set-check" class="set-sec" hidden></section>
     <section id="set-keys" class="set-sec">
     <label for="provider">Penyedia</label><select id="provider"></select>
@@ -25,6 +27,7 @@ export async function openSettings(tab = 'keys') {
   $('#set-x').onclick = () => dlg.close();
   checkUi(profiles);
   updateUi();
+  wireCatalog();
   const select = $('#provider');
   const drafts = {};
   for (const [id, label] of Object.entries(providers)) {
@@ -126,7 +129,7 @@ export async function openSettings(tab = 'keys') {
 
 function showTab(t) {
   for (const b of document.querySelectorAll('.set-tabs [data-t]')) { b.classList.toggle('on', b.dataset.t === t); b.setAttribute('aria-selected', b.dataset.t === t); }
-  for (const k of ['keys', 'check', 'about']) $('#set-' + k).hidden = k !== t;
+  for (const k of ['keys', 'check', 'catalog', 'about']) $('#set-' + k).hidden = k !== t;
 }
 
 // ---- Semak AI: does the saved key work, and do the model names in config.js exist for it? ----

@@ -7,6 +7,7 @@ import { faceBoxes } from './core/album/crop.js';
 import { photoDpi, sheetIssues, safeAreas, dpiLevel, ISSUE_TEXT } from './core/print/check.js';
 import { COLOUR_SPACES } from './core/print/icc.js';
 import { makePdf } from './core/print/pdf.js';
+import { DB } from './store.js';
 
 const measure = new OffscreenCanvas(1, 1).getContext('2d');
 
@@ -113,7 +114,7 @@ async function exportAlbum({ album, info }, o) {
   }
   const n = album.spreads.length, meta = Object.fromEntries(info), errors = [], pages = [];
   const withCover = !!(album.cover?.photo || album.cover?.texts?.length), jpg = o.format !== 'pdf', pdf = o.format !== 'jpeg';
-  const w = new Worker(new URL('./album-worker.js', import.meta.url), { type: 'module' });
+  const w = new Worker(new URL('./album-worker.js', import.meta.url), { type: 'module', name: DB });
   $('#album-export').disabled = true;
   progress(0, n, 'Export album');
   try {

@@ -4,11 +4,13 @@ import { refreshPresets, importPresetFiles, selectedPresetId, presets, addFolder
 import { openBulk, ensureFaces } from './bulk.js';
 import { applySettings } from './core/sync.js';
 import { defaultRecipe } from './core/render.js';
+import { activeCatalog } from './core/catalog.js';
 import * as lib from './library.js';
 
 const openEditor = async id => (await import('./editor.js')).openEditor(id);
 const openSettings = async (tab = 'keys') => (await import('./settings-ui.js')).openSettings(tab);
 
+$('#catalog-name').textContent = activeCatalog(localStorage).name; // before anything slow loads
 for (const [id, image] of Object.entries({photos:'images', pick:'list-checks', editor:'sliders-horizontal', album:'book-open'})) {
   const b = $('#nav-' + id); b.querySelector('svg')?.remove(); b.insertAdjacentHTML('afterbegin', icon(image));
 }
@@ -72,6 +74,7 @@ $('#btn-export').onclick = async () => {
   (await import('./export-ui.js')).openExport({ current: $('#editor').dataset.photo || null });
 };
 $('#btn-settings').onclick = () => openSettings('keys');
+$('#catalog-name').onclick = () => openSettings('catalog');
 $('#btn-about').onclick = () => openSettings('about');
 
 // Gambar / Album views

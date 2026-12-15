@@ -56,6 +56,7 @@ Guna Chrome atau Edge: kedua-duanya boleh simpan export terus ke folder yang awa
 | Undo / Redo | Butang **↶ Undo** / **↷ Redo** di atas editor, atau `Ctrl+Z` / `Ctrl+Y` (`Ctrl+Shift+Z`). Sampai 100 langkah, selagi editor gambar tu terbuka |
 | Banding sebelum/selepas | Butang **Sebelum / Selepas** di atas, atau kekunci `\`. **Sebelah**: sebelum di kiri, selepas di kanan (tab Develop, Warna, Kulit) |
 | Sync semua | Editor, butang **Sync semua**: warna gambar ni (preset, Develop, lensa) disalin ke semua gambar lain, dengan pratonton dan Undo |
+| Cari gambar | Kotak **Cari** di atas grid: nama fail (contoh `IMG_12`) atau tarikh diambil (contoh `12 Dis`, `2026-12-12`, `Sabtu`) |
 | Besar / kecil gambar di grid | Butang **− / +** atau slider di atas grid, atau **Ctrl + scroll** |
 | Padam gambar | Pilih gambar, tekan **Padam** di atas grid (atau Delete). Fail asal tak disentuh |
 | Set semula edit | **Set semula edit**: semua edit dibuang (yang dipilih, atau semua yang ditunjuk). Pratonton dulu, ada Undo |
@@ -141,6 +142,16 @@ Panel kanan (**Gaya spread**) tukar gaya untuk spread yang sedang dibuka sahaja:
 
 Album disimpan dalam browser, jadi masih ada bila app dibuka semula. Gambar dalam album guna versi yang dah diedit (preset, retouch, AI fill).
 
+
+## Katalog: di mana gambar dan suntingan disimpan
+
+- **Gambar asal kekal dalam folder asal** di komputer awak. Dalam app desktop, JPEG, PNG dan RAW yang diimport tak disalin: katalog cuma ingat lokasinya, dan editor serta export baca terus dari situ. Fail asal tak pernah diubah atau dipadam.
+- **Katalog** menyimpan suntingan, album, preset, bintang dan pratonton kecil (dalam folder data app, lihat Tetapan → Tentang). Kalau drive dicabut, app guna pratonton tu dan beritahu dalam editor.
+- **Tetapan → Katalog** (atau klik nama katalog di bar atas):
+  - **+ Katalog baru**: contohnya satu katalog untuk setiap majlis atau setiap tahun. Tukar katalog dengan **Buka**.
+  - **Folder gambar asal**: senarai folder dengan status. Kalau gambar dialih, **Cari semula…** dan pilih folder baru: app padankan ikut nama fail.
+  - **Simpan katalog ke fail (.fotolab)**: untuk simpanan (backup) atau pindah ke komputer lain. **Buka katalog dari fail** untuk buka semula. Gambar asal perlu disalin berasingan.
+- Import dalam browser (bukan app desktop) masih simpan salinan gambar dalam katalog, sebab browser tak boleh baca fail terus dari folder.
 
 ## Install dan update automatik
 

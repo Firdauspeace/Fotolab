@@ -4,14 +4,14 @@ import { renderRecipe } from './render-browser.js';
 import { $, toast, progress, pool, startJob, endJob } from './ui.js';
 import { presetName } from './presets-ui.js';
 import { readCaptureTime, readExif, formatInfo, imageSize } from './core/exif.js';
-import { groupPhotos, SORTS, whenLabel } from './core/groups.js';
+import { groupPhotos, SORTS, whenLabel, matchesSearch } from './core/groups.js';
 import { isEdited } from './core/edited.js';
 import { icon } from './icons.js';
 import { chooseImports, isRaw, rawErrorText } from './core/rawfiles.js';
 import { developRaw } from './raw.js';
 
 export const photos = new Map(); // id -> {id, name, recipe, thumb, time, aspect, lastModified, added}
-const meta = p => ({ id: p.id, name: p.name, recipe: p.recipe, thumb: p.thumb, time: p.time, aspect: p.aspect, faces: p.faces, pick: p.pick, facesOrient: p.facesOrient, rating: p.rating, protect: p.protect, cull: p.cull, lastModified: p.lastModified, added: p.added, raw: p.raw, meta: p.meta, source: p.source, w: p.w, h: p.h });
+const meta = p => ({ id: p.id, name: p.name, recipe: p.recipe, thumb: p.thumb, time: p.time, aspect: p.aspect, faces: p.faces, pick: p.pick, facesOrient: p.facesOrient, rating: p.rating, protect: p.protect, cull: p.cull, lastModified: p.lastModified, added: p.added, raw: p.raw, linked: p.linked, meta: p.meta, source: p.source, w: p.w, h: p.h });
 export const selected = new Set();
 let order = [], anchor = null;
 const THUMB = 480;
@@ -91,6 +91,15 @@ async function makeThumb(blob) {
 }
 
 const head = f => f.slice(0, 512 * 1024).arrayBuffer();
+// what the catalog keeps of a linked original: a 2560 px JPEG (enough to view, cull and edit when the drive is away)
+const PREVIEW = 2560;
+async function previewOf(f) {
+  const probe = await createImageBitmap(f, { imageOrientation: 'from-image' });
+  const s = Math.min(1, PREVIEW / Math.max(probe.width, probe.height));
+  const c = new OffscreenCanvas(Math.round(probe.width * s), Math.round(probe.height * s));
+  c.getContext('2d').drawImage(probe, 0, 0, c.width, c.height); probe.close();
+  return c.convertToBlob({ type: 'image/jpeg', quality: 0.92 });
+}
 
 // Photos not marked Dibuang in the Pilih tab, in library order.
 export const keptIds = () => order.filter(id => photos.get(id)?.pick !== 'reject');
@@ -191,7 +200,8 @@ const io = new IntersectionObserver(entries => {
 const FILTER_KEY = 'fotolab.filter';
 let filter = ['all', 'edited', 'unedited'].includes(localStorage.getItem(FILTER_KEY)) ? localStorage.getItem(FILTER_KEY) : 'all';
 let beforeMode = false;
-const shows = p => filter === 'all' || (filter === 'edited') === isEdited(p.recipe);
+let query = '';
+const shows = p => (filter === 'all' || (filter === 'edited') === isEdited(p.recipe)) && matchesSearch(p, query);
 export const visibleIds = () => order.filter(id => photos.has(id) && shows(photos.get(id)));
 export function applyFilter(f = filter) {
   filter = f; localStorage.setItem(FILTER_KEY, f);
@@ -212,7 +222,7 @@ export function applyFilter(f = filter) {
     b.querySelector('b').textContent = n[b.dataset.f];
   }
   const empty = $('#filter-empty');
-  if (empty) empty.hidden = !(all.length && !visibleIds().length);
+  if (empty) { empty.hidden = !(all.length && !visibleIds().length); empty.innerHTML = query ? `Tiada gambar untuk carian "<b></b>".` : 'Tiada gambar dalam tapisan ni. Tekan <b>Semua</b>.'; if (query) empty.querySelector('b').textContent = query; }
 }
 export function setBefore(on) {
   if (beforeMode === on) return;
@@ -234,6 +244,7 @@ export function wireFilter() {
   $('#lib-zoom-out').onclick = () => setZoom(+$('#lib-zoom').value - 40);
   $('#library').addEventListener('wheel', e => { if (!(e.ctrlKey || e.metaKey)) return; e.preventDefault(); setZoom(+$('#lib-zoom').value - Math.sign(e.deltaY) * 40); }, { passive: false });
   $('#lib-delete').onclick = () => removeSelected();
+  $('#lib-search').oninput = e => { query = e.target.value; applyFilter(); onSelectionChange(); };
   $('#lib-filter').onclick = e => { const b = e.target.closest('[data-f]'); if (b) { applyFilter(b.dataset.f); onSelectionChange(); } };
   $('#lib-before').onclick = () => setBefore(true);
   $('#lib-after').onclick = () => setBefore(false);
@@ -308,11 +319,13 @@ export async function importFiles(files) {
     try {
       const dev = isRaw(f.name) ? await developRaw(f) : null; // RAW: default develop kept as a full-size fallback JPEG
       if (job.cancelled) return;
-      const blob = dev?.blob ?? f;
+      // desktop app, JPEG / PNG with a known place on disk: the original stays there; the catalog keeps a preview
+      const src = sourceOf(f), linked = !dev && !!src.path;
+      const blob = dev?.blob ?? (linked ? await previewOf(f) : f);
       const t = await makeThumb(blob);
       const hd = dev ? null : await head(f), info = dev ? dev.meta : readExif(hd), sz = dev ? { w: dev.w, h: dev.h } : imageSize(hd);
       const rec = { id: crypto.randomUUID(), name: f.name, blob, raw: !!dev, thumb: t.blob, aspect: t.aspect, time: info?.time ?? null,
-        meta: info, source: sourceOf(f), w: sz?.w, h: sz?.h, lastModified: f.lastModified, recipe: defaultRecipe(), added: Date.now() + done };
+        meta: info, source: src, linked: linked || undefined, w: sz?.w, h: sz?.h, lastModified: f.lastModified, recipe: defaultRecipe(), added: Date.now() + done };
       if (job.cancelled) return;
       await putPhoto(rec);
       photos.set(rec.id, meta(rec));

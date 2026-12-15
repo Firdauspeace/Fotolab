@@ -41,3 +41,13 @@ export function groupPhotos(list, mode) {
   if (undated.length) out.push({ key: NONE, label: NONE, ids: undated.map(p => p.id) });
   return out;
 }
+
+// Library search: words must all match the file name or the date taken (e.g. "IMG_12", "12 Dis", "2026-12-12", "Sabtu").
+export function matchesSearch(p, query) {
+  const words = String(query || '').toLowerCase().trim().split(/\s+/).filter(Boolean);
+  if (!words.length) return true;
+  const d = p.time != null ? new Date(p.time) : null;
+  const iso = d ? d.toISOString().slice(0, 10) : '';
+  const hay = [p.name, d ? whenLabel(p.time) : '', iso, iso.split('-').reverse().join('/'), iso.split('-').reverse().join('.')].join(' ').toLowerCase();
+  return words.every(w => hay.includes(w));
+}

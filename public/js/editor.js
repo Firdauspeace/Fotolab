@@ -4,6 +4,7 @@ import { icon } from './icons.js';
 import { sendFill } from './ai-client.js';
 import { getPhoto } from './store.js';
 import { decode, renderRecipe, orientImage } from './render-browser.js';
+import { loadSource } from './raw-source.js';
 import { maskBounds, cropBox } from './core/fillgeo.js';
 import { detectFaces } from './faces.js';
 import { setRecipe, photos } from './library.js';
@@ -107,7 +108,8 @@ export async function openEditor(id) {
   ed.innerHTML = html; ed.hidden = false;
   $('#ed-title').textContent = p.name;
   let full;
-  try { full = await decode(p.blob); }
+  let fromOriginal = false;
+  try { if (p.linked) ({ bitmap: full, fromOriginal } = await loadSource(p, 0)); else full = await decode(p.blob); }
   catch (error) { close(); toast('Gagal buka gambar: ' + error.message, { error: true }); return; }
   if (ed.dataset.photo !== id) { full.close(); return; }
   const s = Math.min(1, PREVIEW / Math.max(full.width, full.height));
@@ -115,7 +117,7 @@ export async function openEditor(id) {
   if (ed.dataset.photo !== id) { full.close(); preview.close(); return; }
   const o = p.recipe.orient || 0; // turned 90/180/270: the editor works on the turned picture
   st = { id, srcFull: full, srcPreview: preview, full: await orientImage(full, o), preview: await orientImage(preview, o), recipe: clone(p.recipe), pending: null, pendingExpand: null, erase: false, seq: 0, before: false, tab: 'develop' };
-  st.aspect = st.preview.width / st.preview.height; st.orientNow = o;
+  st.aspect = st.preview.width / st.preview.height; st.orientNow = o; st.fromOriginal = fromOriginal;
   st.hist = new History(clone(st.recipe));
   initCompose();
   const cv = $('#ed-canvas'), ov = $('#ed-overlay');

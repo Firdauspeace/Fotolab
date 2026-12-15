@@ -26,8 +26,22 @@ export async function developBitmap(lin, develop, maxSide = 0, fullW = lin.w) {
   return bmp;
 }
 
+// A JPEG / PNG kept only as a reference (desktop catalog): the original file from its folder, or null if it's away.
+export async function loadOriginal(rec) {
+  const path = rec?.linked && rec.source?.path;
+  if (!path) return null;
+  try {
+    const r = await fetch(`/api/file?path=${encodeURIComponent(path)}`, { headers: { 'x-fotolab': '1' }, cache: 'no-store' });
+    return r.ok ? await r.blob() : null;
+  } catch { return null; }
+}
+
 // -> {bitmap, developed, fromOriginal}
 export async function loadSource(rec, maxSide = 0) {
+  if (rec?.linked) {
+    const orig = await loadOriginal(rec);
+    return { bitmap: await decode(orig ?? rec.blob), developed: false, fromOriginal: !!orig };
+  }
   const lin = await loadLinear(rec, { half: maxSide > 0 && rec.w > 0 && maxSide * 2.2 <= Math.max(rec.w, rec.h) });
   if (lin) {
     const fullW = rec.w || lin.w;

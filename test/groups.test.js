@@ -45,3 +45,12 @@ test('by scene: a gap over 20 minutes starts a new scene', () => {
 test('empty list gives no groups', () => {
   assert.deepEqual(groupPhotos([], 'camera'), []);
 });
+
+test('search by name or by date taken', async () => {
+  const { matchesSearch } = await import('../public/js/core/groups.js');
+  const p = { name: 'IMG_0420.CR3', time: Date.UTC(2026, 11, 12, 14, 5) };
+  for (const q of ['', 'img_04', 'cr3', '12 dis', '2026-12-12', '12/12/2026', 'sabtu', 'dis 2026 img']) assert.ok(matchesSearch(p, q), q);
+  for (const q of ['IMG_05', '13 dis', 'ahad']) assert.ok(!matchesSearch(p, q), q);
+  assert.ok(matchesSearch({ name: 'a.jpg', time: null }, 'a.jpg'));
+  assert.ok(!matchesSearch({ name: 'a.jpg', time: null }, '2026'));
+});

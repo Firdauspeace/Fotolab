@@ -110,8 +110,7 @@ export default async function ({ page, base, fx }) {
   assert.ok(await page.locator('input[name="ex-w"][value="sel"]').isChecked());
   await page.uncheck('#ex-wm');
   await page.click('#ex-go');
-  await page.locator('#ex-all').click();
-  await page.waitForFunction(() => [...document.querySelectorAll('.toast')].filter(t => /siap export/.test(t.textContent)).length >= 2);
+  await Promise.all([page.waitForEvent('download', { timeout: 60_000 }), page.locator('#ex-all').click()]); // toasts fade after 5 s: wait for the file itself
   await page.waitForTimeout(400);
   const m = readExif(ab(readFileSync(await downloads[0].path())));
   assert.equal(m.model, 'NIKON Z 6_2');

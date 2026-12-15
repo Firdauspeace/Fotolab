@@ -19,6 +19,18 @@ const errors = []; page.on('pageerror', e => errors.push(e.message));
 assert.equal(new URL(page.url()).protocol, 'fotolab:');
 await page.setInputFiles('#file-input', [fx('face.jpg'), fx('portrait-orient6.jpg')]);
 await page.locator('.tile[data-name="face.jpg"] canvas[data-ready]').waitFor();
+// catalog: a JPEG from disk stays in its folder; the catalog keeps a reference and a preview
+const linked = await page.evaluate(async () => {
+  const db = await new Promise((r, j) => { const q = indexedDB.open('fotolab'); q.onsuccess = () => r(q.result); q.onerror = j; });
+  const all = await new Promise(r => { const q = db.transaction('photos').objectStore('photos').getAll(); q.onsuccess = () => r(q.result); });
+  const f = all.find(x => x.name === 'face.jpg'); return { linked: f.linked, path: f.source?.path, w: f.w };
+});
+assert.equal(linked.linked, true);
+assert.equal(linked.path, fx('face.jpg'));
+assert.equal(linked.w, 512);
+await page.dblclick('.tile[data-name="face.jpg"]');
+await page.locator('#ed-dev-src.ok', { hasText: 'Fail asal dari folder fixtures' }).waitFor({ timeout: 30_000 });
+await page.click('#ed-done');
 // RAW: the app remembers where the original is and develops from it
 assert.equal(await page.evaluate(() => typeof window.fotolabDesktop?.pathFor), 'function', 'preload bridge');
 await page.setInputFiles('#file-input', [fx('tiny.dng')]);
