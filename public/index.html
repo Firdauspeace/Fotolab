@@ -36,6 +36,7 @@
       <div class="lib-head">
         <h1>Semua gambar</h1>
         <span id="status-count" class="dim">0 gambar</span>
+        <label class="lib-sort">Susun <select id="lib-sort" aria-label="Susun gambar"></select></label>
       </div>
       <div id="empty" class="empty">
         <p>Seret folder atau gambar (JPEG/PNG) ke sini,<br>atau tekan <b>Import gambar</b>.</p>
@@ -44,6 +45,16 @@
       <p class="hint">Klik untuk pilih · Ctrl/Shift untuk pilih banyak · Klik dua kali untuk edit · Delete untuk buang dari senarai</p>
     </main>
     <aside class="side presets">
+      <div id="photo-info" class="photo-info" hidden>
+        <h3 id="pi-name"></h3>
+        <dl>
+          <dt>Kamera</dt><dd id="pi-camera"></dd>
+          <dt>Lensa</dt><dd id="pi-lens"></dd>
+          <dt>Tetapan</dt><dd id="pi-exposure"></dd>
+          <dt>Diambil</dt><dd id="pi-when"></dd>
+          <dt>Folder</dt><dd id="pi-folder"></dd>
+        </dl>
+      </div>
       <div>
         <h2>Preset warna</h2>
         <p class="dim">Pilih satu, kemudian apply.</p>

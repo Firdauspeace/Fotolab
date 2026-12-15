@@ -3,7 +3,8 @@ import { defaultRecipe } from './core/render.js';
 import { renderRecipe } from './render-browser.js';
 import { $, toast, progress, pool, startJob, endJob } from './ui.js';
 import { presetName } from './presets-ui.js';
-import { readCaptureTime, readExif } from './core/exif.js';
+import { readCaptureTime, readExif, formatInfo } from './core/exif.js';
+import { groupPhotos, SORTS, whenLabel } from './core/groups.js';
 import { chooseImports, isRaw, rawErrorText } from './core/rawfiles.js';
 import { developRaw } from './raw.js';
 
@@ -23,9 +24,52 @@ export function onSelectionChange() {
     el.classList.toggle('sel', selected.has(el.dataset.id));
     el.classList.toggle('rejected', photos.get(el.dataset.id)?.pick === 'reject');
   }
+  showInfo(n === 1 ? photos.get([...selected][0]) : null);
   const c = $('#status-count');
   c.textContent = `${photos.size} gambar`;
   if (n) { const b = document.createElement('b'); b.textContent = `${n} dipilih`; c.append(' · ', b); }
+}
+
+// Camera info of the one selected photo.
+function showInfo(p) {
+  const box = $('#photo-info'); if (!box) return;
+  box.hidden = !p; if (!p) return;
+  const f = formatInfo(p.meta);
+  $('#pi-name').textContent = p.name;
+  $('#pi-camera').textContent = f.camera; $('#pi-lens').textContent = f.lens; $('#pi-exposure').textContent = f.exposure;
+  $('#pi-when').textContent = whenLabel(p.time ?? null);
+  $('#pi-folder').textContent = p.source?.folder || '–';
+}
+
+// Grid order and group headers (Ikut import / Masa diambil / Folder / Kamera / Babak), remembered.
+const SORT_KEY = 'fotolab.sort';
+export const sortMode = () => { const m = localStorage.getItem(SORT_KEY); return SORTS.some(s => s[0] === m) ? m : 'import'; };
+export function applySort(mode = sortMode()) {
+  localStorage.setItem(SORT_KEY, mode);
+  const grid = $('#grid');
+  grid.querySelectorAll('.grp-head').forEach(h => h.remove());
+  const tiles = new Map([...grid.querySelectorAll('.tile')].map(t => [t.dataset.id, t]));
+  const groups = groupPhotos([...photos.values()], mode);
+  order = [];
+  for (const g of groups) {
+    if (g.label) {
+      const h = document.createElement('div');
+      h.className = 'grp-head'; h.dataset.key = g.key;
+      h.innerHTML = '<b></b><span></span>';
+      h.querySelector('b').textContent = g.label;
+      h.querySelector('span').textContent = `${g.ids.length} gambar`;
+      h.title = 'Klik untuk pilih semua dalam kumpulan ni';
+      h.onclick = () => { selected.clear(); g.ids.forEach(id => selected.add(id)); updateCount(); };
+      grid.append(h);
+    }
+    for (const id of g.ids) { const t = tiles.get(id); if (t) { grid.append(t); order.push(id); } }
+  }
+}
+export function wireSort() {
+  const sel = $('#lib-sort');
+  sel.replaceChildren(...SORTS.map(([v, l]) => new Option(l, v)));
+  sel.value = sortMode();
+  sel.onchange = () => applySort(sel.value);
 }
 
 function updateCount() {
@@ -143,6 +187,7 @@ export async function loadLibrary() {
     photos.set(p.id, meta(p));
     addTile(p);
   }
+  applySort();
   updateCount();
 }
 
@@ -187,6 +232,7 @@ export async function importFiles(files) {
   progress(1, 1, 'Import'); endJob();
   if (job.cancelled) toast(`Import dibatalkan. ${saved} gambar sempat diimport.`);
   if (errors.length) toast(errors.length === 1 ? errors[0] : `${errors.length} fail gagal dibuka. ${errors[0]}`, { error: true, ms: 8000 });
+  applySort();
   updateCount();
 }
 
@@ -216,7 +262,7 @@ export async function removeSelected() {
     $('#grid').querySelector(`[data-id="${id}"]`)?.remove();
   }
   order = order.filter(id => photos.has(id));
-  selected.clear(); updateCount();
+  selected.clear(); applySort(); updateCount();
 }
 
 // Collect files from a drop (supports folders).

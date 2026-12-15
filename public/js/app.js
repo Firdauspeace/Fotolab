@@ -1,5 +1,5 @@
 import { icon } from './icons.js';
-import { $, toast, progress } from './ui.js';
+import { $, toast, progress, startJob, endJob } from './ui.js';
 import { refreshPresets, importPresetFiles, selectedPresetId } from './presets-ui.js';
 import * as lib from './library.js';
 import { exportPhotos } from './export.js';
@@ -15,6 +15,7 @@ $('#btn-add').innerHTML = icon('plus') + 'Import';
 $('#btn-open').innerHTML = icon('folder-open');
 $('#btn-export').innerHTML = icon('download') + '<span>Eksport</span>';
 await refreshPresets();
+lib.wireSort();
 await lib.loadLibrary();
 
 $('#btn-add').onclick = () => $('#file-input').click();
@@ -50,9 +51,12 @@ $('#btn-export').onclick = async () => {
   const ids = current ? [current] : lib.selected.size ? [...lib.selected] : lib.keptIds(); // Dibuang photos only when picked by hand
   if (!ids.length) return toast('Tiada gambar untuk export.');
   progress(0, ids.length, 'Export');
-  const r = await exportPhotos(ids, { onProgress: (d, t) => progress(d, t, 'Export') });
-  progress(1, 1);
+  const job = startJob('Export');
+  const heavy = ids.some(id => lib.photos.get(id)?.raw && lib.photos.get(id)?.source?.path);
+  const r = await exportPhotos(ids, { onProgress: (d, t) => progress(d, t, 'Export'), job, heavy });
+  progress(1, 1); endJob();
   if (r.cancelled) return;
+  if (r.stopped) return toast(`Export dihentikan. ${r.done - r.errors.length} gambar sempat disimpan.`);
   if (r.errors.length) toast(`${r.errors.length} gagal: ${r.errors[0]}`, { error: true });
   toast(`${r.done - r.errors.length} gambar siap export.`);
 };
