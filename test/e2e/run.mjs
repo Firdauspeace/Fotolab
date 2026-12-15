@@ -26,6 +26,7 @@ const suites = {
   skin: (await import('./skin.spec.mjs')).default,
   pick2: (await import('./pick2.spec.mjs')).default,
   album13: (await import('./album13.spec.mjs')).default,
+  print: (await import('./print.spec.mjs')).default,
 };
 
 const srv = createServer({ env: { GEMINI_API_KEY: 'test-key' }, settingsPath: null });

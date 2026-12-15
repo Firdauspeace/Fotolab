@@ -74,8 +74,8 @@ export default async function ({ page, base, fx, shots }) {
   assert.equal(await page.locator('#album-size').inputValue(), '10x15');
   const downloads = [];
   page.on('download', d => downloads.push(d));
-  await page.click('#album-export');
-  await page.waitForFunction(() => [...document.querySelectorAll('.toast')].some(t => /spread \+ cover siap export/.test(t.textContent)), null, { timeout: 120_000 });
+  await page.click('#album-export'); await page.locator('#album-export-dlg[open]').waitFor(); await page.click('#ax-go');
+  await page.waitForFunction(() => [...document.querySelectorAll('.toast')].some(t => /spread \+ cover JPEG siap export/.test(t.textContent)), null, { timeout: 120_000 });
   await page.waitForTimeout(500);
   assert.deepEqual(downloads.map(d => d.suggestedFilename()).sort(), ['album_cover.jpg', 'album_spread_01.jpg', 'album_spread_02.jpg']);
   for (const d of downloads.filter(d => d.suggestedFilename().startsWith('album_spread'))) assert.deepEqual(jpegSize(readFileSync(await d.path())), [9071, 3071]);

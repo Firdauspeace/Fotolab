@@ -20,6 +20,7 @@ import { applyTheme, fillRoles, photoItem } from './core/album/design.js';
 import { duplicateSpread, removeSpread, moveSpread, addBlankSpread, usedPhotos, pickBest, perSpread, mergeLocked, respace, lookTheme, FRAMES, SPACING } from './core/album/spreads.js';
 import { TEMPLATE_LIBRARY } from './core/album/templates.js';
 import { pickTemplate } from './core/album/layout.js';
+import { openAlbumExport, drawGuides } from './album-print.js';
 
 const view = $('#view-album');
 view.innerHTML = `
@@ -81,7 +82,7 @@ view.innerHTML = `
     </div>
     <div class="side-actions">
       <button id="album-export" class="outline big" disabled>Export album</button>
-      <p class="dim small">Satu JPEG 300 DPI setiap spread, dengan bleed 3 mm.</p>
+      <p class="dim small">JPEG setiap spread dan/atau satu PDF. Pilih DPI, bleed dan ruang warna, dengan semakan cetak dulu.</p>
     </div>
   </aside>
   <main class="album-main">
@@ -100,6 +101,7 @@ view.innerHTML = `
           <button id="sp-reset" class="outline" title="Susun semula spread ni sahaja">Set semula</button>
           <button id="sp-del" class="danger icon" title="Buang spread">✕</button>
         </span>
+        <button id="album-guides" class="outline" title="Tunjuk bleed, garis potong, kawasan selamat dan gambar beresolusi rendah">Panduan cetak</button>
         <span class="grow"></span>
         <span class="dim small" id="album-hint">Seret gambar ke gambar lain untuk tukar tempat</span>
       </div>
@@ -166,6 +168,8 @@ async function draw() {
   if (token !== drawToken) return;
   const isDesign = !!sheet.design;
   if (isDesign) D.overlays(sheet, scale); else overlays(sheet, scale);
+  if (guides) drawGuides(stage, sheet, scale, info(), pixels, photoName); else stage.querySelector('.print-guides')?.remove();
+  $('#album-guides').classList.toggle('on', guides);
   const pages = [...stage.querySelectorAll('.page')];
   const chosen = pages[adjust?.page ?? selText?.page ?? 0];
   const layout = adjust ? chosen?.querySelector('.relayout') : stage.querySelector('.relayout');
@@ -540,37 +544,14 @@ $('#album-stage').addEventListener('wheel', e => {
   save(); redrawSoon();
 }, { passive: false });
 
-// ---- export ----
+// ---- print: guides, checks, export ----
+const pixels = id => { const p = lib.photos.get(id); if (!p?.w) return null; const f = p.recipe.frame; return { w: p.w * (f?.w ?? 1), h: p.h * (f?.h ?? 1) }; };
+const photoName = id => lib.photos.get(id)?.name ?? id;
+let guides = localStorage.getItem('fotolab.printGuides') === '1';
 async function exportAlbum() {
   if (!album) return;
-  let dir = null;
-  if (window.showDirectoryPicker) {
-    try { dir = await window.showDirectoryPicker({ mode: 'readwrite', id: 'fotolab-album' }); }
-    catch (e) { if (e.name === 'AbortError') return; }
-  }
-  const n = album.spreads.length, meta = Object.fromEntries(info()), errors = [];
-  const withCover = !!(album.cover?.photo || album.cover?.texts?.length);
-  const w = new Worker(new URL('./album-worker.js', import.meta.url), { type: 'module' });
-  $('#album-export').disabled = true;
-  progress(0, n, 'Export album');
-  try {
-    for (let i = withCover ? -1 : 0; i < n; i++) {
-      const res = await new Promise(r => { w.onmessage = e => r(e.data); w.onerror = e => r({ error: e.message }); w.postMessage({ album, index: i, info: meta }); });
-      const name = i < 0 ? 'album_cover.jpg' : `album_spread_${String(i + 1).padStart(2, '0')}.jpg`;
-      if (res.error) errors.push(`${name}: ${res.error}`);
-      else if (dir) {
-        const ws = await (await dir.getFileHandle(name, { create: true })).createWritable();
-        await ws.write(res.blob); await ws.close();
-      } else {
-        const a = document.createElement('a');
-        a.href = URL.createObjectURL(res.blob); a.download = name; a.click();
-        setTimeout(() => URL.revokeObjectURL(a.href), 30_000);
-      }
-      progress(Math.max(0, i + 1), n, 'Export album');
-    }
-  } finally { w.terminate(); progress(1, 1); $('#album-export').disabled = false; }
-  if (errors.length) toast(`${errors.length} spread gagal: ${errors[0]}`, { error: true });
-  toast(`${n - errors.length} spread${withCover ? ' + cover' : ''} siap export.`);
+  await Promise.all([...usedPhotos(album), album.cover?.photo].filter(Boolean).map(id => lib.ensureSize(id).catch(() => null)));
+  openAlbumExport({ album, info: info(), pixels, name: photoName, goTo });
 }
 
 // ---- album details (names, date, title) and look (theme, frame, spacing, pattern, background) ----
@@ -680,6 +661,7 @@ $('#album-stage').addEventListener('drop', e => {
 // ---- wiring ----
 $('#album-build').onclick = build;
 $('#album-export').onclick = exportAlbum;
+$('#album-guides').onclick = () => { guides = !guides; localStorage.setItem('fotolab.printGuides', guides ? '1' : '0'); draw(); };
 $('#album-prev').onclick = () => goTo(cur - 1);
 $('#album-next').onclick = () => goTo(cur + 1);
 $('#album-style').onclick = e => { const b = e.target.closest('button'); if (b) { style = b.dataset.v; showInfo(); } };

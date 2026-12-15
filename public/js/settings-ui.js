@@ -173,13 +173,14 @@ function aboutHtml(c) {
       <li><b>Gambar</b>: import JPEG, PNG dan RAW (NEF, CR3, CR2, ARW, RAF, DNG…), maklumat kamera, susun ikut folder / tarikh / kamera / babak, preset .xmp / .cube dan preset sendiri, export resolusi penuh</li>
       <li><b>Pilih</b>: tanda gambar kabur, mata tutup dan berulang; bintang, Lindungi, Banding</li>
       <li><b>Editor</b>: Develop RAW (12 slider), Sync dan Samakan warna, warna, kulit, crop dan luaskan, AI Fill, buang latar, layer, undo</li>
-      <li><b>Album</b>: 100 template (6 gaya), tema, Kemas, Collage, Template, sketch jadi template, latar AI, cover dan teks, 50 font</li>
+      <li><b>Album</b>: 100 template (6 gaya), tema, export PDF dan semakan cetak, Kemas, Collage, Template, sketch jadi template, latar AI, cover dan teks, 50 font</li>
     </ul>
     <h3>Model AI (perlu key)</h3><ul class="about-list">${models}</ul>
     <h3>AI dalam komputer (tanpa key)</h3>
     <ul class="about-list"><li>Pengesan muka</li><li>Buang latar (orang)</li><li>Pengesan objek</li></ul>
     <h3>Apa baru</h3>
     <ul class="about-list">
+      <li><b>0.12.0</b>: cetak album: panduan bleed dan kawasan selamat, PDF, DPI, bleed, sRGB / Adobe RGB, semakan cetak, album tegak dan segi empat</li>
       <li><b>0.11.0</b>: 100 template album dalam 6 gaya, tema album (bingkai, jarak, corak), nama pasangan dan tarikh, urus spread, gambar terbaik ikut bintang, Undo seluruh album</li>
       <li><b>0.10.0</b>: bintang, Lindungi dan Banding dalam tab Pilih; retouch seorang demi seorang, kurangkan kilat, jerawat; muka kecil dalam gambar berkumpulan dikesan</li>
       <li><b>0.9.0</b>: skrin Export (saiz, DPI, nama fail, EXIF, watermark, folder, semakan), tapis Dah edit / Belum edit, Sebelum / Selepas di grid, lihat besar</li>

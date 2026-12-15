@@ -124,6 +124,13 @@ Panel kanan (**Gaya spread**) tukar gaya untuk spread yang sedang dibuka sahaja:
 - **Urus spread** (bar atas): ◀ ▶ alih spread, **Salin**, **+ Spread** kosong, 🔒 **kunci** (tak berubah bila Susun semula), **Set semula** susunan spread ni, ✕ buang. Semua boleh **Undo / Redo** (↶ ↷ atau Ctrl+Z / Ctrl+Y).
 - **Gambar belum guna** (bawah senarai spread): seret gambar ke spread untuk masukkan atau ganti. Seret gambar dari spread ke situ untuk keluarkan.
 
+#### Cetak
+
+- **Saiz album**: landskap (10×15, 10×18, 8×12, 12×18, 12×15), **tegak** (8×10, 8×12, 10×15) dan **segi empat** (10×10, 12×12, 8×8).
+- **Panduan cetak** (butang atas spread): jalur merah = bleed (akan dipotong), garis merah = garis potong, garis biru putus-putus = kawasan selamat (0.25 inci dari tepi), jalur kuning = lipatan tengah. Gambar yang resolusinya rendah dapat label DPI merah (bawah 150 DPI: akan kabur) atau oren (150–199 DPI: mungkin kurang tajam).
+- **Export album**: pilih **JPEG setiap spread**, **PDF satu fail**, atau kedua-dua; resolusi 300 / 240 / 200 DPI; bleed 3 mm / 5 mm / tiada; ruang warna **sRGB** (kebanyakan kedai cetak) atau **Adobe RGB** (lab profesional). DPI dan profil warna disimpan dalam fail. PDF ada TrimBox dan BleedBox untuk kedai cetak.
+- **Semakan cetak** sebelum export: gambar terlalu kecil untuk saiz cetak, teks di luar kawasan selamat, muka dekat tepi potong atau di lipatan tengah. Klik untuk buka spread tu; awak masih boleh export.
+
 Album disimpan dalam browser, jadi masih ada bila app dibuka semula. Gambar dalam album guna versi yang dah diedit (preset, retouch, AI fill).
 
 
@@ -152,7 +159,7 @@ Untuk terbitkan versi baru (developer): naikkan `version` dalam `package.json`, 
 - **Samakan warna** padankan kecerahan, white balance dan warna kulit secara keseluruhan (bukan setiap warna satu-satu). Gambar yang suasananya sangat lain (contoh dalam dewan vs luar) mungkin perlu dilaras sikit lagi.
 - **Undo** hanya untuk editor yang sedang terbuka. Tutup editor, sejarah undo gambar tu hilang (edit tetap disimpan).
 - **Sebahagian setting `.xmp` tak boleh ditiru**: Clarity, Texture, Dehaze, Sharpening, Vignette, Grain dan masking. App akan senaraikan setting yang dilangkau masa import. Warna, tone, HSL, curve dan color grading semua disokong.
-- Export: ruang warna sRGB sahaja buat masa ni (Adobe RGB dan profil cetak dalam fasa cetakan).
+- Export gambar (tab Gambar): sRGB. Export album: sRGB atau Adobe RGB. CMYK tak dibuat oleh app: kedai cetak tukar sendiri ikut mesin mereka.
 - Album: cover satu halaman depan sahaja (tiada cover balut dengan tulang buku). Gambar tanpa masa kamera (contoh screenshot) disusun ikut tarikh fail, dan tak dikira sebagai burst.
 - Album: 50 font dibungkus dalam app (Google Fonts, percuma untuk cetakan komersial). Belum boleh tambah font sendiri.
 - Layer: kedudukan layer ikut gambar akhir (selepas crop). Kalau crop ditukar selepas buat mask pada *Gambar asal*, tekan **Buang latar** semula.

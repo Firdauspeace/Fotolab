@@ -97,7 +97,7 @@ export default async function ({ page, base, fx, shots }) {
   // export: cover first, one page + bleed
   const downloads = [];
   page.on('download', d => downloads.push(d));
-  await page.click('#album-export');
+  await page.click('#album-export'); await page.locator('#album-export-dlg[open]').waitFor(); await page.click('#ax-go');
   await page.waitForFunction(() => [...document.querySelectorAll('.toast')].some(t => /siap export/.test(t.textContent)), null, { timeout: 120_000 });
   await page.waitForTimeout(500);
   const cover = downloads.find(d => d.suggestedFilename() === 'album_cover.jpg');

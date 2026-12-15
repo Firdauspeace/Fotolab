@@ -147,7 +147,7 @@ export default async function ({ page, base, fx, shots }) {
   // export a design spread at full size
   const downloads = [];
   page.on('download', d => downloads.push(d));
-  await page.click('#album-export');
+  await page.click('#album-export'); await page.locator('#album-export-dlg[open]').waitFor(); await page.click('#ax-go');
   await toastLike(page, /siap export/);
   await page.waitForTimeout(500);
   const spreads = downloads.filter(d => d.suggestedFilename().startsWith('album_spread'));

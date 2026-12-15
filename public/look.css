@@ -349,3 +349,28 @@ button.rail-brand:hover { filter: brightness(1.15); }
 .tpl-filters { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; margin-top: 10px; }
 .tpl-filters select { height: 30px; font-size: 12px; padding: 0 6px; }
 .tpl-grid canvas { width: 100%; height: auto; display: block; border-radius: 4px; }
+
+/* print guides + album export */
+.print-guides { position: absolute; inset: 0; pointer-events: none; z-index: 5; }
+.print-guides svg { position: absolute; left: 0; top: 0; }
+.print-guides .bleed { fill: rgba(220, 38, 38, .28); }
+.print-guides .trim { fill: none; stroke: #ef4444; stroke-width: 1; }
+.print-guides .safe { fill: none; stroke: #60a5fa; stroke-width: 1; stroke-dasharray: 6 4; }
+.print-guides .spine { fill: rgba(250, 204, 21, .14); stroke: #facc15; stroke-width: .5; stroke-dasharray: 3 3; }
+.dpi-badge { position: absolute; padding: 2px 8px; border-radius: 6px; font-size: 11px; font-weight: 700; color: #fff; background: #b91c1c; }
+.dpi-badge.rendah { background: #b45309; }
+.pg-legend { position: absolute; right: 6px; bottom: -26px; display: flex; gap: 12px; font-size: 11px; color: #9ba0ad; }
+.pg-legend span::before { content: ''; display: inline-block; width: 10px; height: 10px; margin-right: 4px; vertical-align: -1px; border-radius: 2px; }
+.pg-legend .l-bleed::before { background: rgba(220, 38, 38, .5); }
+.pg-legend .l-trim::before { border: 1px solid #ef4444; }
+.pg-legend .l-safe::before { border: 1px dashed #60a5fa; }
+.pg-legend .l-spine::before { background: rgba(250, 204, 21, .4); }
+#album-guides.on { background: var(--blue, #2563eb); color: #fff; border-color: transparent; }
+#album-export-dlg { width: min(640px, 94vw); max-height: 90vh; overflow: auto; padding: 22px 24px; }
+#album-export-dlg h3 { margin: 16px 0 6px; font-size: 12px; letter-spacing: .06em; text-transform: uppercase; color: #9ba0ad; }
+.ax-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; }
+.ax-grid label { display: grid; gap: 4px; margin: 0; font-size: 12px; color: #9ba0ad; }
+.ax-grid select { height: 34px; }
+.ax-issues { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; max-height: 40vh; overflow: auto; }
+.ax-issues li { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 6px 8px; border-radius: 8px; background: #ffffff08; cursor: pointer; font-size: 13px; }
+.ax-issues li:hover { background: #ffffff14; }
