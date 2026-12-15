@@ -7,6 +7,8 @@ import { OBJECT_URL, MODELS, PROVIDER_KEYS, FACE_MODEL_URL, SEGMENT_MODEL_URL } 
 const MODEL_FILES = { 'objects.tflite': OBJECT_URL, 'face_landmarker.task': FACE_MODEL_URL, 'selfie_multiclass.tflite': SEGMENT_MODEL_URL };
 import { loadEnv } from './server/env.js';
 import { handleFill, handleGenerate, handleLayout, readJson } from './server/fill.js';
+import { checkProvider } from './server/check.js';
+const PKG = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8'));
 
 const ROOT = dirname(fileURLToPath(import.meta.url));
 const MIME = {
@@ -81,6 +83,7 @@ export function createServer({ env = process.env, fetchImpl = fetch, modelsDir =
         return sendJson(res, 200, {
           profiles: Object.fromEntries(providers.map(id => [id, profile(id)])),
           localImageUrl: localImageUrl(),
+          version: PKG.version, released: PKG.released ?? null, dataDir: settingsPath ? dirname(settingsPath) : null,
           cloudflareAccountIdConfigured: !!stored('CLOUDFLARE_ACCOUNT_ID'),
           models: MODELS.map(m => ({
             id: m.id, label: m.label, slot: profile(m.provider).active || null,
@@ -125,6 +128,11 @@ export function createServer({ env = process.env, fetchImpl = fetch, modelsDir =
         }
         if (url.searchParams.has('slots')) return sendJson(res, 200, { ...profile('gemini'), fal: !!ctx.keyFor('fal') });
         return sendJson(res, 200, { gemini: !!ctx.keyFor('gemini'), fal: !!ctx.keyFor('fal') });
+      }
+      if (path === '/api/check' && req.method === 'POST') {
+        const body = await readJson(req).catch(() => ({}));
+        if (!Object.hasOwn(PROVIDER_KEYS, String(body.provider))) return sendJson(res, 400, { error: 'Penyedia tak dikenali' });
+        return sendJson(res, 200, await checkProvider(body.provider, ctx));
       }
       if (path === '/api/assist' && req.method === 'POST') {
         try { return sendJson(res, 200, await assist(await readJson(req), ctx)); }

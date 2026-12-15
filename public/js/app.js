@@ -5,7 +5,7 @@ import * as lib from './library.js';
 import { exportPhotos } from './export.js';
 
 const openEditor = async id => (await import('./editor.js')).openEditor(id);
-const openSettings = async () => (await import('./settings-ui.js')).openSettings();
+const openSettings = async (tab = 'keys') => (await import('./settings-ui.js')).openSettings(tab);
 
 for (const [id, image] of Object.entries({photos:'images', pick:'list-checks', editor:'sliders-horizontal', album:'book-open'})) {
   const b = $('#nav-' + id); b.querySelector('svg')?.remove(); b.insertAdjacentHTML('afterbegin', icon(image));
@@ -53,7 +53,8 @@ $('#btn-export').onclick = async () => {
   if (r.errors.length) toast(`${r.errors.length} gagal: ${r.errors[0]}`, { error: true });
   toast(`${r.done - r.errors.length} gambar siap export.`);
 };
-$('#btn-settings').onclick = openSettings;
+$('#btn-settings').onclick = () => openSettings('keys');
+$('#btn-about').onclick = () => openSettings('about');
 
 // Gambar / Album views
 async function showView(v) {

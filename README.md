@@ -100,6 +100,13 @@ Panel kanan (**Gaya spread**) tukar gaya untuk spread yang sedang dibuka sahaja:
 
 Album disimpan dalam browser, jadi masih ada bila app dibuka semula. Gambar dalam album guna versi yang dah diedit (preset, retouch, AI fill).
 
+
+## Tetapan, Semak AI dan Tentang
+
+- **Logo di atas kiri** buka **Tentang**: versi, tarikh, lokasi data, model AI, apa baru, kredit.
+- **Tetapan** (bawah logo) buka **API key**: isi key setiap penyedia (5 slot).
+- **Semak AI**: tekan **Semak semua**. App tanya Google/OpenAI sama ada key sah dan nama model dalam `config.js` wujud untuk key tu. Tiada gambar dijana, jadi tiada caj. Kalau model bertanda ✕, app tunjuk nama model gambar yang ada; tukar nama tu dalam `config.js`.
+
 ## Had versi ni
 
 - **Luaskan guna AI**: AI pulangkan gambar sekitar 1000 px, jadi bahagian yang ditambah lebih lembut daripada gambar asal bila dicetak besar. Gambar asal sendiri tak diubah oleh AI. Kalau AI pulangkan nisbah lain, hasilnya diregang supaya muat.

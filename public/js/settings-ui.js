@@ -1,18 +1,29 @@
 import { $, toast } from './ui.js';
 import { providers } from './ai-client.js';
 
-export async function openSettings() {
+const esc = t => String(t ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+
+export async function openSettings(tab = 'keys') {
   const dlg = $('#settings');
-  if (dlg.open) return;
-  const { profiles, localImageUrl, cloudflareAccountIdConfigured } = await (await fetch('/api/config')).json();
+  if (dlg.open) return showTab(tab);
+  const config = await (await fetch('/api/config')).json();
+  const { profiles, localImageUrl, cloudflareAccountIdConfigured } = config;
   dlg.innerHTML = `
-    <h2>Tetapan API key</h2>
+    <div class="set-head"><h2>Tetapan</h2><button id="set-x" class="icon outline" aria-label="Tutup">✕</button></div>
+    <div class="seg set-tabs" role="tablist"><button data-t="keys" role="tab">API key</button><button data-t="check" role="tab">Semak AI</button><button data-t="about" role="tab">Tentang</button></div>
+    <section id="set-about" class="set-sec" hidden>${aboutHtml(config)}</section>
+    <section id="set-check" class="set-sec" hidden></section>
+    <section id="set-keys" class="set-sec">
     <label for="provider">Penyedia</label><select id="provider"></select>
     <p class="dim" id="role"></p>
     <div id="slots"></div>
     <p class="dim">Pilih bulatan untuk aktifkan satu slot. Key disimpan dalam settings.json pada komputer ini.</p>
     <p id="settings-error" role="alert"></p>
-    <div class="btns"><button id="set-close">Batal</button><button class="primary" id="set-save">Simpan</button></div>`;
+    <div class="btns"><button id="set-close">Batal</button><button class="primary" id="set-save">Simpan</button></div>
+    </section>`;
+  dlg.querySelector('.set-tabs').onclick = e => { const b = e.target.closest('[data-t]'); if (b) showTab(b.dataset.t); };
+  $('#set-x').onclick = () => dlg.close();
+  checkUi(profiles);
   const select = $('#provider');
   const drafts = {};
   for (const [id, label] of Object.entries(providers)) {
@@ -109,4 +120,67 @@ export async function openSettings() {
     finally { save.disabled = false; }
   };
   dlg.showModal();
+  showTab(tab);
+}
+
+function showTab(t) {
+  for (const b of document.querySelectorAll('.set-tabs [data-t]')) { b.classList.toggle('on', b.dataset.t === t); b.setAttribute('aria-selected', b.dataset.t === t); }
+  for (const k of ['keys', 'check', 'about']) $('#set-' + k).hidden = k !== t;
+}
+
+// ---- Semak AI: does the saved key work, and do the model names in config.js exist for it? ----
+function checkUi(profiles) {
+  const box = $('#set-check');
+  const ids = Object.keys(providers).filter(id => id !== 'local-image' && (id === 'gemini' || profiles[id]?.slots.some(Boolean)));
+  box.innerHTML = `<p class="dim">Semak sama ada API key sah dan nama model AI wujud untuk key tu. Tiada gambar dijana, jadi tiada caj.</p>
+    <div class="check-list">${ids.map(id => `<div class="check-row" data-p="${id}">
+      <div class="check-top"><b>${esc(providers[id])}</b><span class="dim small">${profiles[id]?.slots.some(Boolean) ? 'Ada key' : 'Tiada key'}</span><button class="outline">Semak</button></div>
+      <div class="check-out"></div></div>`).join('')}</div>
+    <button id="check-all" class="primary">Semak semua</button>`;
+  const run = async row => {
+    const out = row.querySelector('.check-out'), btn = row.querySelector('button');
+    btn.disabled = true; out.innerHTML = '<span class="dim small">Menyemak…</span>';
+    let r;
+    try { r = await (await fetch('/api/check', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ provider: row.dataset.p }) })).json(); }
+    catch (e) { r = { ok: false, error: e.message }; }
+    btn.disabled = false;
+    if (r.ok === false) { out.innerHTML = `<p class="bad">✕ ${esc(r.error)}</p>`; return; }
+    const lines = (r.models ?? []).map(m => `<li class="${m.found === false ? 'bad' : m.found ? 'good' : ''}">${m.found === false ? '✕' : m.found ? '✓' : '•'} ${esc(m.label)} <code>${esc(m.model)}</code>${m.found === false ? ' · tiada untuk key ni' : ''}</li>`).join('');
+    const sug = r.ok && r.models.some(m => m.found === false) && r.suggest?.length
+      ? `<p class="dim small">Model gambar yang ada untuk key ni: ${r.suggest.slice(0, 10).map(x => `<code>${esc(x)}</code>`).join(' ')}</p>` : '';
+    out.innerHTML = (r.ok ? '<p class="good">✓ Key sah</p>' : `<p class="dim small">${esc(r.note)}</p>`) + `<ul>${lines}</ul>` + sug;
+  };
+  box.querySelectorAll('.check-row').forEach(row => { row.querySelector('button').onclick = () => run(row); });
+  $('#check-all').onclick = () => box.querySelectorAll('.check-row').forEach(run);
+}
+
+// ---- Tentang ----
+function aboutHtml(c) {
+  const desktop = /Electron/.test(navigator.userAgent);
+  const date = c.released ? new Date(c.released + 'T00:00:00').toLocaleDateString('ms-MY', { day: 'numeric', month: 'long', year: 'numeric' }) : '';
+  const models = (c.models ?? []).map(m => `<li>${m.enabled ? '<span class="good">✓</span>' : '<span class="dim">–</span>'} ${esc(m.label)} <span class="dim small">${m.enabled ? 'sedia' : 'tiada key'}</span></li>`).join('');
+  return `
+    <div class="about-head"><span class="about-logo" aria-hidden="true"><span class="mark"></span></span>
+      <div><b class="about-name">FotoLab</b><div class="dim">Versi ${esc(c.version)}${date ? ' · ' + date : ''}</div></div></div>
+    <dl class="about-facts">
+      <dt>Mod</dt><dd>${desktop ? 'App desktop (.exe)' : 'Browser (Mula FotoLab)'}</dd>
+      <dt>Data & key</dt><dd>${c.dataDir ? `<code>${esc(c.dataDir)}</code>` : 'Dalam folder app'}<br><span class="dim small">Gambar, preset dan album disimpan dalam app pada komputer ini. Fail asal tak diubah.</span></dd>
+    </dl>
+    <h3>Apa yang ada</h3>
+    <ul class="about-list">
+      <li><b>Gambar</b>: import JPEG, PNG dan RAW, preset .xmp / .cube, export resolusi penuh</li>
+      <li><b>Pilih</b>: tanda gambar kabur, mata tutup dan berulang</li>
+      <li><b>Editor</b>: warna, kulit, crop dan luaskan, AI Fill, buang latar, layer, undo</li>
+      <li><b>Album</b>: Kemas, Collage, Template, sketch jadi template, latar AI, cover dan teks, 50 font</li>
+    </ul>
+    <h3>Model AI (perlu key)</h3><ul class="about-list">${models}</ul>
+    <h3>AI dalam komputer (tanpa key)</h3>
+    <ul class="about-list"><li>Pengesan muka</li><li>Buang latar (orang)</li><li>Pengesan objek</li></ul>
+    <h3>Apa baru</h3>
+    <ul class="about-list">
+      <li><b>0.5.0</b>: Tetapan di atas kiri, Semak AI, halaman Tentang</li>
+      <li><b>0.4.0</b>: editor baru dari ChatGPT digabung dengan Design Creator album</li>
+    </ul>
+    <h3>Kredit</h3>
+    <p class="dim small">MediaPipe (Apache 2.0) · LibRaw (LGPL 2.1 / CDDL) · Electron (MIT) · ikon Lucide (ISC) · font Google Fonts (OFL / Apache 2.0) · Plus Jakarta Sans dan Inter (OFL)</p>`;
 }

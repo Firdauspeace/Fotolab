@@ -134,3 +134,36 @@ dialog { border-radius: 18px; box-shadow: var(--shadow); }
 #album-stage .slot.adjusting { outline: 3px solid #FACC15; outline-offset: -3px; }
 /* Album: settings on the left, design panel on the right (as before) */
 .side.album-side { order: 0; border-left: 0; border-right: 1px solid var(--line); }
+
+/* rail: logo opens Tentang, Tetapan right under it */
+button.rail-brand { border: 0; padding: 0; min-height: 44px; cursor: pointer; }
+button.rail-brand:hover { filter: brightness(1.15); }
+.rail-sep { width: 44px; height: 1px; background: var(--line2); margin: 6px 0 8px; }
+
+/* settings dialog */
+#settings { width: min(620px, 94vw); max-height: 88vh; padding: 22px 24px; border-radius: 18px; }
+.set-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; }
+.set-head h2 { margin: 0; }
+.set-head .icon { width: 36px; min-height: 36px; }
+.set-tabs { display: flex; margin-bottom: 18px; }
+.set-tabs button { flex: 1; }
+.set-sec h3 { margin: 18px 0 8px; font-size: 13px; letter-spacing: .6px; text-transform: uppercase; color: #7E8193; }
+.about-head { display: flex; align-items: center; gap: 14px; }
+.about-logo { width: 56px; height: 56px; border-radius: 16px; display: grid; place-items: center;
+  background: conic-gradient(from 200deg, var(--red), #7B2CBF 35%, var(--blue) 70%, var(--red)); box-shadow: 0 6px 22px #2F6BFF44; }
+.about-logo .mark { width: 20px; height: 20px; border-radius: 6px; background: #07080B; box-shadow: 0 0 0 3px #ffffff22; }
+.about-name { font-size: 22px; font-weight: 800; }
+.about-facts { display: grid; grid-template-columns: 110px 1fr; gap: 8px 12px; margin: 18px 0 0; }
+.about-facts dt { color: var(--dim); }
+.about-facts dd { margin: 0; overflow-wrap: anywhere; }
+.about-list { margin: 0; padding-left: 18px; display: grid; gap: 5px; }
+#settings code { font-size: 12px; background: #ffffff0d; padding: 1px 6px; border-radius: 6px; }
+.check-list { display: grid; gap: 10px; margin: 12px 0 16px; }
+.check-row { border: 1px solid var(--line2); border-radius: 12px; padding: 10px 12px; }
+.check-top { display: flex; align-items: center; gap: 10px; }
+.check-top b { flex: 1; }
+.check-top button { min-height: 32px; }
+.check-out ul { margin: 6px 0 0; padding-left: 4px; list-style: none; display: grid; gap: 4px; }
+.check-out p { margin: 8px 0 0; }
+.good { color: #4ADE80; }
+.bad { color: var(--red-text); }
