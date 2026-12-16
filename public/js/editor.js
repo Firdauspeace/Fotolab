@@ -113,7 +113,10 @@ const html = `
 const clone = r => ({ ...r, retouch: r.retouch && { ...r.retouch, people: r.retouch.people?.map(p => p && { ...p }) }, fills: [...(r.fills || [])], layers: r.layers ? r.layers.map(l => ({ ...l })) : r.layers,
   heals: r.heals?.map(s => ({ ...s })), removes: r.removes?.map(s => ({ ...s, pts: s.pts.map(p => [...p]) })), masks: r.masks?.map(m => ({ ...m, adjust: { ...(m.adjust || {}) }, parts: m.parts.map(p => ({ ...p })) })) });
 
-export async function openEditor(id) {
+// opts.tab: open on this tab; opts.back: the view to go back to when done (e.g. 'album')
+let returnTo = null;
+export async function openEditor(id, opts = {}) {
+  if (opts.back) returnTo = opts.back;
   const p = await getPhoto(id);
   if (!$('#editor').hidden || $('#view-photos').hidden) return;
   if (!p) return;
@@ -167,6 +170,8 @@ export async function openEditor(id) {
   syncDevelop(st.recipe);
   await draw();
   loadDevelopSource(st, p, PREVIEW, () => draw());
+  if (opts.tab) setTab(opts.tab);
+  if (returnTo) toast(returnTo === 'album' ? 'Tekan Siap (atau Esc) untuk kembali ke album.' : '', { ms: 3000 });
 }
 
 function syncOutputs() {
@@ -465,8 +470,8 @@ async function applySnippet(snip) {
   refreshControls();
   await redevelop(st); await draw(); await save();
 }
-export const closeEditor = () => close();
-function close() {
+export const closeEditor = () => close(true); // quiet: another view is opening
+function close(quiet = false) {
   if (!st) {
     delete $('#editor').dataset.photo;
     $('#editor').hidden = true;
@@ -487,6 +492,8 @@ function close() {
   st = null;
   $('#editor').hidden = true; $('#editor').innerHTML = '';
   document.removeEventListener('keydown', onKey); document.removeEventListener('keyup', onKeyUp);
+  const back = returnTo; returnTo = null;
+  if (back && !quiet && !switching) document.dispatchEvent(new CustomEvent('editor-back', { detail: back })); // e.g. back to the album
   return true;
 }
 // Lightroom-style keys (shown in the bar under the picture)
@@ -558,7 +565,7 @@ function setTab(t, background = false) {
 }
 
 function wire() {
-  $('#ed-back').onclick = $('#ed-done').onclick = close;
+  $('#ed-back').onclick = $('#ed-done').onclick = () => close();
   document.addEventListener('keydown', onKey); document.addEventListener('keyup', onKeyUp);
   $('#ed-before').onclick = () => setBefore(true);
   $('#ed-undo').onclick = undo; $('#ed-redo').onclick = redo;

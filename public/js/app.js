@@ -105,6 +105,9 @@ async function showView(v) {
   if (v === 'pick') (await import('./cull.js')).showPick();
 }
 for (const k of ['photos', 'pick', 'album']) $(`#nav-${k}`).onclick = () => showView(k);
+// from the album: edit one photo in the full editor, then come back
+document.addEventListener('open-editor', async e => { await showView('photos'); await (await import('./editor.js')).openEditor(e.detail.id, { tab: e.detail.tab, back: e.detail.back }); });
+document.addEventListener('editor-back', e => showView(e.detail));
 
 $('#nav-editor').onclick = async () => {
   if (!$('#editor').hidden) return;

@@ -258,6 +258,7 @@ export function createDesign(app) {
     let h = '';
     if (it.kind === 'photo') h += `
       <div class="dz-two"><button id="dp-swap" class="outline">${it.photo ? 'Tukar gambar' : 'Pilih gambar'}</button><button id="dp-autocrop" class="outline">Crop auto</button></div>
+      ${it.photo ? '<button id="dp-edit" class="outline" title="Buka gambar ni dalam Editor: crop, luruskan, putar, Develop, kulit, mask…">Edit gambar (Crop, Develop…)</button>' : ''}
       <div class="seg" id="dp-shape"><button data-v="rect">Segi</button><button data-v="oval">Oval</button></div>
       <div class="dz-two"><label class="check"><input id="dp-border" type="checkbox"> Bingkai putih</label><label class="check"><input id="dp-shadow" type="checkbox"> Bayang</label></div>
       <p class="dim small">Klik dua kali gambar untuk alih crop.</p>`;
@@ -279,6 +280,7 @@ export function createDesign(app) {
     const on = (id, ev, fn) => { const e = q(id); if (e) e[ev] = fn; };
     const live = (() => { let tm; return () => { clearTimeout(tm); app.draw(); tm = setTimeout(commit, 250); }; })();
     on('#dp-swap', 'onclick', () => pickPhoto(I()));
+    on('#dp-edit', 'onclick', () => { const it = I(); if (it?.photo) document.dispatchEvent(new CustomEvent('open-editor', { detail: { id: it.photo, tab: 'compose', back: 'album' } })); });
     on('#dp-autocrop', 'onclick', () => { delete I().adj; commit(); });
     on('#dp-shape', 'onclick', e => { const b = e.target.closest('button'); if (b) { I().shape = b.dataset.v; commit(); } });
     on('#dp-border', 'onchange', e => { I().border = e.target.checked ? 0.012 : 0; commit(); });

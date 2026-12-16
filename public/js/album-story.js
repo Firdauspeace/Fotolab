@@ -34,7 +34,7 @@ export function createStory(app) {
     const story = storyOf(album), cur = app.cur();
     box.replaceChildren(...story.map((list, si) => {
       const g = document.createElement('div'); g.className = 'sg' + (si === cur ? ' on' : '') + (list.length ? '' : ' empty'); g.dataset.si = si;
-      g.innerHTML = `<span class="sg-n">${si + 1}</span><div class="sg-photos"></div>${si < story.length - 1 ? '<button class="sg-join" title="Gabung dengan spread seterusnya">⟷</button>' : ''}`;
+      g.innerHTML = `<span class="sg-n">${si + 1}</span><span class="sg-tools"><button class="sg-add" title="Tambah spread kosong selepas ni">+</button><button class="sg-del" title="Buang spread ni (gambar jadi belum guna)">✕</button></span><div class="sg-photos"></div>${si < story.length - 1 ? '<button class="sg-join" title="Gabung dengan spread seterusnya">⟷</button>' : ''}`;
       const row = g.querySelector('.sg-photos');
       list.forEach((id, k) => {
         if (k) { const cut = document.createElement('button'); cut.className = 'sg-cut'; cut.title = 'Pecah spread di sini'; cut.textContent = '✂'; cut.dataset.si = si; cut.dataset.k = k; row.append(cut); }
@@ -72,6 +72,8 @@ export function createStory(app) {
     box.onclick = e => {
       const cut = e.target.closest('.sg-cut');
       if (cut) { const si = +cut.dataset.si; app.applyStory(splitAt(storyOf(app.album()), si, +cut.dataset.k), si + 1); toast(`Spread ${si + 1} dipecah dua.`); return; }
+      if (e.target.closest('.sg-add')) return app.addAfter(+e.target.closest('.sg').dataset.si);
+      if (e.target.closest('.sg-del')) return app.removeAt(+e.target.closest('.sg').dataset.si);
       const join = e.target.closest('.sg-join');
       if (join) { const si = +join.closest('.sg').dataset.si; app.applyStory(joinNext(storyOf(app.album()), si), si); toast(`Spread ${si + 1} dan ${si + 2} digabung.`); return; }
       const g = e.target.closest('.sg'); if (g) app.goTo(+g.dataset.si);

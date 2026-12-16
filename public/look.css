@@ -690,3 +690,8 @@ html[lang=en] .catalog-name::before { content: 'Catalog: '; }
 .album-head button:not(.icon) { padding: 0 10px; min-height: 34px; font-size: 12.5px; }
 .album-head .sp-tools { display: inline-flex; gap: 4px; }
 @media (max-width: 1750px) { #album-hint { display: none; } }
+.sg-tools { position: absolute; top: 1px; right: 4px; display: flex; gap: 3px; opacity: 0; }
+.sg:hover .sg-tools, .sg.on .sg-tools { opacity: 1; }
+.sg-tools button { width: 20px; min-height: 16px; height: 16px; padding: 0; font-size: 12px; line-height: 1; border-radius: 4px; background: var(--panel); border: 1px solid var(--line2); color: var(--text); }
+.sg-tools .sg-add:hover { background: var(--blue); color: #fff; }
+.sg-tools .sg-del:hover { background: var(--red); color: #fff; }

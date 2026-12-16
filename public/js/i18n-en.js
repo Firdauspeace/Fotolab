@@ -1286,4 +1286,11 @@ export const EN = {
   "ArrowDown": null,
   "Spread": "Spreads",
   "kosong": "empty",
+  "Edit gambar (Crop, Develop…)": "Edit photo (Crop, Develop…)",
+  "Buka gambar ni dalam Editor: crop, luruskan, putar, Develop, kulit, mask…": "Open this photo in the Editor: crop, straighten, rotate, Develop, skin, masks…",
+  "Buang spread ni (gambar jadi belum guna)": "Remove this spread (its photos become unused)",
+  "Susun atur {0} / {1} (↑ ↓ untuk tukar lagi)": "Layout {0} / {1} (↑ ↓ to change again)",
+  "Buang spread {0}? Gambar di dalamnya jadi belum guna. (Boleh Undo.)": "Remove spread {0}? Its photos become unused. (Can Undo.)",
+  "auto-{0}": null,
+  "Tekan Siap (atau Esc) untuk kembali ke album.": "Press Done (or Esc) to go back to the album.",
 };

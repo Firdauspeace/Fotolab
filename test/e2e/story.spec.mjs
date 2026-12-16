@@ -52,8 +52,29 @@ export default async function ({ page, base, fx, shots }) {
   a = await album(page);
   if (photosOf(a.spreads[0]).length > 1) assert.notEqual(JSON.stringify(a.spreads[0]), before, 'layout changed');
   assert.equal(photosOf(a.spreads[0]).sort().join(), photos0, 'same photos');
+  assert.equal(a.spreads[0].design?.auto, 0, 'first of the generated layouts');
+  await page.keyboard.press('ArrowUp'); await drawn(page);
+  a = await album(page); assert.equal(a.spreads[0].design.auto, 1);
   await page.keyboard.press('ArrowDown'); await drawn(page);
-  a = await album(page); assert.equal(JSON.stringify(a.spreads[0]), before, 'and back');
+  a = await album(page); assert.equal(a.spreads[0].design.auto, 0, 'and back');
+  assert.equal(photosOf(a.spreads[0]).sort().join(), photos0, 'still the same photos');
+  // + and ✕ on a storyboard box
+  const nBefore = a.spreads.length;
+  await page.locator('#album-story .sg[data-si="0"] .sg-add').click(); await drawn(page);
+  a = await album(page); assert.equal(a.spreads.length, nBefore + 1, '+ adds an empty spread');
+  page.once('dialog', d => d.accept());
+  await page.locator('#album-story .sg[data-si="1"] .sg-del').click(); await drawn(page);
+  a = await album(page); assert.equal(a.spreads.length, nBefore, '✕ removes it');
+  // sharp: the spread on screen is drawn from the photo itself, not the 480 px grid thumbnail
+  // a photo of the spread opens in the Editor on Crop, and Siap comes back to the album
+  await page.locator('#album-story .sg[data-si="0"]').click(); await drawn(page);
+  const slotSel = (await page.locator('#album-stage .ditem.k-photo').count()) ? '#album-stage .ditem.k-photo' : '#album-stage .slot';
+  await page.locator(slotSel).first().click(); await page.waitForTimeout(300);
+  await page.click(slotSel.includes('ditem') ? '#dp-edit' : '#album-edit');
+  await page.waitForFunction(() => document.querySelector('#ed-canvas')?.dataset.busy === '0');
+  assert.equal(await page.locator('#panel-compose').isVisible(), true, 'Crop tab');
+  await page.click('#ed-done');
+  await page.locator('#view-album:not([hidden])').waitFor();
   await page.setViewportSize({ width: 1700, height: 1000 }); await drawn(page);
   await page.screenshot({ path: `${shots}album-story.png` });
   // a photo deleted from the catalog: the album says so and can drop it
