@@ -10,7 +10,7 @@ import { decode, renderRecipe, orientImage } from './render-browser.js';
 import { loadSource } from './raw-source.js';
 import { maskBounds, cropBox } from './core/fillgeo.js';
 import { detectFaces } from './faces.js';
-import { setRecipe, photos, libraryOrder } from './library.js';
+import { setRecipe, photos, libraryOrder, setPick, setRating } from './library.js';
 import { $, toast } from './ui.js';
 import { presets } from './presets-ui.js';
 import { History } from './core/history.js';
@@ -105,7 +105,7 @@ const html = `
 </div>`;
 
 const clone = r => ({ ...r, retouch: r.retouch && { ...r.retouch, people: r.retouch.people?.map(p => p && { ...p }) }, fills: [...(r.fills || [])], layers: r.layers ? r.layers.map(l => ({ ...l })) : r.layers,
-  heals: r.heals?.map(s => ({ ...s })), masks: r.masks?.map(m => ({ ...m, adjust: { ...(m.adjust || {}) }, parts: m.parts.map(p => ({ ...p })) })) });
+  heals: r.heals?.map(s => ({ ...s })), removes: r.removes?.map(s => ({ ...s, pts: s.pts.map(p => [...p]) })), masks: r.masks?.map(m => ({ ...m, adjust: { ...(m.adjust || {}) }, parts: m.parts.map(p => ({ ...p })) })) });
 
 export async function openEditor(id) {
   const p = await getPhoto(id);
@@ -199,9 +199,9 @@ async function loadModels() {
     sel.value = models.find(m => m.enabled && m.id === previous)?.id || first?.id || '';
   }
   const bg = $('#ly-model'), old = bg.value;
-  bg.length = 1;
+  bg.length = 2; // Subjek auto, Orang sahaja (both on this computer), then the AI models
   for (const option of $('#ed-model').options) bg.add(option.cloneNode(true));
-  bg.value = models.some(m => m.enabled && m.id === old) ? old : 'local';
+  bg.value = ['subject', 'local'].includes(old) || models.some(m => m.enabled && m.id === old) ? old : 'subject';
 }
 
 async function draw(showBefore = st?.before ?? false) {
@@ -418,13 +418,13 @@ async function changePhoto(id) {
 async function turn(d, flipAxis = null) {
   if (!st) return;
   const r = st.recipe;
-  if ((r.fills?.length || r.expand || r.heals?.length || r.masks?.length) && !confirm('Putar / flip akan buang AI Fill, Luaskan, tompok Buang dan mask pada gambar ni (boleh Undo). Teruskan?')) return;
+  if ((r.fills?.length || r.expand || r.heals?.length || r.removes?.length || r.masks?.length) && !confirm('Putar / flip akan buang AI Fill, Luaskan, tompok Buang dan mask pada gambar ni (boleh Undo). Teruskan?')) return;
   const mine = st, o = (((r.orient || 0) + d) % 360 + 360) % 360;
   // a flip toggles; flipping both ways is a half turn
   let flip = r.flip || null;
   if (flipAxis) flip = flip === flipAxis ? null : flip ? null : flipAxis;
   const extra = flipAxis && r.flip && r.flip !== flipAxis ? 180 : 0;
-  st.recipe = { ...r, orient: ((o + extra) % 360) || undefined, flip: flip || undefined, frame: null, expand: null, fills: [], faces: null, heals: [], masks: [], blurSubject: null };
+  st.recipe = { ...r, orient: ((o + extra) % 360) || undefined, flip: flip || undefined, frame: null, expand: null, fills: [], faces: null, heals: [], removes: [], masks: [], blurSubject: null };
   st.pending = null; st.pendingExpand = null;
   if (!(await applyOrient(mine))) return;
   initCompose(); composeUi(); renderFills(); clearOverlay();
@@ -477,13 +477,36 @@ function close() {
   document.removeEventListener('keydown', onKey); document.removeEventListener('keyup', onKeyUp);
   return true;
 }
+// Lightroom-style keys (shown in the bar under the picture)
+const TAB_KEYS = { d: 'develop', r: 'compose', q: 'heal', m: 'mask', k: 'skin', w: 'color' };
 function onKey(e) {
-  if ($('#settings').open || e.target.matches('textarea, input[type=text], select')) return;
+  if (!st || $('#settings').open || document.querySelector('dialog[open]') || e.target.matches('textarea, input[type=text], input[type=search], input[type=number], select')) return;
   const mod = e.ctrlKey || e.metaKey, k = e.key.toLowerCase();
   if (mod && k === 'z') { e.preventDefault(); return e.shiftKey ? redo() : undo(); }
   if (mod && k === 'y') { e.preventDefault(); return redo(); }
-  if (e.key === 'Escape') close();
-  if (e.key === '\\' && !e.repeat) setBefore(true);
+  if (mod && (k === '=' || k === '+')) { e.preventDefault(); return st.zoomBy?.(20); }
+  if (mod && k === '-') { e.preventDefault(); return st.zoomBy?.(-20); }
+  if (mod && k === '0') { e.preventDefault(); st.zoomed = false; return st.zoomTo?.('fit'); }
+  if (mod || e.altKey) return;
+  if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { // next / previous photo, also while a slider has focus
+    e.preventDefault(); if (e.repeat) return;
+    const ids = libraryOrder(), i = ids.indexOf(st.id), to = ids[i + (e.key === 'ArrowRight' ? 1 : -1)];
+    if (to) changePhoto(to); return;
+  }
+  if (e.key === 'Escape') return close();
+  if (e.target.matches('input')) return; // a focused slider keeps its own keys
+  if (k === 'g') return close();
+  if (e.key === '\\' && !e.repeat) return setBefore(true);
+  if (k === 'z') return st.zoomToggle?.();
+  if (k === 'y') return setSplit(!st.split);
+  if (TAB_KEYS[k]) return setTab(TAB_KEYS[k]);
+  if (k === '[' || k === ']') return document.dispatchEvent(new CustomEvent('brush-size', { detail: k === ']' ? 1 : -1 }));
+  if (k === 'p' || k === 'x' || k === 'u') {
+    const pick = { p: 'keep', x: 'reject', u: null }[k];
+    setPick([st.id], pick); $('#favorite').classList.toggle('on', pick === 'keep');
+    return toast({ keep: 'Ditanda simpan', reject: 'Ditanda buang', null: 'Tanda dibuang' }[pick]);
+  }
+  if (/^[0-5]$/.test(k)) { setRating([st.id], +k); return toast(+k ? `${'★'.repeat(+k)} ${k} bintang` : 'Bintang dibuang'); }
 }
 function onKeyUp(e) { if (e.key === '\\') setBefore(false); }
 const SPLIT_TABS = ['develop', 'color', 'skin'];
@@ -500,7 +523,7 @@ function setBefore(on) {
 }
 function setTab(t, background = false) {
   st.tab = t;
-  $('#panel-title').textContent = background ? 'Buang latar' : {develop:'Develop', color:'Warna', skin:'Retouch kulit', heal:'Buang tompok', mask:'Mask (edit terpilih)', compose:'Komposisi', fill:'AI Fill', layer:'Layer'}[t];
+  $('#panel-title').textContent = background ? 'Buang latar' : {develop:'Develop', color:'Warna', skin:'Retouch kulit', heal:'Buang objek', mask:'Mask (edit terpilih)', compose:'Komposisi', fill:'AI Fill', layer:'Layer'}[t];
   $('#ed-reset').hidden = t !== 'color';
   $('#ed-keys').hidden = !['compose','fill','layer'].includes(t);
   $('#ed-bg').classList.toggle('on', background);

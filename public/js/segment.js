@@ -47,3 +47,34 @@ export async function peopleParts(source, maxSide = 1024) {
     return { w: mw, h: mh, all, hair: get(1), bodySkin: get(2), faceSkin: get(3), clothes: get(4) };
   } finally { res.close?.(); }
 }
+
+// "Magic touch": click or brush on a thing (or draw round it) and get that thing's shape. Any object, not only people.
+// roi: {keypoint: {x, y}} | {scribble: [{x, y}, ...]} | {lasso: [{x, y}, ...]}, 0..1 of the source; optional
+// roi.minus: strokes that say "not this". -> {w, h, a: Float32Array 0..1}
+let magicP = null, lastSrc = null, lastKey = '';
+function magic() {
+  return (magicP ??= (async () => {
+    const { InteractiveSegmenter, FilesetResolver } = await import('/vendor/mediapipe/vision_bundle.mjs');
+    const fileset = await FilesetResolver.forVisionTasks('/vendor/mediapipe/wasm');
+    return InteractiveSegmenter.createFromOptions(fileset, { baseOptions: { modelAssetPath: '/models/interactive_segmentation.task', delegate: 'CPU' } });
+  })().catch(e => { magicP = null; throw e; }));
+}
+export async function magicMask(source, roi, maxSide = 1024) {
+  const seg = await magic(), key = `${source.width}x${source.height}x${maxSide}`;
+  if (lastSrc !== source || lastKey !== key) { // the heavy part runs once per picture
+    const s = Math.min(1, maxSide / Math.max(source.width, source.height));
+    const w = Math.max(1, Math.round(source.width * s)), h = Math.max(1, Math.round(source.height * s));
+    const c = new OffscreenCanvas(w, h); c.getContext('2d').drawImage(source, 0, 0, w, h);
+    seg.setImage(c); lastSrc = source; lastKey = key;
+  }
+  const stroke = (point, brushMode = 1) => ({ brushMode, point, isCompleted: true });
+  const strokes = roi.lasso ? [stroke(roi.lasso, 3)] : [stroke(roi.keypoint ? [roi.keypoint] : roi.scribble)];
+  for (const m of roi.minus || []) strokes.push(stroke(m, 2));
+  const mask = seg.segment(strokes);
+  try {
+    const raw = mask.hasFloat32Array?.() || !mask.hasUint8Array?.() ? mask.getAsFloat32Array() : Float32Array.from(mask.getAsUint8Array(), v => v / 255);
+    let a = Float32Array.from(raw);
+    if (a.some(v => v > 1.5)) a = a.map(v => v / 255);
+    return { w: mask.width, h: mask.height, a };
+  } finally { mask.close?.(); }
+}

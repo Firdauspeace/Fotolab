@@ -5,9 +5,9 @@ import { clarity } from './effects.js';
 
 const clamp01 = v => (v < 0 ? 0 : v > 1 ? 1 : v);
 const smooth = t => { t = clamp01(t); return t * t * (3 - 2 * t); };
-export const PART_TYPES = { subject: 'Subjek', object: 'Objek (klik)', objbox: 'Kotak objek', sky: 'Langit', background: 'Latar', people: 'Orang', brush: 'Berus', linear: 'Linear', radial: 'Radial', color: 'Julat warna', luminance: 'Julat kecerahan' };
+export const PART_TYPES = { subject: 'Subjek', object: 'Objek (klik)', objscribble: 'Sapu objek', objbox: 'Kotak objek', sky: 'Langit', background: 'Latar', people: 'Orang', brush: 'Berus', linear: 'Linear', radial: 'Radial', color: 'Julat warna', luminance: 'Julat kecerahan' };
 export const PEOPLE_PARTS = { all: 'Seluruh orang', faceSkin: 'Kulit muka', bodySkin: 'Kulit badan', hair: 'Rambut', clothes: 'Pakaian', eyes: 'Mata', brows: 'Kening', lips: 'Bibir' };
-export const isPicturePart = t => ['subject', 'object', 'objbox', 'sky', 'background', 'people', 'brush'].includes(t);
+export const isPicturePart = t => ['subject', 'object', 'objscribble', 'objbox', 'sky', 'background', 'people', 'brush'].includes(t);
 export const MASK_ADJUST = ['exposure', 'contrast', 'highlights', 'shadows', 'whites', 'blacks', 'temp', 'tint', 'saturation', 'clarity'];
 
 // rgb 0..255 -> rough Lab (good enough to pick "that red dress")

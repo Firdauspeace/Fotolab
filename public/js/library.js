@@ -12,6 +12,8 @@ import { developRaw } from './raw.js';
 
 export const photos = new Map(); // id -> {id, name, recipe, thumb, time, aspect, lastModified, added}
 const meta = p => ({ id: p.id, name: p.name, recipe: p.recipe, thumb: p.thumb, time: p.time, aspect: p.aspect, faces: p.faces, pick: p.pick, facesOrient: p.facesOrient, rating: p.rating, protect: p.protect, cull: p.cull, lastModified: p.lastModified, added: p.added, raw: p.raw, linked: p.linked, meta: p.meta, source: p.source, w: p.w, h: p.h });
+// the owner's marks, kept in memory: written with every save so two quick saves never undo each other
+const marks = (full, p) => Object.assign(full, { pick: p.pick, rating: p.rating, protect: p.protect, cull: p.cull });
 export const selected = new Set();
 let order = [], anchor = null;
 const THUMB = 480;
@@ -110,7 +112,7 @@ export async function setPick(ids, pick) {
   for (const id of ids) {
     const p = photos.get(id); if (!p) continue;
     p.pick = pick ?? undefined;
-    const full = await getPhoto(id); full.pick = p.pick; await putPhoto(full);
+    const full = await getPhoto(id); marks(full, p); await putPhoto(full);
   }
   onSelectionChange();
 }
@@ -120,7 +122,7 @@ export async function setRating(ids, rating) {
   for (const id of ids) {
     const p = photos.get(id); if (!p) continue;
     p.rating = rating || undefined;
-    const full = await getPhoto(id); full.rating = p.rating; await putPhoto(full);
+    const full = await getPhoto(id); marks(full, p); await putPhoto(full);
     tileTags(id);
   }
 }
@@ -128,7 +130,7 @@ export async function setProtect(ids, on) {
   for (const id of ids) {
     const p = photos.get(id); if (!p) continue;
     p.protect = on || undefined;
-    const full = await getPhoto(id); full.protect = p.protect; await putPhoto(full);
+    const full = await getPhoto(id); marks(full, p); await putPhoto(full);
     tileTags(id);
   }
 }
@@ -141,7 +143,7 @@ function tileTags(id) {
 export async function setCull(id, cull) {
   const p = photos.get(id); if (!p) return;
   p.cull = cull;
-  const full = await getPhoto(id); full.cull = cull; await putPhoto(full);
+  const full = await getPhoto(id); marks(full, p); await putPhoto(full);
 }
 
 // Pixel size of the photo (imported before 0.9: read from the file header once, then kept).
@@ -348,7 +350,7 @@ export async function importFiles(files) {
 export async function setRecipe(id, recipe) {
   const p = photos.get(id); if (!p) return;
   p.recipe = recipe;
-  const full = await getPhoto(id); full.recipe = recipe; await putPhoto(full);
+  const full = await getPhoto(id); full.recipe = recipe; marks(full, p); await putPhoto(full);
   refreshTiles([id]);
 }
 

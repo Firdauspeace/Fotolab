@@ -2,20 +2,27 @@
 // coordinates 0..1 of the (turned) photo. Picture parts of a mask (subject, sky, background, people parts, brush) are
 // kept as PNGs with the edit; linear, radial, colour and luminance ranges are worked out when drawing.
 import { $, toast } from './ui.js';
-import { findSource } from './core/heal.js';
+import { findSpots } from './core/inpaint.js';
 import { PART_TYPES, PEOPLE_PARTS, MASK_ADJUST, maskAlpha, isPicturePart, skyAlpha, refineBox, regionGrow } from './core/mask.js';
 import { detectBoxes } from './detect.js';
-import { personMask, peopleParts } from './segment.js';
+import { personMask, peopleParts, magicMask } from './segment.js';
 
 const ADJ_LABEL = { exposure: 'Exposure', contrast: 'Contrast', highlights: 'Highlights', shadows: 'Shadows', whites: 'Whites', blacks: 'Blacks', temp: 'Temp', tint: 'Tint', saturation: 'Saturation', clarity: 'Clarity' };
 const MODE_LABEL = { add: 'Tambah', subtract: 'Tolak', intersect: 'Silang' };
 
 export const healPanelHtml = `
 <section class="ed-panel" id="panel-heal" hidden>
-  <p class="dim small">Klik pada jerawat, habuk atau objek kecil. App ambil tampalan dari kawasan sebelah yang paling sepadan dan cantumkan warnanya.</p>
-  <label class="slider"><span>Saiz <output id="heal-size-out">3%</output></span><input id="heal-size" type="range" min="1" max="12" value="3"></label>
+  <p class="small">Sapu atas benda yang nak dibuang: habuk, tompok, wayar, tisu, objek kecil. App bina semula kawasan tu dari tekstur sekeliling.</p>
+  <label class="slider"><span>Saiz berus <output id="heal-size-out">4%</output></span><input id="heal-size" type="range" min="1" max="20" value="4"></label>
+  <p class="dim small">Kekunci <kbd>[</kbd> <kbd>]</kbd> untuk kecil / besar.</p>
+  <div class="step"><span class="st">Auto</span>
+    <label class="slider"><span>Kepekaan <output id="heal-sens-out">50</output></span><input id="heal-sens" type="range" min="10" max="100" value="50"></label>
+    <button id="heal-auto" class="primary">Cari habuk &amp; tompok auto</button>
+    <p class="dim small">Untuk dinding, langit, latar dan baju. Muka tak disentuh: guna tab Kulit untuk jerawat.</p>
+  </div>
   <p class="small" id="heal-count"></p>
   <div class="two"><button id="heal-undo" class="outline">Buang yang terakhir</button><button id="heal-clear" class="danger">Padam semua</button></div>
+  <button id="heal-clear-auto" class="outline" hidden>Buang hasil auto sahaja</button>
 </section>`;
 
 export const maskPanelHtml = `
@@ -23,6 +30,11 @@ export const maskPanelHtml = `
   <div class="mask-new"><select id="mask-type" aria-label="Jenis mask">${Object.entries(PART_TYPES).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select><button id="mask-add" class="primary">+ Mask baru</button></div>
   <ul id="mask-list" class="mask-list"></ul>
   <div id="mask-edit" hidden>
+    <div class="mask-brush"><span class="st">Kemaskan dengan berus</span>
+      <div class="seg"><button id="mb-add" title="Sapu untuk tambah kawasan">+ Tambah</button><button id="mb-sub" title="Sapu untuk buang kawasan">− Tolak</button><button id="mb-off" class="on" title="Berhenti guna berus">Tiada</button></div>
+      <label class="slider"><span>Saiz berus <output>6</output></span><input id="mb-size" type="range" min="1" max="30" value="6"></label>
+      <label class="slider"><span>Kelembutan tepi <output>40</output></span><input id="mb-soft" type="range" min="0" max="100" value="40"></label>
+    </div>
     <h3>Bahagian mask</h3>
     <ul id="mask-parts" class="mask-parts"></ul>
     <div class="mask-ops"><select id="part-type" aria-label="Jenis bahagian">${Object.entries(PART_TYPES).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select>
@@ -49,6 +61,7 @@ function overlay() {
     ov = document.createElement('canvas'); ov.id = 'ed-local'; ov.className = 'overlay';
     cv.parentElement.append(ov);
     ov.onpointerdown = down; ov.onpointermove = move; ov.onpointerup = ov.onpointercancel = up;
+    ov.onpointerleave = () => { S.lastPointer = null; cursor(null); };
   }
   ov.hidden = !['heal', 'mask'].includes(S?.tab);
   if (ov.width !== cv.width || ov.height !== cv.height) { ov.width = cv.width; ov.height = cv.height; }
@@ -99,6 +112,19 @@ async function personIn(box, W, H) {
   for (let i = 0; i < a.length; i++) a[i] = d[i * 4 + 3] / 255;
   return a;
 }
+// any thing (not only people), from a click or a brush stroke, at the overlay size
+async function magicAlpha(roi, W, H, clip) {
+  const m = await magicMask(S.preview, roi, 1024), c = new OffscreenCanvas(m.w, m.h), g = c.getContext('2d'), img = g.createImageData(m.w, m.h);
+  for (let i = 0; i < m.a.length; i++) { img.data.set([255, 255, 255], i * 4); img.data[i * 4 + 3] = Math.round(Math.min(1, Math.max(0, (m.a[i] - 0.3) / 0.4)) * 255); }
+  g.putImageData(img, 0, 0);
+  const o = new OffscreenCanvas(W, H), og = o.getContext('2d');
+  if (clip) { og.beginPath(); og.rect(clip.x * W, clip.y * H, clip.w * W, clip.h * H); og.clip(); }
+  og.imageSmoothingQuality = 'high'; og.drawImage(c, 0, 0, W, H);
+  const d = og.getImageData(0, 0, W, H).data, a = new Float32Array(W * H);
+  for (let i = 0; i < a.length; i++) a[i] = d[i * 4 + 3] / 255;
+  return a;
+}
+const some = a => { let n = 0; for (let i = 0; i < a.length; i += 7) if (a[i] > 0.5) n++; return n > a.length / 7 * 0.0008; };
 // soft, smooth edge (no jagged steps): blur the cut-out a little
 async function softPng(alpha, W, H) {
   const raw = await toPng(alpha, W, H), b = await createImageBitmap(raw), c = new OffscreenCanvas(W, H), g = c.getContext('2d');
@@ -115,8 +141,16 @@ async function pickAt(part, p) {
   try {
     const W = $('#ed-canvas').width, H = $('#ed-canvas').height, list = await detectObjects();
     const hit = list.filter(b => inside(b, p)).sort((a, b) => a.w * a.h - b.w * b.h)[0];
-    if (hit) { part.box = { x: hit.x, y: hit.y, w: hit.w, h: hit.h, person: hit.person }; part.label = hit.name; part.png = await softPng(await thingAlpha(hit, W, H), W, H); }
-    else { part.box = null; part.label = 'Kawasan'; part.png = await softPng(regionGrow(photoPixels(), p.x, p.y, part.tol ?? 30), W, H); }
+    let a = null;
+    if (hit?.person) { a = await thingAlpha(hit, W, H); part.label = hit.name; }
+    else {
+      a = await magicAlpha({ keypoint: { x: p.x, y: p.y } }, W, H).catch(e => { console.warn('magic', e); return null; });
+      if (a && some(a)) part.label = hit ? hit.name : 'Objek';
+      else if (hit) { a = await thingAlpha(hit, W, H); part.label = hit.name; }
+      else { a = regionGrow(photoPixels(), p.x, p.y, part.tol ?? 30); part.label = 'Kawasan'; }
+    }
+    part.box = hit ? { x: hit.x, y: hit.y, w: hit.w, h: hit.h, person: hit.person } : null; part.at = [p.x, p.y];
+    part.png = await softPng(a, W, H);
   } catch (e) { toast('Gagal cari objek: ' + e.message, { error: true }); }
   if (status) status.textContent = '';
   props(); await changed();
@@ -128,11 +162,31 @@ async function boxPicked(part) {
   const status = $('#part-status'); if (status) status.textContent = 'Sedang cari bentuk objek…';
   try {
     const person = (await detectObjects()).find(b => b.person && overlap(b, box) > 0.6);
-    part.png = await softPng(person ? await personIn(box, W, H) : refineBox(photoPixels(), box), W, H);
+    let a = person ? await personIn(box, W, H) : null;
+    if (!a) {
+      const lasso = [{ x: box.x, y: box.y }, { x: box.x + box.w, y: box.y }, { x: box.x + box.w, y: box.y + box.h }, { x: box.x, y: box.y + box.h }];
+      a = await magicAlpha({ lasso }, W, H, box).catch(() => null);
+      if (!a || !some(a)) a = refineBox(photoPixels(), box);
+    }
+    part.png = await softPng(a, W, H);
     part.label = person ? person.name : 'Objek dalam kotak';
   } catch (e) { toast('Gagal: ' + e.message, { error: true }); }
   if (status) status.textContent = '';
   props();
+}
+
+// brushed roughly over a thing: the model finds its whole shape
+async function scribbled(part) {
+  const pts = (S.scribble || []).filter((p, i, a) => !i || Math.hypot(p.x - a[i - 1].x, p.y - a[i - 1].y) > 0.004); S.scribble = null;
+  if (!part || !pts.length) return;
+  const W = $('#ed-canvas').width, H = $('#ed-canvas').height, status = $('#part-status');
+  if (status) status.textContent = 'Sedang cari bentuk objek…';
+  try {
+    let a = await magicAlpha(pts.length > 1 ? { scribble: pts.slice(0, 200) } : { keypoint: pts[0] }, W, H);
+    if (!some(a)) a = regionGrow(photoPixels(), pts[0].x, pts[0].y, 30);
+    part.png = await softPng(a, W, H); part.label = 'Objek disapu';
+  } catch (e) { toast('Gagal cari objek: ' + e.message, { error: true }); }
+  if (status) status.textContent = '';
 }
 
 export async function redrawLocal() {
@@ -141,6 +195,16 @@ export async function redrawLocal() {
   const g = ov.getContext('2d'), W = ov.width, H = ov.height;
   g.clearRect(0, 0, W, H);
   if (S.tab === 'heal') {
+    g.lineWidth = 1.5; g.setLineDash([4, 3]);
+    for (const r of [...(S.recipe.removes || []), ...(S.stroke ? [S.stroke] : [])]) {
+      const live = r === S.stroke, rad = Math.max(2, r.r * W);
+      g.strokeStyle = live ? '#ff5a5a' : r.auto ? '#93c5fdaa' : '#ffffffaa'; g.fillStyle = '#ff3c3c66';
+      g.lineWidth = live ? rad * 2 : 1.5; g.lineCap = g.lineJoin = 'round';
+      if (live) { g.setLineDash([]); g.strokeStyle = '#ff3c3c88'; g.beginPath(); r.pts.forEach(([x, y], i) => (i ? g.lineTo(x * W, y * H) : g.moveTo(x * W, y * H))); if (r.pts.length === 1) g.lineTo(r.pts[0][0] * W + 0.1, r.pts[0][1] * H); g.stroke(); g.setLineDash([4, 3]); g.lineWidth = 1.5; continue; }
+      const xs = r.pts.map(p => p[0] * W), ys = r.pts.map(p => p[1] * H);
+      g.beginPath(); g.ellipse((Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2, (Math.max(...xs) - Math.min(...xs)) / 2 + rad, (Math.max(...ys) - Math.min(...ys)) / 2 + rad, 0, 0, Math.PI * 2); g.stroke();
+    }
+    g.setLineDash([]);
     for (const s of S.recipe.heals || []) {
       g.lineWidth = 2; g.strokeStyle = '#fff'; g.beginPath(); g.arc(s.x * W, s.y * H, s.r * W, 0, Math.PI * 2); g.stroke();
       g.setLineDash([4, 3]); g.strokeStyle = '#93c5fd'; g.beginPath(); g.arc(s.sx * W, s.sy * H, s.r * W, 0, Math.PI * 2); g.stroke();
@@ -166,6 +230,7 @@ export async function redrawLocal() {
     }
     g.setLineDash([]);
   }
+  if (S.scribble?.length) { g.strokeStyle = '#60a5fa'; g.lineWidth = 4; g.lineCap = g.lineJoin = 'round'; g.beginPath(); S.scribble.forEach((q, i) => (i ? g.lineTo(q.x * W, q.y * H) : g.moveTo(q.x * W, q.y * H))); g.stroke(); }
   if (p.type === 'objbox' && p.box) { g.setLineDash([6, 4]); g.strokeStyle = '#fff'; g.lineWidth = 2; g.strokeRect(p.box.x * W, p.box.y * H, p.box.w * W, p.box.h * H); g.setLineDash([]); }
   g.strokeStyle = '#fff'; g.lineWidth = 2; g.fillStyle = '#2563eb';
   if (p.type === 'linear') {
@@ -179,7 +244,8 @@ export async function redrawLocal() {
 let drag = null;
 function down(e) {
   const ov = $('#ed-local'), p = pt(e, ov);
-  if (S.tab === 'heal') return addSpot(p);
+  if (S.tab === 'heal') { ov.setPointerCapture(e.pointerId); S.stroke = { pts: [[p.x, p.y]], r: (S.healSize ?? 4) / 200 }; drag = { type: 'remove' }; redrawLocal(); return; }
+  if (S.maskBrush && curMask()) quickBrushPart();
   const part = curPart(); if (!part) return toast('Tambah mask dulu (+ Mask baru).');
   ov.setPointerCapture(e.pointerId);
   if (part.type === 'linear') { drag = { type: 'linear', start: p }; Object.assign(part, { x0: p.x, y0: p.y, x1: p.x, y1: p.y + 0.001 }); }
@@ -188,22 +254,29 @@ function down(e) {
   else if (part.type === 'brush') { drag = { type: 'brush', last: p }; paint(p, null); }
   else if (part.type === 'object') { pickAt(part, p); return; }
   else if (part.type === 'objbox') { drag = { type: 'objbox', start: p }; part.box = { x: p.x, y: p.y, w: 0, h: 0 }; }
+  else if (part.type === 'objscribble') { drag = { type: 'scribble' }; S.scribble = [p]; }
   redrawLocal();
 }
 function move(e) {
+  S.lastPointer = e; cursor(e);
   if (!drag) return;
-  const p = pt(e, $('#ed-local')), part = curPart(); if (!part) return;
+  const p = pt(e, $('#ed-local'));
+  if (drag.type === 'remove') { const l = S.stroke.pts.at(-1); if (Math.hypot(p.x - l[0], p.y - l[1]) > S.stroke.r / 3) { S.stroke.pts.push([p.x, p.y]); redrawLocal(); } return; }
+  const part = curPart(); if (!part) return;
   if (drag.type === 'linear') Object.assign(part, { x1: p.x, y1: p.y });
   if (drag.type === 'radial') Object.assign(part, { rx: Math.max(0.01, Math.abs(p.x - part.cx)), ry: Math.max(0.01, Math.abs(p.y - part.cy)) });
   if (drag.type === 'brush') { paint(p, drag.last); drag.last = p; }
+  if (drag.type === 'scribble') { S.scribble.push(p); }
   if (drag.type === 'objbox') { const s = drag.start, c = v => Math.max(0, Math.min(1, v)); part.box = { x: c(Math.min(s.x, p.x)), y: c(Math.min(s.y, p.y)), w: Math.abs(p.x - s.x), h: Math.abs(p.y - s.y) }; }
   redrawLocal();
 }
 async function up() {
   if (!drag) return;
   const d = drag; drag = null;
+  if (d.type === 'remove') { const r = { ...S.stroke, pts: S.stroke.pts.map(q => q.map(v => Math.round(v * 1e5) / 1e5)) }; S.stroke = null; (S.recipe.removes ??= []).push(r); return changed(); }
   if (d.type === 'brush') await saveBrush();
   if (d.type === 'objbox') await boxPicked(curPart());
+  if (d.type === 'scribble') await scribbled(curPart());
   changed();
 }
 
@@ -232,6 +305,19 @@ function paint(p, last) {
 }
 async function saveBrush() { const part = S.brush?.part; if (part) part.png = await S.brush.canvas.convertToBlob({ type: 'image/png' }); }
 
+// Berus + / −: one brush part per direction on this mask, painted into
+function quickBrushPart() {
+  const m = curMask(), mode = m.parts.length ? S.maskBrush : 'add';
+  let i = m.parts.findIndex(p => p.type === 'brush' && p.quick && (p.mode || 'add') === mode);
+  if (i < 0) { m.parts.push({ id: uid(), type: 'brush', mode, quick: true }); i = m.parts.length - 1; S.brush = null; }
+  if (S.partSel !== i) { S.partSel = i; S.brush = null; }
+  S.brushErase = false;
+}
+function setMaskBrush(mode) {
+  S.maskBrush = mode;
+  for (const [id, v] of [['mb-add', 'add'], ['mb-sub', 'subtract'], ['mb-off', null]]) $('#' + id)?.classList.toggle('on', v === mode);
+}
+
 // ---- AI / automatic picture parts ----
 async function makePicture(part) {
   const src = S.preview, W = $('#ed-canvas').width, H = $('#ed-canvas').height;
@@ -240,10 +326,17 @@ async function makePicture(part) {
     if (part.type === 'subject' || part.type === 'background') {
       const m = await personMask(src, 1600), c = new OffscreenCanvas(W, H), g = c.getContext('2d');
       g.drawImage(m, 0, 0, W, H);
-      const d = g.getImageData(0, 0, W, H).data, a = new Float32Array(W * H);
+      const d = g.getImageData(0, 0, W, H).data;
+      let a = new Float32Array(W * H);
       for (let i = 0; i < a.length; i++) a[i] = d[i * 4 + 3] / 255;
-      if (!a.some(v => v > 0.5)) toast('Tiada orang dikesan sebagai subjek. Guna Berus atau Radial.');
-      part.png = await toPng(part.type === 'background' ? a.map(v => 1 - v) : a, W, H);
+      if (!some(a)) { // no people: the main thing in the photo (biggest object found, else the middle)
+        const things = (await detectObjects().catch(() => [])).filter(b => !b.person).sort((x, y) => y.w * y.h - x.w * x.h);
+        const t = things[0];
+        if (t) a = await magicAlpha({ lasso: [{ x: t.x, y: t.y }, { x: t.x + t.w, y: t.y }, { x: t.x + t.w, y: t.y + t.h }, { x: t.x, y: t.y + t.h }] }, W, H, grow(t, 0.05)).catch(() => a);
+        if (!some(a)) toast('Subjek tak dijumpai. Guna Objek (klik), Sapu objek, Kotak objek atau Berus.');
+        else part.label = t.name || 'Objek';
+      }
+      part.png = await softPng(part.type === 'background' ? a.map(v => 1 - v) : a, W, H);
     } else if (part.type === 'sky') {
       const a = skyAlpha(photoPixels());
       if (!a.some(v => v > 0)) toast('Tiada langit dijumpai di bahagian atas gambar.');
@@ -281,6 +374,7 @@ function newPart(type, mode) {
 }
 async function addPart(type, mode) {
   const m = curMask(); if (!m) return;
+  setMaskBrush(null);
   const p = newPart(type, m.parts.length ? mode : 'add');
   m.parts.push(p); S.partSel = m.parts.length - 1; S.brush = null;
   ui();
@@ -289,13 +383,34 @@ async function addPart(type, mode) {
   changed();
 }
 
-// ---- spots ----
-function addSpot(p) {
-  const r = (S.healSize ?? 3) / 200, spot = { x: p.x, y: p.y, r };
-  Object.assign(spot, findSource(photoPixels(), spot));
-  (S.recipe.heals ??= []).push(spot);
-  changed();
+// ---- brush circle that follows the pointer (Buang, and mask brushes) ----
+function brushRadiusPx() {
+  const ov = $('#ed-local'); if (!ov) return 0;
+  const w = ov.getBoundingClientRect().width;
+  if (S.tab === 'heal') return ((S.healSize ?? 4) / 200) * w;
+  const p = curPart();
+  if (S.tab === 'mask' && (p?.type === 'brush' || S.maskBrush)) return ((S.brushSize ?? 6) / 200) * w;
+  return 0;
 }
+function cursor(e) {
+  const ov = $('#ed-local'); if (!ov) return;
+  let c = $('#brush-cursor');
+  if (!c) { c = document.createElement('div'); c.id = 'brush-cursor'; ov.parentElement.append(c); }
+  const r = brushRadiusPx(), box = ov.getBoundingClientRect(), wrap = ov.parentElement.getBoundingClientRect();
+  if (!r || !e) { c.hidden = true; ov.classList.remove('brushing'); return; }
+  c.hidden = false; ov.classList.add('brushing');
+  Object.assign(c.style, { width: r * 2 + 'px', height: r * 2 + 'px', left: e.clientX - wrap.left - r + 'px', top: e.clientY - wrap.top - r + 'px' });
+  c.classList.toggle('sub', S.tab === 'mask' && (S.maskBrush === 'subtract' || (!S.maskBrush && S.brushErase)));
+  void box;
+}
+function brushSize(dir) {
+  if (!S) return;
+  if (S.tab === 'heal') { S.healSize = Math.max(1, Math.min(20, (S.healSize ?? 4) + dir)); $('#heal-size').value = S.healSize; $('#heal-size-out').textContent = S.healSize + '%'; }
+  else if (S.tab === 'mask') { S.brushSize = Math.max(1, Math.min(30, (S.brushSize ?? 6) + dir)); const r = $('#mb-size'); if (r) { r.value = S.brushSize; r.previousElementSibling.querySelector('output').textContent = S.brushSize; } props(); }
+  if (S.lastPointer) cursor(S.lastPointer);
+}
+
+// ---- spots ----
 
 // ---- panel ----
 function props() {
@@ -338,7 +453,9 @@ function props() {
 }
 function ui() {
   if (!S || !$('#panel-mask')) return;
-  $('#heal-count').textContent = `${S.recipe.heals?.length || 0} tompok dibuang.`;
+  const rm = S.recipe.removes || [], auto = rm.filter(r => r.auto).length, old = S.recipe.heals?.length || 0;
+  $('#heal-count').textContent = `${rm.length} kawasan dibuang${auto ? ` (${auto} auto)` : ''}${old ? ` · ${old} tompok cara lama` : ''}.`;
+  $('#heal-clear-auto').hidden = !auto;
   const list = $('#mask-list'), m = curMask();
   list.replaceChildren(...(S.recipe.masks || []).map((x, i) => {
     const li = document.createElement('li'); li.className = (x.id === S.maskSel ? 'on ' : '') + (x.hidden ? 'off' : '');
@@ -356,10 +473,10 @@ function ui() {
   $('#mask-parts').replaceChildren(...m.parts.map((p, i) => {
     const li = document.createElement('li'); li.className = i === S.partSel ? 'on' : '';
     li.innerHTML = `<span class="mode ${p.mode || 'add'}">${i ? MODE_LABEL[p.mode || 'add'] : 'Mula'}</span><span class="nm"></span><button class="del" title="Buang bahagian">✕</button>`;
-    li.querySelector('.nm').textContent = PART_TYPES[p.type] + (p.type === 'people' ? ` · ${PEOPLE_PARTS[p.part || 'all']}${p.who != null ? ` · ${(S.objBoxes || []).filter(b => b.person)[p.who]?.name || 'Orang ' + (p.who + 1)}` : ''}` : '') + (p.label && ['object', 'objbox'].includes(p.type) ? ` · ${p.label}` : '');
+    li.querySelector('.nm').textContent = PART_TYPES[p.type] + (p.type === 'people' ? ` · ${PEOPLE_PARTS[p.part || 'all']}${p.who != null ? ` · ${(S.objBoxes || []).filter(b => b.person)[p.who]?.name || 'Orang ' + (p.who + 1)}` : ''}` : '') + (p.label && ['object', 'objbox', 'objscribble', 'subject'].includes(p.type) ? ` · ${p.label}` : '');
     li.onclick = e => {
       if (e.target.closest('.del')) { m.parts.splice(i, 1); S.partSel = Math.min(S.partSel, m.parts.length - 1); S.brush = null; changed(); ui(); return; }
-      S.partSel = i; S.brush = null; ui(); redrawLocal();
+      S.partSel = i; S.brush = null; setMaskBrush(null); ui(); redrawLocal();
     };
     return li;
   }));
@@ -373,17 +490,38 @@ let soon = null;
 const changedSoon = () => { clearTimeout(soon); soon = setTimeout(changed, 120); };
 async function changed() { if (!S) return; ui(); await ctx.draw(); await ctx.save(); }
 
+const onBrushSize = e => brushSize(e.detail);
 export function syncLocal(state) { S = state ?? S; if (S) ui(); }
 export function wireLocal(state, { draw, save }) {
   S = state; ctx = { draw, save };
   $('#heal-size').oninput = e => { S.healSize = +e.target.value; $('#heal-size-out').textContent = `${e.target.value}%`; };
-  $('#heal-undo').onclick = () => { S.recipe.heals?.pop(); changed(); };
-  $('#heal-clear').onclick = () => { if (S.recipe.heals?.length && confirm('Padam semua tompok yang dibuang?')) { S.recipe.heals = []; changed(); } };
+  $('#heal-sens').oninput = e => { $('#heal-sens-out').textContent = e.target.value; };
+  $('#heal-undo').onclick = () => { if (S.recipe.removes?.length) S.recipe.removes.pop(); else S.recipe.heals?.pop(); changed(); };
+  $('#heal-clear').onclick = () => { if ((S.recipe.removes?.length || S.recipe.heals?.length) && confirm('Padam semua yang dibuang? (boleh Undo)')) { S.recipe.removes = []; S.recipe.heals = []; changed(); } };
+  $('#heal-clear-auto').onclick = () => { S.recipe.removes = (S.recipe.removes || []).filter(r => !r.auto); changed(); };
+  $('#heal-auto').onclick = async () => {
+    const btn = $('#heal-auto'); btn.disabled = true; btn.textContent = 'Sedang cari…';
+    try {
+      await new Promise(r => setTimeout(r, 30));
+      const skip = (S.recipe.faces || []).filter(f => f.box).map(f => ({ x: f.box.x - f.box.w * 0.3, y: f.box.y - f.box.h * 0.4, w: f.box.w * 1.6, h: f.box.h * 1.8 }));
+      const old = (S.recipe.removes || []).filter(r => r.auto);
+      const found = findSpots(photoPixels(), { sensitivity: +$('#heal-sens').value, skip })
+        .filter(p => !old.some(r => Math.hypot(r.pts[0][0] - p.x, r.pts[0][1] - p.y) < r.r * 2));
+      if (!found.length) toast('Tiada habuk atau tompok kecil dijumpai. Naikkan Kepekaan, atau sapu sendiri.');
+      else { (S.recipe.removes ??= []).push(...found.map(p => ({ pts: [[p.x, p.y]], r: p.r, auto: true }))); toast(`${found.length} tompok dibuang (biru putus-putus). Boleh Undo.`); await changed(); }
+    } finally { btn.disabled = false; btn.textContent = 'Cari habuk & tompok auto'; }
+  };
+  document.removeEventListener('brush-size', onBrushSize); document.addEventListener('brush-size', onBrushSize);
   $('#mask-add').onclick = async () => {
     const type = $('#mask-type').value, m = { id: uid(), name: `${PART_TYPES[type]} ${masks().length + 1}`, parts: [], adjust: {} };
     masks().push(m); S.maskSel = m.id; await addPart(type, 'add');
   };
   $('#panel-mask .mask-ops').onclick = e => { const b = e.target.closest('[data-mode]'); if (b) addPart($('#part-type').value, b.dataset.mode); };
+  $('#mb-add').onclick = () => setMaskBrush('add');
+  $('#mb-sub').onclick = () => setMaskBrush('subtract');
+  $('#mb-off').onclick = () => setMaskBrush(null);
+  $('#mb-size').oninput = e => { S.brushSize = +e.target.value; e.target.previousElementSibling.querySelector('output').textContent = e.target.value; };
+  $('#mb-soft').oninput = e => { S.brushSoft = +e.target.value; e.target.previousElementSibling.querySelector('output').textContent = e.target.value; };
   $('#mask-invert').onchange = e => { const m = curMask(); if (m) { m.invert = e.target.checked || undefined; changed(); } };
   $('#mask-show').onchange = e => { S.maskShow = e.target.checked; redrawLocal(); };
   for (const k of MASK_ADJUST) $(`#madj-${k}`).oninput = e => {

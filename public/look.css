@@ -570,3 +570,18 @@ button.rail-brand:hover { filter: brightness(1.15); }
 .uc-btns button { min-height: 32px; padding: 0 14px; font-size: 12.5px; }
 .uc-x { align-self: flex-start; background: none; border: 0; color: var(--dim); min-height: 0; padding: 2px 4px; }
 .app-rail button.rail-settings span { color: #fff; font-weight: 600; }
+/* shortcut keys under the picture */
+.ed-shortcuts { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 12px; padding: 0 18px 8px; font-size: 11px; color: var(--dim); }
+.ed-shortcuts span { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.ed-shortcuts kbd { font: 600 10.5px/1 ui-monospace, monospace; color: var(--text); background: var(--card); border: 1px solid var(--line2); border-bottom-width: 2px; border-radius: 4px; padding: 2px 5px; }
+@media (max-height: 760px) { .ed-shortcuts { display: none; } }
+#brush-cursor { position: absolute; pointer-events: none; border-radius: 50%; border: 1.5px solid #fff; box-shadow: 0 0 0 1px #000a, inset 0 0 0 1px #000a; z-index: 5; }
+#brush-cursor.sub { border-style: dashed; border-color: #ff8a8a; }
+#brush-cursor::after { content: "+"; position: absolute; inset: 0; display: grid; place-items: center; color: #fff; font: 600 12px sans-serif; text-shadow: 0 0 2px #000; }
+#brush-cursor.sub::after { content: "−"; color: #ff8a8a; }
+.overlay.brushing { cursor: none; }
+.ed-panel kbd { font: 600 10.5px ui-monospace, monospace; background: var(--card); border: 1px solid var(--line2); border-radius: 4px; padding: 1px 4px; }
+.mask-brush { display: flex; flex-direction: column; gap: 8px; padding: 10px; border: 1px solid var(--line); border-radius: 10px; background: #ffffff05; margin-bottom: 6px; }
+.mask-brush .seg { display: flex; }
+.mask-brush .seg button { flex: 1; min-height: 30px; font-size: 12.5px; }
+.mask-brush .seg button#mb-sub.on { background: #e5484d33; color: #ff8a8a; }

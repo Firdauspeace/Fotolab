@@ -35,13 +35,16 @@ export default async function ({ page, base, fx }) {
   assert.ok((await px(page, 0.01, 0.01))[0] < corner0[0] - 20, 'vignette after crop');
   await set(page, '#dev-pvignette', 0); await settle(page);
 
-  // Buang: click a spot, it is recorded with a source nearby
+  // Buang: brush over the round badge on the suit; it is rebuilt from the orange around it
   await page.click('#tab-heal'); await settle(page);
-  await clickAt(page, 0.5, 0.2); await settle(page);
+  const badge0 = await px(page, 0.32, 0.77);
+  await dragFrom(page, [0.29, 0.77], [0.35, 0.77]); await settle(page);
   let r = await recipe(page);
-  assert.equal(r.heals.length, 1); assert.ok(Math.hypot(r.heals[0].sx - 0.5, r.heals[0].sy - 0.2) > 0.03);
+  assert.equal(r.removes.length, 1); assert.ok(r.removes[0].pts.length >= 2, 'a stroke');
+  const badge1 = await px(page, 0.32, 0.77);
+  assert.ok(badge1[0] > badge1[2] + 60 && Math.abs(badge1[0] - badge0[0]) + Math.abs(badge1[2] - badge0[2]) > 40, `badge ${badge0} -> ${badge1}`);
   await page.click('#heal-undo'); await settle(page);
-  assert.equal((await recipe(page)).heals.length, 0);
+  assert.equal((await recipe(page)).removes.length, 0);
 
   // Mask: linear gradient darkens the bottom only
   await page.click('#tab-mask'); await settle(page);

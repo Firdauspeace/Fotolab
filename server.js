@@ -4,8 +4,8 @@ import { createReadStream, existsSync, statSync, renameSync, mkdirSync, writeFil
 import { join, normalize, extname, dirname, sep, isAbsolute } from 'node:path';
 import { RAW_EXT } from './public/js/core/rawfiles.js';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { OBJECT_URL, MODELS, PROVIDER_KEYS, FACE_MODEL_URL, SEGMENT_MODEL_URL } from './config.js';
-const MODEL_FILES = { 'objects.tflite': OBJECT_URL, 'face_landmarker.task': FACE_MODEL_URL, 'selfie_multiclass.tflite': SEGMENT_MODEL_URL };
+import { OBJECT_URL, MODELS, PROVIDER_KEYS, FACE_MODEL_URL, SEGMENT_MODEL_URL, MAGIC_URL } from './config.js';
+const MODEL_FILES = { 'objects.tflite': OBJECT_URL, 'face_landmarker.task': FACE_MODEL_URL, 'selfie_multiclass.tflite': SEGMENT_MODEL_URL, 'interactive_segmentation.task': MAGIC_URL };
 import { loadEnv } from './server/env.js';
 import { handleFill, handleGenerate, handleLayout, readJson } from './server/fill.js';
 import { checkProvider } from './server/check.js';

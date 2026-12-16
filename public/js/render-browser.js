@@ -9,6 +9,7 @@ import { lensCorrect, hasLens, defringe } from './core/lens.js';
 import { colourLut, clarity, texture, dehaze, grain, postVignette } from './core/effects.js';
 import { maskAlpha, applyMask, isPicturePart } from './core/mask.js';
 import { healSpots } from './core/heal.js';
+import { removeStrokes } from './core/inpaint.js';
 import { lensBlur } from './core/lensblur.js';
 
 // a mask picture (PNG, white = selected) as alpha 0..1 at w x h
@@ -23,6 +24,7 @@ async function developMore(img, recipe) {
   if (hasLens(d)) img.data.set(lensCorrect(img, d).data);
   if (d.defringe) defringe(img, d.defringe);
   if (recipe.heals?.length) healSpots(img, recipe.heals);
+  if (recipe.removes?.length) removeStrokes(img, recipe.removes); // Buang: content-aware
   const cl = colourLut(d); if (cl) applyLut(img, cl);
   if (d.bw) { const a = img.data; for (let q = 0; q < a.length; q += 4) { const y = 0.299 * a[q] + 0.587 * a[q + 1] + 0.114 * a[q + 2]; a[q] = a[q + 1] = a[q + 2] = y; } } // hitam putih, after the colour mixer so its luminance sliders shape the grey
   if (d.dehaze) dehaze(img, d.dehaze);

@@ -4,7 +4,8 @@ import { compositeLayers, boxOf, bitmapOf } from './layers-render.js';
 import { withBase, BLENDS, newLayer, newText, addLayer, moveLayer, tidy, toLocal, coverScale, copyToPhoto } from './core/layers.js';
 import { injectFontPreviews, fontPickerHtml, wireFontCats } from './font-load.js';
 import { cloudMask } from './cloud-mask.js';
-import { personMask } from './segment.js';
+import { personMask, magicMask } from './segment.js';
+import { detectBoxes } from './detect.js';
 import { photos, selected, keptIds, setRecipe } from './library.js';
 import { $, toast } from './ui.js';
 
@@ -29,10 +30,10 @@ export const layerPanelHtml = () => `
     </div>
     <div id="ly-mask-box" class="step">
       <span class="st">Mask</span>
-      <label class="slider"><span>Model buang latar</span><select id="ly-model"><option value="local">Orang · model tempatan</option></select></label>
+      <label class="slider"><span>Model buang latar</span><select id="ly-model"><option value="subject">Subjek auto (orang, objek, kek, produk)</option><option value="local">Orang sahaja</option></select></label>
       <button id="ly-auto" class="primary">Buang latar</button>
       <button id="ly-png" class="outline">Simpan PNG lutsinar</button>
-      <div class="seg" id="ly-mode"><button data-m="move" class="on">Alih</button><button data-m="hide">Berus sorok</button><button data-m="show">Berus tunjuk</button></div>
+      <div class="seg" id="ly-mode"><button data-m="move" class="on">Alih</button><button data-m="pick" title="Klik benda yang nak dikekalkan; klik lagi untuk tambah">Klik subjek</button><button data-m="hide">Berus sorok</button><button data-m="show">Berus tunjuk</button></div>
       <label class="row">Berus <input id="ly-brush" type="range" min="5" max="250" value="60"><output id="ly-brush-out">60</output></label>
       <button id="ly-mask-reset" class="outline">Buang mask</button>
     </div>
@@ -171,14 +172,47 @@ export function selectBase() {
   $('#ly-model').focus();
 }
 
+// alpha 0..1 (w x h) -> white canvas with that alpha
+function alphaCanvas(a, w, h) {
+  const c = new OffscreenCanvas(w, h), g = c.getContext('2d'), img = g.createImageData(w, h);
+  for (let i = 0; i < a.length; i++) { img.data.set([255, 255, 255], i * 4); img.data[i * 4 + 3] = Math.round(Math.min(1, Math.max(0, (a[i] - 0.3) / 0.4)) * 255); }
+  g.putImageData(img, 0, 0); return c;
+}
+// the subject of any photo: people, plus every sizeable thing found (cake, flowers in a vase, a car, a product)
+async function subjectMask(src) {
+  const people = await personMask(src, 1024), w = people.width, h = people.height, out = new OffscreenCanvas(w, h), g = out.getContext('2d');
+  g.drawImage(people, 0, 0);
+  const things = (await detectBoxes(src).catch(() => [])).filter(b => !b.person && (b.w * b.h) / (src.width * src.height) > 0.015);
+  for (const b of things) {
+    const x0 = b.x / src.width, y0 = b.y / src.height, x1 = (b.x + b.w) / src.width, y1 = (b.y + b.h) / src.height;
+    const m = await magicMask(src, { lasso: [{ x: x0, y: y0 }, { x: x1, y: y0 }, { x: x1, y: y1 }, { x: x0, y: y1 }] }).catch(() => null);
+    if (m) g.drawImage(alphaCanvas(m.a, m.w, m.h), 0, 0, w, h);
+  }
+  const d = g.getImageData(0, 0, w, h).data; let on = 0; for (let i = 3; i < d.length; i += 4) if (d[i] > 128) on++;
+  return on > (w * h) * 0.003 ? out : null;
+}
+// Klik subjek: the thing under the click is kept (added to what is already kept)
+async function pickSubject(l, u, v) {
+  const src = l.kind === 'base' ? await base() : await bitmapOf(l.blob);
+  toast('Sedang cari subjek…');
+  const m = await magicMask(src, { keypoint: { x: u, y: v } });
+  const s = st(); if (!s || sel() !== l) return;
+  const c = alphaCanvas(m.a, m.w, m.h);
+  if (l.mask && l.picked) { const prev = await bitmapOf(l.mask), o = new OffscreenCanvas(m.w, m.h), og = o.getContext('2d'); og.drawImage(prev, 0, 0, m.w, m.h); og.drawImage(c, 0, 0); l.picked = true; return setMask(l, o); }
+  l.picked = true;
+  await setMask(l, c);
+}
+
 async function autoMask() {
   const l = sel(); if (!l || l.kind === 'text') return;
   const btn = $('#ly-auto'); btn.disabled = true; btn.innerHTML = '<span class="spinner"></span> Sedang bina mask…';
   try {
     const model = $('#ly-model').value;
     const src = l.kind === 'base' ? await base() : await bitmapOf(l.blob);
-    const m = model === 'local' ? await personMask(src) : await cloudMask(src, model);
+    const m = model === 'local' ? await personMask(src) : model === 'subject' ? await subjectMask(src) : await cloudMask(src, model);
     if (!st() || sel() !== l) return;
+    if (!m) { toast('Subjek tak dijumpai. Pilih Klik subjek, kemudian klik benda yang nak dikekalkan.'); return; }
+    l.picked = false;
     await setMask(l, m);
   } catch (e) { toast('Gagal buang latar: ' + e.message, { error: true }); }
   finally { if ($('#ly-auto')) { btn.disabled = false; btn.textContent = 'Buang latar'; } }
@@ -260,6 +294,11 @@ export function wireLayers(api) {
     cv.setPointerCapture(e.pointerId);
     const p = canvasPoint(cv, e), b = await base();
     const l = sel();
+    if (l && l.kind !== 'text' && s.lmode === 'pick') {
+      const box = await boxOf(measure, l, b.width, b.height), q = toLocal(box, p.x, p.y);
+      if (q.u >= 0 && q.u <= 1 && q.v >= 0 && q.v <= 1) await pickSubject(l, q.u, q.v).catch(err => toast('Gagal: ' + err.message, { error: true }));
+      return;
+    }
     if (l && l.kind !== 'text' && (s.lmode === 'hide' || s.lmode === 'show')) {
       if (s.lmask?.id !== l.id) await maskCanvas(l);
       const box = await boxOf(measure, l, b.width, b.height);

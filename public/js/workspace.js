@@ -17,7 +17,8 @@ export const top = `<div class="ed-top">
   ${button('ed-full','Skrin penuh','maximize')}</div>`;
 export const info = `<div class="ed-info"><span id="dimensions"></span>
   <div>${button('zoom-out','Kecilkan','minus')}<button id="zoom" title="Muat pada skrin">100%</button>${button('zoom-in','Besarkan','plus')}</div>
-  <div>${button('favorite','Tandakan untuk disimpan','star')}<span id="position"></span></div></div>`;
+  <div>${button('favorite','Tandakan untuk disimpan','star')}<span id="position"></span></div></div>
+  <div class="ed-shortcuts" id="ed-shortcuts" title="Kekunci pintas">${[['← →','Gambar'],['Z','Zoom'],['Ctrl + / −','Zoom'],['\\','Sebelum'],['Y','Sebelah'],['D','Develop'],['R','Crop'],['Q','Buang'],['M','Mask'],['K','Kulit'],['[ ]','Saiz berus'],['P / X / U','Simpan / buang'],['1–5','Bintang'],['Ctrl Z','Undo'],['G','Grid']].map(([k,t]) => `<span><kbd>${k}</kbd>${t}</span>`).join('')}</div>`;
 export const film = `<div class="film-wrap"><div class="film-head"><span id="film-count"></span><span id="film-name"></span></div>
   <div class="film">${button('previous','Sebelumnya','chevron-left')}<div id="frames"></div>${button('next','Seterusnya','chevron-right')}</div></div>`;
 export function syncColor(recipe) {
@@ -91,6 +92,8 @@ export function workspace(s, draw, save, changePhoto, applySnippet) {
     cv.style.maxWidth = cv.style.maxHeight = 'none'; cv.style.width = px * cv.width / (s.preview?.width || cv.width) + 'px';
     $('#zoom').textContent = z + '%';
   };
+  s.zoomBy = d => resize(zoom + d);
+  s.zoomToggle = () => { s.zoomed = !s.zoomed; s.zoomTo(s.zoomed ? '100' : 'fit'); };
   $('#zoom-in').onclick = () => resize(zoom+10);
   $('#zoom-out').onclick = () => resize(zoom-10);
   $('#zoom').onclick = () => resize(100);

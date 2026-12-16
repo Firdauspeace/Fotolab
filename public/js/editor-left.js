@@ -21,7 +21,7 @@ export const leftPanelHtml = `
 // ---- History labels: what changed between two steps ----
 const DEV_LABEL = Object.fromEntries(SLIDERS.flatMap(([, , list]) => list).filter(Array.isArray).map(([k, l]) => [k.split('.')[0], l.split(' · ')[0]]));
 Object.assign(DEV_LABEL, { hsl: 'HSL', grading: 'Color grading', bw: 'Hitam putih' });
-const TOP_LABEL = { presetId: 'Preset', amount: 'Kekuatan preset', retouch: 'Retouch kulit', fills: 'AI Fill', frame: 'Crop', expand: 'Luaskan', rotate: 'Luruskan', orient: 'Putar', flip: 'Flip', layers: 'Layer', heals: 'Buang tompok', masks: 'Mask', blurSubject: 'Lens blur', adjustments: 'Pelarasan lama' };
+const TOP_LABEL = { presetId: 'Preset', amount: 'Kekuatan preset', retouch: 'Retouch kulit', fills: 'AI Fill', frame: 'Crop', expand: 'Luaskan', rotate: 'Luruskan', orient: 'Putar', flip: 'Flip', layers: 'Layer', heals: 'Buang tompok', removes: 'Buang objek', masks: 'Mask', blurSubject: 'Lens blur', adjustments: 'Pelarasan lama' };
 const norm = v => (Array.isArray(v) && !v.length ? null : v ?? null); // an empty list is the same as none
 const same = (a, b) => JSON.stringify(norm(a)) === JSON.stringify(norm(b));
 const PART = { subject: 'Subjek', object: 'Objek', objbox: 'Kotak objek', sky: 'Langit', background: 'Latar', people: 'Orang', brush: 'Berus', linear: 'Linear', radial: 'Radial', color: 'Julat warna', luminance: 'Julat kecerahan' };
