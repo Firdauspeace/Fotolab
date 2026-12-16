@@ -1,4 +1,5 @@
 import { startI18n } from './i18n.js';
+import { wireFileMenu } from './file-menu.js';
 import { icon } from './icons.js';
 import { $, toast, progress, startJob, endJob, ask } from './ui.js';
 import { refreshPresets, importPresetFiles, selectedPresetId, presets, addFolder } from './presets-ui.js';
@@ -87,7 +88,7 @@ $('#btn-export').onclick = async () => {
   (await import('./export-ui.js')).openExport({ current: $('#editor').dataset.photo || null });
 };
 $('#btn-settings').onclick = () => openSettings($('#btn-settings').classList.contains('has-update') ? 'about' : 'keys');
-$('#catalog-name').onclick = () => openSettings('catalog');
+wireFileMenu(); // the catalog chip is the File menu (Ctrl+S, Ctrl+O…)
 // with a new version waiting, the gear opens Tentang (where the update button is)
 
 // Gambar / Album views

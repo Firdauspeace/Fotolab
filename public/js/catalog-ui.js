@@ -1,6 +1,7 @@
 // Tetapan -> Katalog: which catalog is open, the others, where things are kept (originals in their folders, the catalog in
 // the app's data folder), originals that went missing and finding them again, and the .fotolab file (save / open).
 import { $, toast, progress, ask } from './ui.js';
+import { saveCatalog, openCatalogFile } from './file-menu.js';
 import { photos, proxyPct } from './library.js';
 import { getPhoto, putPhoto, readAll, writeAll, deleteDb } from './store.js';
 import { catalogs, activeId, activeCatalog, setActive, addCatalog, renameCatalog, removeCatalog, dbNameFor, packCatalog, unpackCatalog } from './core/catalog.js';
@@ -103,36 +104,8 @@ function relink(oldDir) {
   input.click();
 }
 
-async function saveFile() {
-  const cur = activeCatalog(localStorage);
-  progress(0, 1, 'Simpan katalog');
-  try {
-    const blob = packCatalog({ name: cur.name, stores: await readAll() }), name = `${cur.name.replace(/[\\/:*?"<>|]/g, '_')}.fotolab`;
-    if (window.showSaveFilePicker) {
-      try {
-        const h = await window.showSaveFilePicker({ suggestedName: name, types: [{ description: 'Katalog FotoLab', accept: { 'application/octet-stream': ['.fotolab'] } }] });
-        const w = await h.createWritable(); await w.write(blob); await w.close();
-      } catch (e) { if (e.name === 'AbortError') return; throw e; }
-    } else {
-      const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click();
-      setTimeout(() => URL.revokeObjectURL(a.href), 60_000);
-    }
-    toast(`Katalog "${cur.name}" disimpan (${mb(blob.size)}).`);
-  } catch (e) { toast(`Gagal simpan katalog: ${e.message}`, { error: true }); }
-  finally { progress(1, 1); }
-}
-
-async function openFile(f) {
-  progress(0, 1, 'Buka katalog');
-  try {
-    const data = await unpackCatalog(f);
-    const c = addCatalog(localStorage, data.name || f.name.replace(/\.fotolab$/i, ''));
-    await writeAll(dbNameFor(c.id), data.stores || {});
-    toast(`Katalog "${c.name}" dibuka.`);
-    switchTo(c.id);
-  } catch (e) { toast(`${f.name}: ${e.message}`, { error: true }); }
-  finally { progress(1, 1); }
-}
+const saveFile = () => saveCatalog();
+const openFile = f => openCatalogFile(f);
 
 // catalog name in the top bar
 export function showName() {

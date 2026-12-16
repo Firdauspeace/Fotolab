@@ -6,6 +6,7 @@ const path = require('node:path');
 const fs = require('node:fs');
 const { pathToFileURL } = require('node:url');
 const { createUpdater } = require('./updater.cjs');
+const { Menu } = require('electron');
 
 protocol.registerSchemesAsPrivileged([{
   scheme: 'fotolab',
@@ -64,6 +65,11 @@ app.whenReady().then(async () => {
     item.setSavePath(path.join(app.getPath('downloads'), item.getFilename()));
   });
 
+  // no built-in shortcuts that the app uses itself (Ctrl+S, Ctrl+O, Ctrl+Shift+I…): developer tools on F12
+  Menu.setApplicationMenu(Menu.buildFromTemplate([
+    { label: 'Edit', submenu: ['undo', 'redo', 'cut', 'copy', 'paste', 'selectAll'].map(role => ({ role, registerAccelerator: false })) },
+    { label: 'View', submenu: [{ role: 'toggleDevTools', accelerator: 'F12' }, { role: 'reload', accelerator: 'F5' }, { role: 'togglefullscreen', accelerator: 'F11' }] },
+  ]));
   win = new BrowserWindow({
     width: 1400, height: 900, minWidth: 1000, minHeight: 650, backgroundColor: '#16171a', title: 'FotoLab',
     autoHideMenuBar: true,

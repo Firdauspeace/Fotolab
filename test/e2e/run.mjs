@@ -39,6 +39,7 @@ const suites = {
   explore: (await import('./explore.spec.mjs')).default,
   cullsharp: (await import('./cullsharp.spec.mjs')).default,
   folders: (await import('./folders.spec.mjs')).default,
+  filemenu: (await import('./filemenu.spec.mjs')).default,
 };
 
 const srv = createServer({ env: { GEMINI_API_KEY: 'test-key' }, settingsPath: null });

@@ -23,7 +23,7 @@ async function tx(store, mode, fn) {
   const d = await db();
   return new Promise((res, rej) => {
     const t = d.transaction(store, mode), s = t.objectStore(store), req = fn(s);
-    t.oncomplete = () => res(req?.result);
+    t.oncomplete = () => { res(req?.result); if (mode === 'readwrite' && typeof document !== 'undefined') document.dispatchEvent(new Event('catalog-changed')); };
     t.onerror = () => rej(t.error);
   });
 }

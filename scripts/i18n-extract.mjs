@@ -34,19 +34,23 @@ export function literals(src) {
     while (i < n && src[i] !== '`') {
       if (src[i] === '\\') { s += src[i + 1]; i += 2; continue; }
       if (src[i] === '$' && src[i + 1] === '{') {
-        i += 2; let depth = 1; const start = i;
+        i += 2; let depth = 1, last = '(';
         while (i < n && depth) { // nested strings inside the expression are read too
-          if (src[i] === '`') { out.push(...[readTemplate()].filter(Boolean)); continue; }
-          if (src[i] === "'" || src[i] === '"') { out.push(readQuoted(src[i])); continue; }
-          if (src[i] === '{') depth++; else if (src[i] === '}') depth--;
+          const ch = src[i];
+          if (ch === '`') { out.push(...[readTemplate()].filter(Boolean)); last = 's'; continue; }
+          if (ch === "'" || ch === '"') { out.push(readQuoted(ch)); last = 's'; continue; }
+          if (ch === '/' && /[(,=:[!&|?{};]/.test(last)) { skipRegex(); last = 's'; continue; } // a regex: its quotes are not strings
+          if (ch === '{') depth++; else if (ch === '}') depth--;
+          if (!/\s/.test(ch)) last = ch;
           i++;
         }
-        void start; s += `{${k++}}`; continue;
+        s += `{${k++}}`; continue;
       }
       s += src[i++];
     }
     i++; return s;
   };
+  function skipRegex() { i++; let cls = false; while (i < n && (src[i] !== '/' || cls)) { if (src[i] === '\\') i++; else if (src[i] === '[') cls = true; else if (src[i] === ']') cls = false; i++; } i++; }
   let prev = '';
   while (i < n) {
     if (skipComment()) continue;
@@ -54,7 +58,7 @@ export function literals(src) {
     if (c === "'" || c === '"') { out.push(readQuoted(c)); prev = 's'; continue; }
     if (c === '`') { out.push(readTemplate()); prev = 's'; continue; }
     // a regex literal (skip it so quotes inside don't confuse us)
-    if (c === '/' && /[(,=:[!&|?{};]|^$/.test(prev)) { i++; let cls = false; while (i < n && (src[i] !== '/' || cls)) { if (src[i] === '\\') i++; else if (src[i] === '[') cls = true; else if (src[i] === ']') cls = false; i++; } i++; prev = 's'; continue; }
+    if (c === '/' && /[(,=:[!&|?{};]|^$/.test(prev)) { skipRegex(); prev = 's'; continue; }
     if (!/\s/.test(c)) prev = c;
     i++;
   }

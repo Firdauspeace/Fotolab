@@ -22,7 +22,7 @@ export default async function ({ page, base, fx }) {
   await page.fill('#lib-search', '');
 
   // save the catalog to a .fotolab file
-  await page.click('#catalog-name');
+  await page.click('#catalog-name'); await page.click('#file-menu [data-act="manage"]'); // File menu -> Urus katalog
   await page.locator('#set-catalog:not([hidden])').waitFor();
   assert.match(await page.locator('#cat-name').textContent(), /Katalog utama/);
   const [dl] = await Promise.all([page.waitForEvent('download'), page.click('#cat-save')]);
@@ -38,7 +38,7 @@ export default async function ({ page, base, fx }) {
   assert.equal(await tiles(page), 0);
 
   // open the saved file: a third catalog with both photos and the edit
-  await page.click('#catalog-name');
+  await page.click('#catalog-name'); await page.click('#file-menu [data-act="manage"]');
   await page.locator('#set-catalog:not([hidden])').waitFor();
   await Promise.all([page.waitForEvent('load'), page.setInputFiles('#cat-open', file)]);
   await page.waitForFunction(() => document.querySelectorAll('.tile').length === 2);
@@ -52,7 +52,7 @@ export default async function ({ page, base, fx }) {
   await page.locator('.tile[data-name="face.jpg"] canvas[data-ready]').waitFor();
 
   // back to the main catalog from the list; Majlis B can be deleted
-  await page.click('#catalog-name');
+  await page.click('#catalog-name'); await page.click('#file-menu [data-act="manage"]');
   await page.locator('#set-catalog:not([hidden])').waitFor();
   assert.equal(await page.locator('#cat-list li').count(), 3);
   page.once('dialog', d => d.accept());
