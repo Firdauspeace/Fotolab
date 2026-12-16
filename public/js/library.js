@@ -95,6 +95,17 @@ async function makeThumb(blob) {
 const head = f => f.slice(0, 512 * 1024).arrayBuffer();
 // what the catalog keeps of a linked original: a 2560 px JPEG (enough to view, cull and edit when the drive is away)
 const PREVIEW = 2560;
+// Proxy: a lighter copy for editing, grid and album layout (export always reads the original). Tetapan -> Katalog.
+export const proxyPct = () => { const v = +localStorage.getItem('fotolab.proxy'); return [40, 60, 80, 100].includes(v) ? v : 60; };
+async function proxyOf(f, pct, keepCopy = false) {
+  const probe = await createImageBitmap(f, { imageOrientation: 'from-image' }), big = Math.max(probe.width, probe.height);
+  const s = Math.min(1, Math.max(pct / 100, 1600 / big)); // never smaller than the editor's own working size
+  if (s >= 1 && !keepCopy) { probe.close(); return null; } // small already: no proxy needed
+  const c = new OffscreenCanvas(Math.max(1, Math.round(probe.width * s)), Math.max(1, Math.round(probe.height * s)));
+  const g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(probe, 0, 0, c.width, c.height); probe.close();
+  const blob = await c.convertToBlob({ type: 'image/jpeg', quality: 0.9 }); blob.scaled = s < 1;
+  return blob;
+}
 async function previewOf(f) {
   const probe = await createImageBitmap(f, { imageOrientation: 'from-image' });
   const s = Math.min(1, PREVIEW / Math.max(probe.width, probe.height));
@@ -322,12 +333,15 @@ export async function importFiles(files) {
       const dev = isRaw(f.name) ? await developRaw(f) : null; // RAW: default develop kept as a full-size fallback JPEG
       if (job.cancelled) return;
       // desktop app, JPEG / PNG with a known place on disk: the original stays there; the catalog keeps a preview
-      const src = sourceOf(f), linked = !dev && !!src.path;
-      const blob = dev?.blob ?? (linked ? await previewOf(f) : f);
+      const src = sourceOf(f), linked = !dev && !!src.path, pct = proxyPct();
+      // what the catalog keeps: a proxy to edit on; the full picture only when it lives nowhere else
+      const full = dev?.blob ?? f, onDisk = !!src.path;
+      const blob = (pct < 100 || linked ? await proxyOf(full, pct, linked) : null) ?? full;
+      const original = !onDisk && blob !== full ? full : undefined;
       const t = await makeThumb(blob);
       const hd = dev ? null : await head(f), info = dev ? dev.meta : readExif(hd), sz = dev ? { w: dev.w, h: dev.h } : imageSize(hd);
       const rec = { id: crypto.randomUUID(), name: f.name, blob, raw: !!dev, thumb: t.blob, aspect: t.aspect, time: info?.time ?? null,
-        meta: info, source: src, linked: linked || undefined, w: sz?.w, h: sz?.h, lastModified: f.lastModified, recipe: defaultRecipe(), added: Date.now() + done };
+        meta: info, source: src, linked: linked || undefined, original, proxy: blob.scaled ? pct : undefined, w: sz?.w, h: sz?.h, lastModified: f.lastModified, recipe: defaultRecipe(), added: Date.now() + done };
       if (job.cancelled) return;
       await putPhoto(rec);
       photos.set(rec.id, meta(rec));

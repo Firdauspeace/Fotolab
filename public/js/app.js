@@ -1,11 +1,13 @@
+import { startI18n } from './i18n.js';
 import { icon } from './icons.js';
-import { $, toast, progress, startJob, endJob } from './ui.js';
+import { $, toast, progress, startJob, endJob, ask } from './ui.js';
 import { refreshPresets, importPresetFiles, selectedPresetId, presets, addFolder } from './presets-ui.js';
 import { openBulk, ensureFaces } from './bulk.js';
 import { applySettings } from './core/sync.js';
 import { defaultRecipe } from './core/render.js';
 import { activeCatalog } from './core/catalog.js';
 import * as lib from './library.js';
+startI18n(); // English or Malay, from Tetapan
 
 const openEditor = async id => (await import('./editor.js')).openEditor(id);
 const openSettings = async (tab = 'keys') => (await import('./settings-ui.js')).openSettings(tab);
@@ -44,7 +46,7 @@ $('#btn-open').onclick = async () => {
 };
 
 $('#btn-import-preset').onclick = () => $('#preset-input').click();
-$('#btn-preset-folder').onclick = () => { const n = prompt('Nama folder baru (contoh: Wedding Hangat):'); if (n?.trim()) addFolder(n); };
+$('#btn-preset-folder').onclick = async () => { const n = await ask('Nama folder baru (contoh: Wedding Hangat):'); if (n?.trim()) addFolder(n); };
 $('#preset-input').onchange = async e => { await importPresetFiles([...e.target.files]); e.target.value = ''; };
 $('#amount').oninput = () => { $('#amount-out').textContent = `${$('#amount').value}%`; };
 

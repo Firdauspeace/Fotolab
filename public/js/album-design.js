@@ -1,7 +1,7 @@
 // Design Creator for album spreads: free layers (photos, text, PNG, AI pictures), collage, templates (built-in, saved,
 // from a paper sketch or from a design sample read by AI), AI background and AI fill. Lives in the Album tab.
 import { sendFill } from './ai-client.js';
-import { $, toast } from './ui.js';
+import { $, toast, ask } from './ui.js';
 import * as lib from './library.js';
 import { getPhoto, putAlbum, getAlbum } from './store.js';
 import { decode, renderRecipe } from './render-browser.js';
@@ -694,7 +694,7 @@ export function createDesign(app) {
   q('#dz-tpl-edit-cancel').onclick = () => { editing = null; q('#dz-tpl-edit').hidden = true; };
   q('#dz-tpl-edit-save').onclick = async () => {
     const t = editing, d = design(); if (!t || !d) return;
-    const name = prompt('Nama template:', t.name)?.trim(); if (!name) return;
+    const name = (await ask('Nama template:', t.name))?.trim(); if (!name) return;
     const next = { ...templateOf(d, A()), name, style: t.style, colour: t.colour };
     if (t.builtin) { hiddenIds.push(t.id); saved.unshift({ ...next, id: `t${Date.now().toString(36)}` }); } // a built-in one: your copy takes its place
     else { const i = saved.findIndex(x => x.id === t.id); saved[i] = { ...saved[i], ...next }; }

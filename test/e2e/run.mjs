@@ -33,6 +33,8 @@ const suites = {
   develop2: (await import('./develop2.spec.mjs')).default,
   lrlayout: (await import('./lrlayout.spec.mjs')).default,
   keys: (await import('./keys.spec.mjs')).default,
+  proxy: (await import('./proxy.spec.mjs')).default,
+  english: (await import('./english.spec.mjs')).default,
 };
 
 const srv = createServer({ env: { GEMINI_API_KEY: 'test-key' }, settingsPath: null });

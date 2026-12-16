@@ -1,7 +1,7 @@
 // Editor left panel, like Lightroom's Develop module: Navigator, Presets, Snapshots, History, Copy / Paste.
-import { $, toast } from './ui.js';
+import { $, toast, ask } from './ui.js';
 import { getKv, setKv } from './store.js';
-import { presets, folders, folderOf } from './presets-ui.js';
+import { presets, folders, folderOf, addFolder, importPresetFiles, saveUserPreset } from './presets-ui.js';
 import { GROUPS, DEFAULT_GROUPS, pickSettings, describeGroups } from './core/sync.js';
 import { SLIDERS } from './editor-develop.js';
 import { DEVELOP_DEFAULTS } from './core/develop-raw.js';
@@ -12,7 +12,10 @@ export const leftPanelHtml = `
     <div class="nav-box"><canvas id="ed-nav" width="226" height="150"></canvas><div id="ed-nav-view"></div></div>
     <div class="seg nav-zoom"><button data-z="fit" class="on">Muat</button><button data-z="100">100%</button><button data-z="200">200%</button><button data-z="300">300%</button></div>
   </details>
-  <details class="lp" open><summary>Preset</summary><div id="lp-presets" class="lp-presets"></div></details>
+  <details class="lp" open><summary>Preset</summary>
+    <div class="lp-tools"><button id="lp-preset-add" class="outline" title="Simpan setting gambar ni sebagai preset">+ Preset</button><button id="lp-folder-add" class="outline" title="Buat folder preset sendiri">+ Folder</button><button id="lp-preset-import" class="outline" title="Import preset Lightroom (.xmp) atau LUT (.cube)">Import</button></div>
+    <input id="lp-import-file" type="file" accept=".cube,.xmp" multiple hidden>
+    <div id="lp-presets" class="lp-presets"></div></details>
   <details class="lp"><summary>Snapshot <button id="lp-snap-add" class="lp-add" title="Simpan keadaan sekarang sebagai snapshot">+</button></summary><ul id="lp-snaps" class="lp-list"></ul></details>
   <details class="lp" open><summary>Sejarah</summary><ul id="lp-hist" class="lp-list"></ul></details>
   <div class="lp-copy"><button id="lp-copy" class="outline" title="Salin setting gambar ni">Salin…</button><button id="lp-paste" class="outline" title="Tampal setting yang disalin ke gambar ni">Tampal</button></div>
@@ -95,9 +98,10 @@ function renderPresets() {
   };
   out.push(item({ id: '', name: 'Tiada preset' }));
   for (const f of folders()) {
-    const inside = presets.filter(p => folderOf(p) === f); if (!inside.length) continue;
+    const inside = presets.filter(p => folderOf(p) === f); if (!inside.length && ['FotoLab', 'Diimport', 'Preset saya'].includes(f)) continue;
     const d = document.createElement('details'); d.className = 'lp-folder'; d.open = f === 'FotoLab' || inside.some(p => p.id === S.recipe.presetId);
     const s = document.createElement('summary'); s.textContent = `${f} (${inside.length})`; d.append(s, ...inside.map(item));
+    if (!inside.length) { const e = document.createElement('p'); e.className = 'lp-empty'; e.textContent = 'Kosong. Tekan + Preset untuk simpan ke sini.'; d.append(e); }
     out.push(d);
   }
   box.replaceChildren(...out);
@@ -117,6 +121,35 @@ export function drawNavigator() {
   const w = Math.min(1, s.width / r.width), h = Math.min(1, s.height / r.height);
   Object.assign(box.style, { left: x * 100 + '%', top: y * 100 + '%', width: w * 100 + '%', height: h * 100 + '%' });
   box.hidden = false;
+}
+
+// ---- + Preset: name, folder and which settings ----
+const OWN = () => folders().filter(f => f !== 'FotoLab' && f !== 'Diimport');
+function savePreset() {
+  const dlg = document.createElement('dialog'); dlg.className = 'copy-dlg';
+  dlg.innerHTML = `<form method="dialog"><h3>Simpan preset</h3>
+    <label class="field"><span class="label">Nama</span><input id="sp-name" type="text" value="Preset saya" autocomplete="off"></label>
+    <label class="field"><span class="label">Folder</span><select id="sp-folder">${OWN().map(f => `<option>${f.replace(/</g, '&lt;')}</option>`).join('')}<option value="__new">+ Folder baru…</option></select></label>
+    <p class="dim small">Setting yang disimpan:</p>
+    <div class="copy-groups">${GROUPS.filter(g => !['layers', 'crop'].includes(g.id)).map(g => `<label class="check"><input type="checkbox" value="${g.id}" ${DEFAULT_GROUPS.includes(g.id) ? 'checked' : ''}> ${g.label}</label>`).join('')}</div>
+    <div class="two"><button value="cancel" class="outline" formnovalidate>Batal</button><button value="ok" class="primary">Simpan</button></div></form>`;
+  document.body.append(dlg);
+  const sel = dlg.querySelector('#sp-folder'), last = localStorage.getItem('fotolab.lastPresetFolder');
+  if (last && OWN().includes(last)) sel.value = last;
+  sel.onchange = async () => {
+    if (sel.value !== '__new') return;
+    const n = (await ask('Nama folder baru:'))?.trim();
+    if (n) { addFolder(n); sel.add(new Option(n, n), sel.options.length - 1); sel.value = n; } else sel.value = OWN()[0];
+  };
+  dlg.onclose = async () => {
+    const name = dlg.querySelector('#sp-name').value.trim(), groups = [...dlg.querySelectorAll('.copy-groups input:checked')].map(b => b.value), folder = sel.value;
+    dlg.remove();
+    if (dlg.returnValue !== 'ok' || !S || !name || !groups.length || folder === '__new') return;
+    await saveUserPreset(name, pickSettings(S.recipe, groups), folder);
+    localStorage.setItem('fotolab.lastPresetFolder', folder);
+    renderPresets(); toast(`Preset "${name}" disimpan dalam folder ${folder}.`);
+  };
+  dlg.showModal(); dlg.querySelector('#sp-name').select();
 }
 
 // ---- Copy / Paste ----
@@ -152,12 +185,16 @@ export function wireLeft(state, a) {
   S = state; api = a;
   try { clipboard = JSON.parse(localStorage.getItem(CLIP)); } catch { clipboard = null; }
   $('#lp-paste').disabled = !clipboard;
+  $('#lp-preset-add').onclick = savePreset;
+  $('#lp-folder-add').onclick = async () => { const n = (await ask('Nama folder preset baru (contoh: Wedding Hangat):'))?.trim(); if (n) { addFolder(n); renderPresets(); toast(`Folder "${n}" dibuat.`); } };
+  $('#lp-preset-import').onclick = () => $('#lp-import-file').click();
+  $('#lp-import-file').onchange = async e => { const files = [...e.target.files]; e.target.value = ''; if (files.length) { await importPresetFiles(files); renderPresets(); } };
   $('#lp-copy').onclick = openCopy;
   $('#lp-paste').onclick = () => { if (clipboard) { api.applySnippet(clipboard); toast(`Ditampal: ${describeGroups(clipboard.groups)}`); } };
   $('#lp-snap-add').onclick = async e => {
     e.preventDefault(); e.stopPropagation();
     const list = (await getKv(snapKey(S.id))) || [];
-    const name = prompt('Nama snapshot:', `Snapshot ${list.length + 1}`); if (!name) return;
+    const name = (await ask('Nama snapshot:', `Snapshot ${list.length + 1}`))?.trim(); if (!name) return;
     const { faces, ...recipe } = api.clone(S.recipe);
     list.push({ name, recipe, at: Date.now() }); await setKv(snapKey(S.id), list);
     $('#lp-snap-add').closest('details').open = true;
@@ -174,7 +211,7 @@ export function wireLeft(state, a) {
     stage.scrollLeft = fx * cv.offsetWidth - stage.clientWidth / 2; stage.scrollTop = fy * cv.offsetHeight - stage.clientHeight / 2;
     drawNavigator();
   };
-  $('#ed-canvas').closest('.stage').addEventListener('scroll', drawNavigator, { passive: true });
+  const stg = $('#ed-canvas').closest('.stage'); stg.addEventListener('scroll', drawNavigator, { passive: true }); stg.addEventListener('zoomed', drawNavigator);
   refreshLeft();
 }
 export function refreshLeft() { if (!S || !$('#lp-hist')) return; renderHistory(); renderPresets(); renderSnaps(); }

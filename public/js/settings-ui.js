@@ -1,3 +1,4 @@
+import { lang, setLang } from './i18n.js';
 import { $, toast } from './ui.js';
 import { providers } from './ai-client.js';
 import { catalogHtml, wireCatalog } from './catalog-ui.js';
@@ -10,7 +11,7 @@ export async function openSettings(tab = 'keys') {
   const config = await (await fetch('/api/config')).json();
   const { profiles, localImageUrl, cloudflareAccountIdConfigured } = config;
   dlg.innerHTML = `
-    <div class="set-head"><h2>Tetapan</h2><button id="set-x" class="icon outline" aria-label="Tutup">✕</button></div>
+    <div class="set-head"><h2>Tetapan</h2><label class="lang-pick" data-no-i18n>Bahasa / Language <select id="set-lang"><option value="ms">Bahasa Melayu</option><option value="en">English</option></select></label><button id="set-x" class="icon outline" aria-label="Tutup">✕</button></div>
     <div class="seg set-tabs" role="tablist"><button data-t="keys" role="tab">API key</button><button data-t="check" role="tab">Semak AI</button><button data-t="catalog" role="tab">Katalog</button><button data-t="about" role="tab">Tentang</button></div>
     <section id="set-about" class="set-sec" hidden>${aboutHtml(config)}</section>
     <section id="set-catalog" class="set-sec" hidden>${catalogHtml(config)}</section>
@@ -25,6 +26,8 @@ export async function openSettings(tab = 'keys') {
     </section>`;
   dlg.querySelector('.set-tabs').onclick = e => { const b = e.target.closest('[data-t]'); if (b) showTab(b.dataset.t); };
   $('#set-x').onclick = () => dlg.close();
+  $('#set-lang').value = lang();
+  $('#set-lang').onchange = e => setLang(e.target.value); // the app reloads in the new language
   checkUi(profiles);
   updateUi();
   wireCatalog();

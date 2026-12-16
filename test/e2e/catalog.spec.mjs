@@ -31,8 +31,9 @@ export default async function ({ page, base, fx }) {
   assert.equal(readFileSync(file).subarray(0, 6).toString(), 'FLKAT1');
 
   // a new, empty catalog
-  page.once('dialog', d => d.accept('Majlis B'));
-  await Promise.all([page.waitForEvent('load'), page.click('#cat-new')]);
+  await page.click('#cat-new');
+  await page.fill('.ask-dlg .ask-in', 'Majlis B');
+  await Promise.all([page.waitForEvent('load'), page.click('.ask-dlg button[value="ok"]')]);
   await page.locator('#catalog-name', { hasText: 'Majlis B' }).waitFor();
   assert.equal(await tiles(page), 0);
 

@@ -1,3 +1,4 @@
+import { t as tr } from './i18n.js';
 // Editor tabs "Buang" (spot removal) and "Mask" (selective edits). Both work on the whole photo (before crop), in
 // coordinates 0..1 of the (turned) photo. Picture parts of a mask (subject, sky, background, people parts, brush) are
 // kept as PNGs with the edit; linear, radial, colour and luminance ranges are worked out when drawing.
@@ -226,7 +227,7 @@ export async function redrawLocal() {
     for (const b of S.objBoxes) {
       const on = p.box && Math.abs(p.box.x - b.x) < 1e-6 && Math.abs(p.box.y - b.y) < 1e-6;
       g.strokeStyle = on ? '#60a5fa' : '#ffffffaa'; g.strokeRect(b.x * W, b.y * H, b.w * W, b.h * H);
-      const t = b.name, tw = g.measureText(t).width; g.fillStyle = on ? '#2563eb' : '#000a'; g.fillRect(b.x * W, b.y * H, tw + 10, 18); g.fillStyle = '#fff'; g.fillText(t, b.x * W + 5, b.y * H + 13);
+      const t = tr(b.name), tw = g.measureText(t).width; g.fillStyle = on ? '#2563eb' : '#000a'; g.fillRect(b.x * W, b.y * H, tw + 10, 18); g.fillStyle = '#fff'; g.fillText(t, b.x * W + 5, b.y * H + 13);
     }
     g.setLineDash([]);
   }

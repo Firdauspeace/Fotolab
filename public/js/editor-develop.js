@@ -67,11 +67,11 @@ function sourceLabel(st, p) {
   const el = $('#ed-dev-src'); if (!el) return;
   el.classList.remove('ok', 'warn');
   if (p.linked) {
-    el.textContent = st.fromOriginal ? `Fail asal dari folder ${p.source?.folder || ''} (tak diubah).` : 'Fail asal tak dijumpai (dialih atau drive dicabut). Guna pratonton katalog. Cari semula dalam Tetapan → Katalog.';
+    el.textContent = st.fromOriginal ? `Fail asal dari folder ${p.source?.folder || ''} (tak diubah) dipakai masa export.${p.proxy ? ` Edit guna proxy ${p.proxy}% supaya ringan.` : ''}` : 'Fail asal tak dijumpai (dialih atau drive dicabut). Guna pratonton katalog. Cari semula dalam Tetapan → Katalog.';
     if (st.fromOriginal) el.classList.add('ok'); else el.classList.add('warn');
     return;
   }
-  if (!p.raw) { el.textContent = 'JPEG / PNG: dilaras dari piksel 8-bit.'; return; }
+  if (!p.raw) { el.textContent = p.proxy ? `JPEG / PNG: edit guna proxy ${p.proxy}% supaya ringan; export guna gambar asal penuh.` : 'JPEG / PNG: dilaras dari piksel 8-bit.'; return; }
   if (st.lin) { el.textContent = `RAW asal dari cakera · ${p.meta?.model || 'kamera'}`; el.classList.add('ok'); return; }
   if (st.linLoading) { el.textContent = 'Membaca fail RAW asal…'; return; }
   el.textContent = p.source?.path ? 'Fail RAW asal tak dijumpai (dialih atau drive dicabut). Guna salinan pratonton.' : 'RAW: guna salinan yang dibuat masa import.';

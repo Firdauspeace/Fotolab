@@ -52,7 +52,7 @@ function renderLooks(s, applySnippet) {
 
 export function workspace(s, draw, save, changePhoto, applySnippet) {
   const ids = libraryOrder(), i = ids.indexOf(s.id);
-  $('#dimensions').textContent = s.full.width + ' × ' + s.full.height + ' px';
+  $('#dimensions').textContent = s.sizeText?.(s) || s.full.width + ' × ' + s.full.height + ' px';
   $('#position').textContent = (i+1) + ' / ' + ids.length;
   s.urls=[];
   // Lightroom-style filmstrip: a long strip around this photo (thumbnails load as they scroll in)
@@ -77,7 +77,7 @@ export function workspace(s, draw, save, changePhoto, applySnippet) {
   $('#ed-full').onclick = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
   let zoom = 100;
   function resize(n) {
-    zoom = Math.max(30,Math.min(300,n));
+    zoom = Math.max(30,Math.min(800,n));
     $('#zoom').textContent = zoom+'%';
     const cv = $('#ed-canvas');
     cv.style.maxWidth = zoom + 'cqw';
@@ -93,6 +93,17 @@ export function workspace(s, draw, save, changePhoto, applySnippet) {
     $('#zoom').textContent = z + '%';
   };
   s.zoomBy = d => resize(zoom + d);
+  // mouse wheel over the picture: zoom in / out, the point under the pointer stays put
+  const stage = $('#ed-canvas').closest('.stage');
+  stage.onwheel = e => {
+    if (e.defaultPrevented) return; // a layer being resized in the Layer tab
+    e.preventDefault();
+    const cv = $('#ed-canvas'), r0 = cv.getBoundingClientRect(), fx = (e.clientX - r0.left) / r0.width, fy = (e.clientY - r0.top) / r0.height;
+    resize(Math.round(zoom * (e.deltaY < 0 ? 1.15 : 1 / 1.15)));
+    const r1 = cv.getBoundingClientRect();
+    stage.scrollLeft += r1.left + fx * r1.width - e.clientX; stage.scrollTop += r1.top + fy * r1.height - e.clientY;
+    cv.dispatchEvent(new Event('zoomed', { bubbles: true }));
+  };
   s.zoomToggle = () => { s.zoomed = !s.zoomed; s.zoomTo(s.zoomed ? '100' : 'fit'); };
   $('#zoom-in').onclick = () => resize(zoom+10);
   $('#zoom-out').onclick = () => resize(zoom-10);

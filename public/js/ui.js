@@ -48,3 +48,16 @@ export async function pool(items, n, fn) {
   const q = [...items];
   await Promise.all(Array.from({ length: Math.min(n, q.length) }, async () => { while (q.length) await fn(q.shift()); }));
 }
+
+// Ask for a name (the desktop app has no window.prompt). -> the text, or null when cancelled.
+export function ask(message, value = '') {
+  return new Promise(resolve => {
+    const dlg = document.createElement('dialog'); dlg.className = 'ask-dlg';
+    dlg.innerHTML = '<form method="dialog"><label class="ask-msg"></label><input class="ask-in" type="text" autocomplete="off"><div class="ask-btns"><button value="cancel" class="outline" formnovalidate>Batal</button><button value="ok" class="primary">OK</button></div></form>';
+    dlg.querySelector('.ask-msg').textContent = message;
+    const inp = dlg.querySelector('.ask-in'); inp.value = value ?? '';
+    document.body.append(dlg);
+    dlg.onclose = () => { const v = dlg.returnValue === 'ok' ? inp.value : null; dlg.remove(); resolve(v); };
+    dlg.showModal(); inp.focus(); inp.select();
+  });
+}

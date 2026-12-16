@@ -48,8 +48,8 @@ export default async function ({ page, base, fx }) {
 
   // Save the colour settings as a preset of your own
   await page.click('#ed-sync');
-  page.once('dialog', d => d.accept('Majlis A'));
   await page.click('#sync-preset');
+  await page.fill('.ask-dlg .ask-in', 'Majlis A'); await page.click('.ask-dlg button[value="ok"]');
   await page.getByText('Preset "Majlis A" disimpan').waitFor();
   await page.click('#sync-cancel');
   await page.click('#ed-done');

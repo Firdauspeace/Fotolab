@@ -35,7 +35,7 @@ self.onmessage = async ({ data: { id, opts = {}, quality, clearLuts } }) => {
     const q = (opts.quality ?? (quality != null ? quality * 100 : 95)) / 100;
     const jpeg = new Uint8Array(await (await c.convertToBlob({ type: 'image/jpeg', quality: q })).arrayBuffer());
     let meta = null;
-    if (opts.exif) meta = p.meta || (p.raw ? null : readExif(await p.blob.slice(0, 512 * 1024).arrayBuffer()));
+    if (opts.exif) meta = p.meta || (p.raw ? null : readExif(await (p.original ?? p.blob).slice(0, 512 * 1024).arrayBuffer()));
     const blob = new Blob([setJpegMeta(jpeg, { dpi: opts.dpi || 72, exif: meta })], { type: 'image/jpeg' });
     self.postMessage({ id, name: p.name, blob });
   } catch (e) {

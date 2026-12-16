@@ -1,7 +1,7 @@
 // Tetapan -> Katalog: which catalog is open, the others, where things are kept (originals in their folders, the catalog in
 // the app's data folder), originals that went missing and finding them again, and the .fotolab file (save / open).
-import { $, toast, progress } from './ui.js';
-import { photos } from './library.js';
+import { $, toast, progress, ask } from './ui.js';
+import { photos, proxyPct } from './library.js';
 import { getPhoto, putPhoto, readAll, writeAll, deleteDb } from './store.js';
 import { catalogs, activeId, activeCatalog, setActive, addCatalog, renameCatalog, removeCatalog, dbNameFor, packCatalog, unpackCatalog } from './core/catalog.js';
 
@@ -18,6 +18,8 @@ export function catalogHtml(config) {
       <div><b>Gambar asal</b><span class="dim small">Kekal dalam folder asal di komputer awak. Tak disalin dan tak pernah diubah. (Import dari browser disimpan sebagai salinan dalam katalog.)</span></div>
       <div><b>Katalog</b><span class="dim small">Suntingan, album, preset, bintang dan pratonton kecil disimpan di sini${config.dataDir ? `: <code>${esc(config.dataDir)}</code>` : ' (dalam app)'}. <span id="cat-size"></span></span></div>
     </div>
+    <div class="cat-proxy"><div><b>Proxy untuk gambar baru</b><span class="dim small">Masa import, app simpan salinan ringan untuk edit, grid dan album. Export sentiasa guna gambar asal penuh: pilih saiz dan DPI dalam skrin Export.</span></div>
+      <select id="cat-proxy" aria-label="Saiz proxy"><option value="40">40% (paling ringan)</option><option value="60">60% (cadangan)</option><option value="80">80%</option><option value="100">100% (tiada proxy)</option></select></div>
     <h3>Folder gambar asal</h3>
     <div id="cat-folders" class="cat-folders"><p class="dim small">Menyemak…</p></div>
     <input id="cat-relink-input" type="file" webkitdirectory multiple hidden>
@@ -47,15 +49,17 @@ export async function wireCatalog() {
     }));
   };
   list();
-  $('#cat-rename').onclick = () => {
-    const c = activeCatalog(localStorage), name = prompt('Nama katalog:', c.name)?.trim(); if (!name) return;
+  $('#cat-rename').onclick = async () => {
+    const c = activeCatalog(localStorage), name = (await ask('Nama katalog:', c.name))?.trim(); if (!name) return;
     renameCatalog(localStorage, c.id, name); $('#cat-name').textContent = name; list(); showName();
   };
-  $('#cat-new').onclick = () => {
-    const name = prompt('Nama katalog baru (contoh: Majlis Aisyah & Hakim):')?.trim(); if (!name) return;
+  $('#cat-new').onclick = async () => {
+    const name = (await ask('Nama katalog baru (contoh: Majlis Aisyah & Hakim):'))?.trim(); if (!name) return;
     switchTo(addCatalog(localStorage, name).id);
   };
   $('#cat-save').onclick = saveFile;
+  $('#cat-proxy').value = String(proxyPct());
+  $('#cat-proxy').onchange = e => { localStorage.setItem('fotolab.proxy', e.target.value); toast(`Gambar yang diimport selepas ni: proxy ${e.target.value === '100' ? 'tiada' : e.target.value + '%'}.`); };
   $('#cat-open').onchange = async e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) await openFile(f); };
   navigator.storage?.estimate?.().then(e => { const el = $('#cat-size'); if (el && e?.usage) el.textContent = `Saiz sekarang: ${mb(e.usage)}.`; });
   await folders();

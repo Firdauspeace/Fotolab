@@ -1,5 +1,5 @@
 // Editor "Sync…": copy ticked settings of this photo to others, or match their colour to it, or save them as a preset.
-import { $, toast } from './ui.js';
+import { $, toast, ask } from './ui.js';
 import { photos, selected } from './library.js';
 import { GROUPS, DEFAULT_GROUPS, pickSettings, applySettings, describeGroups } from './core/sync.js';
 import { statsOf, matchStep, applyMatch } from './core/match.js';
@@ -95,7 +95,7 @@ export function openSync(ctx) {
   $('#sync-x').onclick = $('#sync-cancel').onclick = close;
   $('#sync-preset').onclick = async () => {
     const g = chosen(); if (!g.length) return toast('Tanda sekurang-kurangnya satu.', { error: true });
-    const name = prompt(`Nama preset (${describeGroups(g)}):`, 'Preset saya'); if (!name?.trim()) return;
+    const name = await ask(`Nama preset (${describeGroups(g)}):`, 'Preset saya'); if (!name?.trim()) return;
     await saveUserPreset(name.trim(), pickSettings(ctx.recipe, g));
     toast(`Preset "${name.trim()}" disimpan. Ada dalam senarai preset di tab Gambar dan Warna.`);
   };

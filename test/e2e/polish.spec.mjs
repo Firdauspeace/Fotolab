@@ -24,8 +24,8 @@ export default async function ({ page, base, fx }) {
   // preset folders: new folder, move an imported preset into it
   await page.setInputFiles('#preset-input', [fx('warm.cube')]);
   await page.locator('.preset-card', { hasText: 'Warm Test' }).waitFor();
-  page.once('dialog', d => d.accept('Wedding'));
   await page.click('#btn-preset-folder');
+  await page.fill('.ask-dlg .ask-in', 'Wedding'); await page.click('.ask-dlg button[value="ok"]');
   await page.locator('.pfolder[data-folder="Wedding"]').waitFor();
   await page.locator('.preset-card', { hasText: 'Warm Test' }).locator('.pmove').selectOption('Wedding');
   await page.waitForFunction(() => { const h = document.querySelector('.pfolder[data-folder="Wedding"] .n'); return h?.textContent === '1'; });
@@ -95,8 +95,8 @@ export default async function ({ page, base, fx }) {
   await page.waitForFunction(n => +document.querySelector('#dz-tpl-count').textContent.match(/^\d+/)[0] === n, n0);
   await page.locator('#dz-tpl-grid .tpl').first().locator('.tpl-edit').click();
   await page.locator('#dz-tpl-edit:not([hidden])').waitFor();
-  page.once('dialog', d => d.accept('Template saya 1'));
   await page.click('#dz-tpl-edit-save');
+  await page.fill('.ask-dlg .ask-in', 'Template saya 1'); await page.click('.ask-dlg button[value="ok"]');
   await page.getByText('Template "Template saya 1" disimpan').waitFor();
   await page.selectOption('#dz-f-style', 'mine');
   assert.match(await page.locator('#dz-tpl-grid').textContent(), /Template saya 1/);

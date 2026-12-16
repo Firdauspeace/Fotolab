@@ -1,3 +1,4 @@
+import { t } from './i18n.js';
 import { rail, top, info, film, workspace, syncColor } from './workspace.js';
 import { leftPanelHtml, wireLeft, refreshLeft, refreshHistory, drawNavigator } from './editor-left.js';
 import { drawHistogram, exifLine } from './histogram.js';
@@ -120,7 +121,13 @@ export async function openEditor(id) {
   $('#ed-title').textContent = p.name;
   let full;
   let fromOriginal = false;
-  try { if (p.linked) ({ bitmap: full, fromOriginal } = await loadSource(p, 0)); else full = await decode(p.blob); }
+  // edit on the proxy (light and quick); export reads the original
+  try {
+    full = await decode(p.blob);
+    if (p.linked && p.source?.path) {
+      try { fromOriginal = (await (await fetch('/api/exists', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ paths: [p.source.path] }) })).json()).exists?.[0] === true; } catch { fromOriginal = false; }
+    }
+  }
   catch (error) { close(); toast('Gagal buka gambar: ' + error.message, { error: true }); return; }
   if (ed.dataset.photo !== id) { full.close(); return; }
   const s = Math.min(1, PREVIEW / Math.max(full.width, full.height));
@@ -129,7 +136,7 @@ export async function openEditor(id) {
   const o = p.recipe.orient || 0; // turned 90/180/270: the editor works on the turned picture
   st = { id, srcFull: full, srcPreview: preview, full: await orientImage(full, o, p.recipe.flip), preview: await orientImage(preview, o, p.recipe.flip), recipe: clone(p.recipe), pending: null, pendingExpand: null, erase: false, seq: 0, before: false, tab: 'develop' };
   st.aspect = st.preview.width / st.preview.height; st.orientNow = `${o}|${p.recipe.flip || null}`; st.fromOriginal = fromOriginal;
-  st.hist = new History(clone(st.recipe));
+  st.hist = new History(clone(st.recipe)); st.sizeText = sizeText;
   initCompose();
   const cv = $('#ed-canvas'), ov = $('#ed-overlay');
   cv.width = ov.width = st.preview.width; cv.height = ov.height = st.preview.height;
@@ -226,7 +233,7 @@ async function draw(showBefore = st?.before ?? false) {
     const c = new OffscreenCanvas(bw + gap + out.width, h), g = c.getContext('2d');
     g.drawImage(b, 0, 0, bw, h); g.drawImage(out, bw + gap, 0);
     const label = (t, x) => { const fs = Math.max(12, Math.round(h * 0.03)); g.font = `600 ${fs}px sans-serif`; const w = g.measureText(t).width; g.fillStyle = 'rgba(11,11,14,.75)'; g.fillRect(x + fs * 0.6, fs * 0.6, w + fs, fs * 1.7); g.fillStyle = '#fff'; g.fillText(t, x + fs * 1.1, fs * 1.85); };
-    label('SEBELUM', 0); label('SELEPAS', bw + gap);
+    label(t('SEBELUM'), 0); label(t('SELEPAS'), bw + gap);
     out = c;
   }
   if (cv.width !== out.width || cv.height !== out.height) { cv.width = out.width; cv.height = out.height; }
@@ -442,7 +449,7 @@ async function applyOrient(mine = st) {
   await redevelop(st);
   const cv = $('#ed-canvas'), ov = $('#ed-overlay');
   cv.width = ov.width = st.preview.width; cv.height = ov.height = st.preview.height;
-  $('#dimensions').textContent = st.full.width + ' × ' + st.full.height + ' px';
+  $('#dimensions').textContent = sizeText(st);
   return true;
 }
 
@@ -588,6 +595,11 @@ function wire() {
   ov.onpointerup = ov.onpointercancel = () => { last = null; };
 }
 
+// size of the original (what export gives), and the proxy being edited
+export function sizeText(s) {
+  const p = photos.get(s.id), o = s.recipe?.orient === 90 || s.recipe?.orient === 270, w = p?.w && (o ? p.h : p.w), h = p?.h && (o ? p.w : p.h);
+  return w && h && w !== s.full.width ? `${w} × ${h} px · proxy ${s.full.width} × ${s.full.height}` : `${s.full.width} × ${s.full.height} px`;
+}
 export const isOpen = () => !!st && photos.has(st.id);
 
 // ---- komposisi: crop and AI expansion ----

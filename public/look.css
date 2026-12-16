@@ -415,6 +415,7 @@ button.rail-brand:hover { filter: brightness(1.15); }
 /* Katalog */
 .catalog-name { margin-left: 12px; height: 24px; padding: 0 10px; border-radius: 999px; font-size: 11px; background: #ffffff0d; border: 1px solid #ffffff1a; color: #c9ccd6; }
 .catalog-name::before { content: 'Katalog: '; color: #8b90a0; }
+html[lang=en] .catalog-name::before { content: 'Catalog: '; }
 .cat-now { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px; border-radius: 12px; background: #ffffff08; }
 .cat-now b { display: block; font-size: 16px; margin-top: 2px; }
 .cat-where { display: grid; gap: 8px; margin-top: 10px; }
@@ -585,3 +586,18 @@ button.rail-brand:hover { filter: brightness(1.15); }
 .mask-brush .seg { display: flex; }
 .mask-brush .seg button { flex: 1; min-height: 30px; font-size: 12.5px; }
 .mask-brush .seg button#mb-sub.on { background: #e5484d33; color: #ff8a8a; }
+.ask-dlg { background: var(--panel); color: var(--text); border: 1px solid var(--line2); border-radius: 12px; padding: 18px; width: 380px; }
+.ask-dlg::backdrop { background: #0008; }
+.ask-dlg form { display: flex; flex-direction: column; gap: 12px; }
+.ask-msg { font-size: 14px; }
+.ask-in { min-height: 38px; padding: 0 12px; font-size: 14px; }
+.ask-btns { display: flex; justify-content: flex-end; gap: 8px; }
+.ask-btns button { min-height: 34px; padding: 0 18px; }
+.lp-tools { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; padding: 0 10px 8px; }
+.lp-tools button { min-height: 28px; padding: 0 4px; font-size: 11.5px; }
+.lp-empty { margin: 2px 8px 6px 20px; font-size: 11.5px; color: var(--dim); }
+.copy-dlg .field { display: flex; flex-direction: column; gap: 4px; margin: 8px 0; }
+.copy-dlg .field input, .copy-dlg .field select { min-height: 34px; }
+.cat-proxy { display: flex; gap: 12px; align-items: center; justify-content: space-between; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; margin: 10px 0; }
+.cat-proxy > div { display: flex; flex-direction: column; gap: 3px; }
+.cat-proxy select { min-width: 150px; min-height: 34px; }

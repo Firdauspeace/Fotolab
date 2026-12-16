@@ -37,8 +37,8 @@ export default async function ({ page, base, fx, shots }) {
   assert.equal(await page.locator('#dev-contrast').inputValue(), '30');
 
   // Snapshot: keep this state, change it, go back to the snapshot
-  page.once('dialog', d => d.accept('Versi A'));
   await page.click('#lp-snap-add');
+  await page.fill('.ask-dlg .ask-in', 'Versi A'); await page.click('.ask-dlg button[value="ok"]');
   await page.locator('#lp-snaps li', { hasText: 'Versi A' }).waitFor();
   await set(page, '#dev-exposure', -1); await settle(page);
   await page.locator('#lp-snaps li', { hasText: 'Versi A' }).click(); await settle(page);

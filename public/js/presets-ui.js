@@ -4,7 +4,7 @@ import { parseXmp } from './core/xmp.js';
 import { developToLut } from './core/develop.js';
 import { putPreset, listPresets, deletePreset } from './store.js';
 import { developImageData } from './core/develop-raw.js';
-import { $, toast } from './ui.js';
+import { $, toast, ask } from './ui.js';
 
 export let presets = [];
 let selected = '';
@@ -47,7 +47,7 @@ function card(p) {
     mv.className = 'pmove'; mv.title = 'Pindah ke folder'; mv.setAttribute('aria-label', `Folder untuk ${p.name}`);
     mv.append(...folders().filter(f => f !== 'FotoLab').map(f => new Option(f, f)), new Option('+ Folder baru…', '__new'));
     mv.value = folderOf(p);
-    mv.onchange = () => { if (mv.value === '__new') { const n = prompt('Nama folder baru:')?.trim(); if (n) { addFolder(n); movePreset(p.id, n); } else mv.value = folderOf(p); } else movePreset(p.id, mv.value); };
+    mv.onchange = async () => { if (mv.value === '__new') { const n = (await ask('Nama folder baru:'))?.trim(); if (n) { addFolder(n); movePreset(p.id, n); } else mv.value = folderOf(p); } else movePreset(p.id, mv.value); };
     wrap.append(mv);
   }
   if (p.id && p.kind !== 'studio') {
@@ -87,7 +87,7 @@ async function removeFolder(name) {
   renderCards();
 }
 async function renameFolder(name) {
-  const to = prompt('Nama baru folder:', name)?.trim(); if (!to || to === name || folders().includes(to)) return;
+  const to = (await ask('Nama baru folder:', name))?.trim(); if (!to || to === name || folders().includes(to)) return;
   for (const p of presets.filter(x => folderOf(x) === name)) { p.folder = to; await putPreset(p); }
   localStorage.setItem(FKEY, JSON.stringify(own().map(f => (f === name ? to : f))));
   if (importTo === name) importTo = to;
@@ -161,8 +161,8 @@ export async function importPresetFiles(files) {
 }
 
 // Preset of your own: chosen setting groups of one photo (see core/sync.js).
-export async function saveUserPreset(name, snippet) {
-  const preset = { id: crypto.randomUUID(), name, kind: 'user', snippet, lut: null, unsupported: [], folder: 'Preset saya' };
+export async function saveUserPreset(name, snippet, folder = 'Preset saya') {
+  const preset = { id: crypto.randomUUID(), name, kind: 'user', snippet, lut: null, unsupported: [], folder };
   await putPreset(preset);
   await refreshPresets();
   return preset;

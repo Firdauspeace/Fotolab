@@ -47,5 +47,5 @@ export async function loadSource(rec, maxSide = 0) {
     const fullW = rec.w || lin.w;
     return { bitmap: await developBitmap(lin, rec.recipe?.develop, maxSide, fullW), developed: true, fromOriginal: true };
   }
-  return { bitmap: await decode(rec.blob), developed: false, fromOriginal: false };
+  return { bitmap: await decode(rec.original ?? rec.blob), developed: false, fromOriginal: !!rec.original };
 }
