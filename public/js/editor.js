@@ -13,7 +13,7 @@ import { decode, renderRecipe, orientImage } from './render-browser.js';
 import { loadSource } from './raw-source.js';
 import { maskBounds, cropBox } from './core/fillgeo.js';
 import { detectFaces } from './faces.js';
-import { setRecipe, photos, libraryOrder, setPick, setRating } from './library.js';
+import { setRecipe, photos, libraryOrder, navOrder, setPick, setRating } from './library.js';
 import { $, toast } from './ui.js';
 import { presets } from './presets-ui.js';
 import { History } from './core/history.js';
@@ -502,7 +502,7 @@ function onKey(e) {
   if (mod || e.altKey) return;
   if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { // next / previous photo, also while a slider has focus
     e.preventDefault(); if (e.repeat) return;
-    const ids = libraryOrder(), i = ids.indexOf(st.id), to = ids[i + (e.key === 'ArrowRight' ? 1 : -1)];
+    const ids = navOrder(st.id), i = ids.indexOf(st.id), to = ids[i + (e.key === 'ArrowRight' ? 1 : -1)];
     if (to) changePhoto(to); return;
   }
   if (e.key === 'Escape') return close();

@@ -1,4 +1,4 @@
-import { putPhoto, listPhotos, getPhoto, deletePhoto } from './store.js';
+import { putPhoto, listPhotos, getPhoto, deletePhoto, getKv, setKv, DB } from './store.js';
 import { defaultRecipe } from './core/render.js';
 import { renderRecipe } from './render-browser.js';
 import { $, toast, progress, pool, startJob, endJob } from './ui.js';
@@ -11,9 +11,9 @@ import { chooseImports, isRaw, rawErrorText } from './core/rawfiles.js';
 import { developRaw } from './raw.js';
 
 export const photos = new Map(); // id -> {id, name, recipe, thumb, time, aspect, lastModified, added}
-const meta = p => ({ id: p.id, name: p.name, recipe: p.recipe, thumb: p.thumb, time: p.time, aspect: p.aspect, faces: p.faces, pick: p.pick, facesOrient: p.facesOrient, rating: p.rating, protect: p.protect, cull: p.cull, lastModified: p.lastModified, added: p.added, raw: p.raw, linked: p.linked, meta: p.meta, source: p.source, w: p.w, h: p.h });
+const meta = p => ({ id: p.id, name: p.name, recipe: p.recipe, thumb: p.thumb, time: p.time, aspect: p.aspect, faces: p.faces, pick: p.pick, facesOrient: p.facesOrient, rating: p.rating, protect: p.protect, cull: p.cull, lastModified: p.lastModified, added: p.added, folder: p.folder, raw: p.raw, linked: p.linked, meta: p.meta, source: p.source, w: p.w, h: p.h });
 // the owner's marks, kept in memory: written with every save so two quick saves never undo each other
-const marks = (full, p) => Object.assign(full, { pick: p.pick, rating: p.rating, protect: p.protect, cull: p.cull });
+const marks = (full, p) => Object.assign(full, { pick: p.pick, rating: p.rating, protect: p.protect, cull: p.cull, folder: p.folder });
 export const selected = new Set();
 let order = [], anchor = null;
 const THUMB = 480;
@@ -24,9 +24,10 @@ export function onSelectionChange() {
   $('#btn-apply-sel').textContent = n ? `Apply ke ${n} dipilih` : 'Apply ke gambar dipilih';
   $('#btn-apply-all').textContent = `Apply ke semua (${visibleIds().length})`;
   $('#lib-delete').disabled = n === 0;
+  if ($('#lib-move')) $('#lib-move').disabled = n === 0;
   $('#lib-delete').textContent = n ? `Padam (${n})` : 'Padam';
   $('#lib-reset').textContent = n ? `Set semula edit (${n})` : 'Set semula edit';
-  $('#btn-export span').textContent = `Eksport ${n || keptIds().length} gambar`;
+  $('#btn-export span').textContent = `Eksport ${n || (currentFolder() ? visibleIds().filter(id => photos.get(id)?.pick !== 'reject').length : keptIds().length)} gambar`;
   for (const el of $('#grid').children) {
     el.classList.toggle('sel', selected.has(el.dataset.id));
     el.classList.toggle('rejected', photos.get(el.dataset.id)?.pick === 'reject');
@@ -214,7 +215,88 @@ const FILTER_KEY = 'fotolab.filter';
 let filter = ['all', 'edited', 'unedited'].includes(localStorage.getItem(FILTER_KEY)) ? localStorage.getItem(FILTER_KEY) : 'all';
 let beforeMode = false;
 let query = '';
-const shows = p => (filter === 'all' || (filter === 'edited') === isEdited(p.recipe)) && matchesSearch(p, query);
+const shows = p => inFolder(p) && (filter === 'all' || (filter === 'edited') === isEdited(p.recipe)) && matchesSearch(p, query);
+
+// ---- photo folders (in the catalog): All / a folder / photos in no folder ----
+const NONE = '__none', FKEY = () => 'fotolab.folderNow:' + DB;
+let pfolders = [], folderNow = localStorage.getItem(FKEY()) || null;
+const inFolder = p => folderNow == null || (folderNow === NONE ? !p.folder : p.folder === folderNow);
+export const photoFolders = () => [...pfolders];
+export const currentFolder = () => (folderNow && folderNow !== NONE ? folderNow : null);
+const saveFolders = () => setKv('photoFolders', pfolders);
+export async function addPhotoFolder(name) {
+  name = String(name || '').trim(); if (!name) return null;
+  if (!pfolders.includes(name)) { pfolders.push(name); await saveFolders(); }
+  renderFolders(); return name;
+}
+export async function openFolder(name) {
+  folderNow = name || null; if (folderNow) localStorage.setItem(FKEY(), folderNow); else localStorage.removeItem(FKEY());
+  selected.clear(); renderFolders(); applyFilter(); onSelectionChange();
+}
+export async function setFolder(ids, name) {
+  for (const id of ids) {
+    const p = photos.get(id); if (!p) continue;
+    p.folder = name || undefined;
+    const full = await getPhoto(id); marks(full, p); await putPhoto(full);
+  }
+  renderFolders(); applyFilter(); onSelectionChange();
+}
+export async function renameFolder(from, to) {
+  to = String(to || '').trim(); if (!to || to === from) return;
+  if (pfolders.includes(to)) return toast(`Folder "${to}" dah ada.`, { error: true });
+  pfolders = pfolders.map(f => (f === from ? to : f)); await saveFolders();
+  const wasOpen = folderNow === from;
+  if (wasOpen) { folderNow = to; localStorage.setItem(FKEY(), to); }
+  await setFolder([...photos.values()].filter(p => p.folder === from).map(p => p.id), to);
+}
+export async function removeFolder(name) {
+  pfolders = pfolders.filter(f => f !== name); await saveFolders();
+  await setFolder([...photos.values()].filter(p => p.folder === name).map(p => p.id), null);
+  if (folderNow === name) await openFolder(null);
+}
+export function renderFolders() {
+  const bar = $('#folder-bar'); if (!bar) return;
+  const all = [...photos.values()], n = f => all.filter(p => p.folder === f).length, loose = all.filter(p => !p.folder).length;
+  if (folderNow && folderNow !== NONE && !pfolders.includes(folderNow)) folderNow = null;
+  const chip = (id, label, count, own) => `<span class="fchip${(folderNow ?? '') === id ? ' on' : ''}" data-folder="${id}"><button class="fopen">${label} <b>${count}</b></button>${own ? '<button class="fren" title="Tukar nama folder">✎</button><button class="fdel" title="Buang folder (gambar tak dipadam)">✕</button>' : ''}</span>`;
+  const esc = t => t.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+  bar.innerHTML = `<span class="fb-label">Folder</span>${chip('', 'Semua gambar', all.length)}${pfolders.map(f => chip(esc(f), `📁 ${esc(f)}`, n(f), true)).join('')}${pfolders.length && loose ? chip(NONE, 'Tanpa folder', loose) : ''}<button id="folder-add" class="outline fadd">+ Folder</button>`;
+  const head = document.querySelector('#library .lib-head h1');
+  if (head) head.textContent = folderNow === NONE ? 'Tanpa folder' : folderNow || 'Semua gambar';
+  const mv = $('#lib-move');
+  if (mv) mv.replaceChildren(new Option('Pindah ke folder…', ''), ...pfolders.map(f => new Option(`📁 ${f}`, f)), new Option('+ Folder baru…', '__new'), new Option('Keluarkan dari folder', NONE));
+}
+function wireFolders() {
+  const bar = $('#folder-bar'); if (!bar) return;
+  bar.onclick = async e => {
+    if (e.target.closest('#folder-add')) { const { ask } = await import('./ui.js'); const n = await ask('Nama folder baru (contoh: Akad, Sanding, Persandingan):'); const f = await addPhotoFolder(n); if (f) { await setFolder([...selected], f); await openFolder(f); } return; }
+    const c = e.target.closest('.fchip'); if (!c) return;
+    const name = c.dataset.folder;
+    if (e.target.closest('.fren')) { const { ask } = await import('./ui.js'); return renameFolder(name, await ask('Nama baru folder:', name)); }
+    if (e.target.closest('.fdel')) { if (confirm(`Buang folder "${name}"? Gambar di dalamnya tak dipadam, cuma keluar dari folder.`)) await removeFolder(name); return; }
+    openFolder(name || null);
+  };
+  // drag photos onto a folder to move them
+  bar.ondragover = e => { const c = e.target.closest('.fchip'); if (c && e.dataTransfer.types.includes('text/x-fotolab-photos')) { e.preventDefault(); c.classList.add('drop'); } };
+  bar.ondragleave = e => e.target.closest('.fchip')?.classList.remove('drop');
+  bar.ondrop = async e => {
+    const c = e.target.closest('.fchip'); if (!c) return;
+    e.preventDefault(); e.stopPropagation(); c.classList.remove('drop');
+    const ids = JSON.parse(e.dataTransfer.getData('text/x-fotolab-photos') || '[]'), f = c.dataset.folder;
+    await setFolder(ids, f === NONE || !f ? null : f);
+    toast(`${ids.length} gambar dipindah ke ${f && f !== NONE ? `folder ${f}` : 'Tanpa folder'}.`);
+  };
+  const mv = $('#lib-move');
+  if (mv) mv.onchange = async () => {
+    const v = mv.value, ids = [...selected]; mv.value = ''; if (!v || !ids.length) return;
+    let f = v;
+    if (v === '__new') { const { ask } = await import('./ui.js'); f = await addPhotoFolder(await ask('Nama folder baru:')); if (!f) return; }
+    await setFolder(ids, f === NONE ? null : f);
+    toast(`${ids.length} gambar dipindah ke ${f === NONE ? 'Tanpa folder' : `folder ${f}`}.`);
+  };
+}
+// the order the editor's filmstrip and arrow keys follow: what the grid shows (this folder), or everything
+export const navOrder = id => { const v = visibleIds(); return v.includes(id) ? v : [...order]; };
 export const visibleIds = () => order.filter(id => photos.has(id) && shows(photos.get(id)));
 export function applyFilter(f = filter) {
   filter = f; localStorage.setItem(FILTER_KEY, f);
@@ -278,6 +360,8 @@ function addTile(p) {
   el.innerHTML = `<span class="badge" hidden></span><span class="tags" hidden></span><span class="name"></span><i class="edit-dot" title="Dah edit"></i><button class="view-btn" title="Lihat besar (Space)" aria-label="Lihat besar">${icon('eye')}</button>`;
   el.querySelector('.name').textContent = p.name;
   el.title = p.name;
+  el.draggable = true; // onto a folder above the grid
+  el.ondragstart = e => { const ids = selected.has(p.id) ? [...selected] : [p.id]; e.dataTransfer.setData('text/x-fotolab-photos', JSON.stringify(ids)); e.dataTransfer.effectAllowed = 'move'; };
   $('#grid').append(el);
   order.push(p.id);
   tileTags(p.id);
@@ -305,6 +389,9 @@ export async function loadLibrary() {
     photos.set(p.id, meta(p));
     addTile(p);
   }
+  pfolders = (await getKv('photoFolders').catch(() => null)) || [];
+  for (const p of photos.values()) if (p.folder && !pfolders.includes(p.folder)) pfolders.push(p.folder);
+  renderFolders(); wireFolders();
   applySort();
   applyFilter();
   updateCount();
@@ -319,7 +406,9 @@ function sourceOf(f) {
   return { path, folder: folder || null };
 }
 
-export async function importFiles(files) {
+export async function importFiles(files, { folder } = {}) {
+  const into = folder !== undefined ? folder : currentFolder();
+  if (into) await addPhotoFolder(into);
   const { files: ok, pairs, skipped } = chooseImports(files);
   const notes = [skipped && `${skipped} fail bukan gambar dilangkau`, pairs && `${pairs} JPEG kamera dilangkau sebab RAW yang sama ada`].filter(Boolean);
   if (notes.length) toast(notes.join('. ') + '.');
@@ -341,7 +430,7 @@ export async function importFiles(files) {
       const t = await makeThumb(blob);
       const hd = dev ? null : await head(f), info = dev ? dev.meta : readExif(hd), sz = dev ? { w: dev.w, h: dev.h } : imageSize(hd);
       const rec = { id: crypto.randomUUID(), name: f.name, blob, raw: !!dev, thumb: t.blob, aspect: t.aspect, time: info?.time ?? null,
-        meta: info, source: src, linked: linked || undefined, original, proxy: blob.scaled ? pct : undefined, w: sz?.w, h: sz?.h, lastModified: f.lastModified, recipe: defaultRecipe(), added: Date.now() + done };
+        meta: info, source: src, linked: linked || undefined, original, folder: into || undefined, proxy: blob.scaled ? pct : undefined, w: sz?.w, h: sz?.h, lastModified: f.lastModified, recipe: defaultRecipe(), added: Date.now() + done };
       if (job.cancelled) return;
       await putPhoto(rec);
       photos.set(rec.id, meta(rec));
@@ -358,7 +447,7 @@ export async function importFiles(files) {
   if (errors.length) toast(errors.length === 1 ? errors[0] : `${errors.length} fail gagal dibuka. ${errors[0]}`, { error: true, ms: 8000 });
   applySort();
   applyFilter();
-  updateCount();
+  updateCount(); renderFolders();
 }
 
 export async function setRecipe(id, recipe) {
@@ -401,7 +490,7 @@ export async function removeSelected() {
     $('#grid').querySelector(`[data-id="${id}"]`)?.remove();
   }
   order = order.filter(id => photos.has(id));
-  selected.clear(); applySort(); applyFilter(); updateCount();
+  selected.clear(); applySort(); applyFilter(); updateCount(); renderFolders();
 }
 
 // Collect files from a drop (supports folders).

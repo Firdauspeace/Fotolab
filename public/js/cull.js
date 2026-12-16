@@ -87,22 +87,28 @@ function counts() {
 }
 
 // ---- big photo (original decoded at screen size, thumbnail first) ----
-const big = new Map(); // id -> Promise<ImageBitmap>, a few around the current one
+const big = new Map(); // id -> {w, h, p: Promise<ImageBitmap>}, a few around the current one
+// Decoded for this screen size. A copy made for a smaller space (the view not laid out yet, a smaller window)
+// is made again, so the big photo is never a blown-up small one.
 function bigImage(id, w, h) {
-  if (!big.has(id)) {
-    big.set(id, (async () => {
-      const blob = (await getPhoto(id))?.blob;
+  w = Math.max(w, 800); h = Math.max(h, 600);
+  const have = big.get(id);
+  if (!have || have.w < w * 0.95 || have.h < h * 0.95) {
+    have?.p.then(b => b?.close());
+    big.set(id, { w, h, p: (async () => {
+      const rec = await getPhoto(id), blob = rec?.blob;
       const probe = await createImageBitmap(blob, { imageOrientation: 'from-image' });
       const s = Math.min(1, w / probe.width, h / probe.height);
       if (s >= 1) return probe;
+      const rw = Math.round(probe.width * s), rh = Math.round(probe.height * s);
       probe.close();
-      return createImageBitmap(blob, { imageOrientation: 'from-image', resizeWidth: Math.round(probe.width * s), resizeHeight: Math.round(probe.height * s), resizeQuality: 'high' });
-    })().catch(() => null));
+      return createImageBitmap(blob, { imageOrientation: 'from-image', resizeWidth: rw, resizeHeight: rh, resizeQuality: 'high' });
+    })().catch(e => { console.warn('cull big', id, e); big.delete(id); return null; }) });
   }
-  return big.get(id);
+  return big.get(id).p;
 }
 function trimBig(keep) {
-  for (const [id, p] of big) if (!keep.includes(id)) { big.delete(id); p.then(b => b?.close()); }
+  for (const [id, x] of big) if (!keep.includes(id)) { big.delete(id); x.p.then(b => b?.close()); }
 }
 
 let paintToken = 0;
@@ -115,6 +121,7 @@ async function paint(id) {
     cv.width = Math.round(img.width * s); cv.height = Math.round(img.height * s);
     cv.style.width = `${cv.width / dpr}px`; cv.style.height = `${cv.height / dpr}px`;
     cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
+    cv.dataset.from = img.width; // how big the decoded picture was (never smaller than what is shown, once loaded)
   };
   const thumb = await createImageBitmap(p.thumb);
   show(thumb); thumb.close();

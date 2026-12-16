@@ -32,6 +32,7 @@
 
   <div id="view-photos" class="view">
     <main id="library">
+      <div id="folder-bar" class="folder-bar"></div>
       <div class="lib-head">
         <h1>Semua gambar</h1>
         <span id="status-count" class="dim">0 gambar</span>
@@ -44,6 +45,7 @@
         <input id="lib-search" class="lib-search" type="search" placeholder="Cari nama atau tarikh (cth: IMG_12, 12 Dis)" aria-label="Cari gambar ikut nama atau tarikh">
         <div class="lib-tools">
           <button id="lib-reset" class="outline" title="Buang semua edit: gambar kembali asal (yang dipilih, atau semua yang ditunjuk)">Set semula edit</button>
+          <select id="lib-move" class="lib-move" title="Pindah gambar yang dipilih ke folder (atau seret gambar ke folder di atas)" disabled><option>Pindah ke folder…</option></select>
           <button id="lib-delete" class="danger" title="Padam gambar yang dipilih dari senarai (Delete). Fail asal tak disentuh." disabled>Padam</button>
           <span class="lib-zoom" title="Saiz gambar (Ctrl + scroll)"><button id="lib-zoom-out" class="outline" aria-label="Kecilkan">−</button><input id="lib-zoom" type="range" min="120" max="480" step="20" aria-label="Saiz gambar"><button id="lib-zoom-in" class="outline" aria-label="Besarkan">+</button></span>
         </div>

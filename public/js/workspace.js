@@ -1,6 +1,6 @@
 import { icon } from './icons.js';
 import { $, toast } from './ui.js';
-import { libraryOrder, photos, setRecipe, setPick } from './library.js';
+import { libraryOrder, navOrder, photos, setRecipe, setPick } from './library.js';
 import { presets, importPresetFiles, previewPreset } from './presets-ui.js';
 
 const tools = {
@@ -51,7 +51,7 @@ function renderLooks(s, applySnippet) {
 }
 
 export function workspace(s, draw, save, changePhoto, applySnippet) {
-  const ids = libraryOrder(), i = ids.indexOf(s.id);
+  const ids = navOrder(s.id), i = ids.indexOf(s.id);
   $('#dimensions').textContent = s.sizeText?.(s) || s.full.width + ' × ' + s.full.height + ' px';
   $('#position').textContent = (i+1) + ' / ' + ids.length;
   s.urls=[];

@@ -66,6 +66,8 @@ function tiff(ifd0, exif) {
 
 export function buildExif(m, dpi) {
   const ifd0 = [[0x0112, 3, 1], [0x011a, 5, [Math.round(dpi), 1]], [0x011b, 5, [Math.round(dpi), 1]], [0x0128, 3, 2], [0x0131, 2, 'FotoLab']];
+  if (m.artist) ifd0.push([0x013b, 2, m.artist]);
+  if (m.copyright) ifd0.push([0x8298, 2, m.copyright]);
   if (m.make) ifd0.push([0x010f, 2, m.make]);
   if (m.model) ifd0.push([0x0110, 2, m.model]);
   const ex = [];

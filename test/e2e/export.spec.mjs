@@ -72,7 +72,8 @@ export default async function ({ page, base, fx }) {
   await page.check('input[name="ex-n"][value="seq"]');
   await page.fill('#ex-prefix', 'Majlis A');
   assert.equal(await page.locator('#ex-name-eg').textContent(), 'Majlis A_001.jpg');
-  await page.check('#ex-exif');
+  await page.selectOption('#ex-meta', 'all');
+  await page.fill('#ex-copy', '© 2026 Studio Ujian');
   await page.setInputFiles('#ex-wm-file', { name: 'logo.png', mimeType: 'image/png', buffer: readFileSync(fx('magenta.png')) });
   await page.locator('#ex-wm-box:not([hidden])').waitFor();
   await page.selectOption('#ex-wm-corner', 'tl');
@@ -116,4 +117,42 @@ export default async function ({ page, base, fx }) {
   assert.equal(m.model, 'NIKON Z 6_2');
   assert.equal(m.lens, 'NIKKOR Z 85mm f/1.8 S');
   assert.equal(m.iso, 800);
+
+  // Lightroom-style file settings: TIFF in Adobe RGB, PNG, short edge, sharpening, own export preset
+  for (const [fmt, ext, magic] of [['tiff', 'tif', [0x49, 0x49, 42, 0]], ['png', 'png', [137, 80, 78, 71]]]) {
+    downloads.length = 0;
+    await page.click('#btn-export'); await page.locator('#export[open]').waitFor();
+    await page.selectOption('#ex-format', fmt);
+    assert.equal(await page.locator('#ex-q-row').isHidden(), true, 'no JPEG quality for ' + fmt);
+    if (fmt === 'tiff') await page.selectOption('#ex-colour', 'adobe');
+    await page.selectOption('#ex-size', 'short'); await page.fill('#ex-short', '60');
+    await page.uncheck('#ex-noenlarge'); // this photo is smaller: let it grow
+    await page.selectOption('#ex-sharpen', 'screen');
+    if (fmt === 'png') {
+      await page.click('#ex-preset-add');
+      await page.fill('.ask-dlg .ask-in', 'PNG kecil'); await page.click('.ask-dlg button[value="ok"]');
+      await page.locator('#ex-mine [data-mine]', { hasText: 'PNG kecil' }).waitFor();
+    }
+    assert.match(await page.locator('#ex-name-eg').textContent(), new RegExp(`\\.${ext}$`));
+    await page.click('#ex-go');
+    await Promise.all([page.waitForEvent('download', { timeout: 60_000 }), page.locator('#ex-all').click()]);
+    await page.waitForTimeout(300);
+    const f = readFileSync(await downloads[0].path());
+    assert.deepEqual([...f.slice(0, 4)], magic, fmt);
+    assert.match(downloads[0].suggestedFilename(), new RegExp(`\\.${ext}$`));
+    if (fmt === 'tiff') {
+      const dv = new DataView(f.buffer, f.byteOffset), ifd = dv.getUint32(4, true), n = dv.getUint16(ifd, true), tags = {};
+      for (let i = 0; i < n; i++) { const q = ifd + 2 + i * 12; tags[dv.getUint16(q, true)] = dv.getUint32(q + 8, true); }
+      assert.equal(Math.min(tags[256], tags[257]), 60, 'short edge');
+      assert.ok(tags[34675], 'colour profile inside');
+      assert.ok(tags[33432], 'copyright inside');
+    }
+  }
+  // the own preset comes back next time
+  await page.click('#btn-export'); await page.locator('#export[open]').waitFor();
+  await page.selectOption('#ex-format', 'jpeg');
+  await page.click('#ex-mine [data-mine]');
+  assert.equal(await page.locator('#ex-format').inputValue(), 'png');
+  assert.equal(await page.locator('#ex-short').inputValue(), '60');
+  await page.click('#ex-cancel');
 }

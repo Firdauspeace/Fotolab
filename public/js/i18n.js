@@ -14,6 +14,7 @@ const PATS = Object.entries(EN).filter(([k, v]) => v != null && /\{\d+\}/.test(k
 
 // "{1} Simpan" (an icon, then the word): the word alone on screen is the same text
 for (const [k, v] of Object.entries(EN)) { const m = /^\{\d+\} (.+)$/.exec(k), n = v && /^\{\d+\} (.+)$/.exec(v); if (m && n && !/\{\d+\}/.test(m[1]) && !(m[1] in EN)) EN[m[1]] = n[1]; }
+const DATE = /^(Ahad|Isnin|Selasa|Rabu|Khamis|Jumaat|Sabtu), (\d+) (Jan|Feb|Mac|Apr|Mei|Jun|Jul|Ogo|Sep|Okt|Nov|Dis) (\d{4})/;
 const cache = new Map();
 // translate one piece of text (English mode only); unknown text comes back as it was
 export function t(s) {
@@ -28,6 +29,8 @@ export function t(s) {
       r = p.v.replace(/\{(\d+)\}/g, (_, n) => vals[n] ?? ''); break;
     }
   }
+  // dates shown as "Sabtu, 28 Nov 2026 · 12:26": day and month names
+  if (r == null && DATE.test(core)) r = core.replace(DATE, (m, d, n, mo, y) => `${EN[d] || d}, ${n} ${EN[mo] || mo} ${y}`);
   const out = r == null ? s : lead + r + tail;
   if (cache.size < 20000) cache.set(s, out);
   return out;

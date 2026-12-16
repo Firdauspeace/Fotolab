@@ -32,15 +32,26 @@ $('#file-input').onchange = async e => {
   if (files.length && !$('#editor').hidden) await showView('photos');
   if ($('#editor').hidden) await lib.importFiles(files);
 };
-$('#folder-input').onchange = $('#file-input').onchange;
+// a whole folder from the computer: its photos go into a FotoLab folder of the same name (unless one is open)
+async function importFolder(files, name) {
+  if (!files.length) return;
+  if (!$('#editor').hidden) await showView('photos');
+  if (!$('#editor').hidden) return;
+  const into = lib.currentFolder() || (name ? await lib.addPhotoFolder(name) : null);
+  await lib.importFiles(files, { folder: into });
+  if (into) await lib.openFolder(into);
+}
+$('#folder-input').onchange = async e => {
+  const files = [...e.target.files]; e.target.value = '';
+  await importFolder(files, files[0]?.webkitRelativePath?.split('/')[0] || null);
+};
 $('#btn-open').onclick = async () => {
   // desktop app: a folder input gives File objects whose disk paths are known (RAW is re-read from there)
   if (window.fotolabDesktop) return $('#folder-input').click();
   if (!window.showDirectoryPicker) return $('#file-input').click();
   try {
-    const files = await lib.filesFromDirectory(await window.showDirectoryPicker({ id: 'fotolab-open' }));
-    if (!$('#editor').hidden) await showView('photos');
-    if ($('#editor').hidden) await lib.importFiles(files);
+    const dir = await window.showDirectoryPicker({ id: 'fotolab-open' });
+    await importFolder(await lib.filesFromDirectory(dir), dir.name);
   }
   catch (e) { if (e.name !== 'AbortError') toast(e.message, { error: true }); }
 };
@@ -133,16 +144,18 @@ document.addEventListener('paste', e => {
 
 // drag & drop
 let depth = 0;
-addEventListener('dragenter', e => { e.preventDefault(); depth++; $('#drop').hidden = false; });
+addEventListener('dragenter', e => { e.preventDefault(); if (!e.dataTransfer?.types.includes('Files')) return; depth++; $('#drop').hidden = false; }); // photos dragged inside the app (to a folder) are not an import
 addEventListener('dragleave', () => { if (--depth <= 0) { depth = 0; $('#drop').hidden = true; } });
 addEventListener('dragover', e => e.preventDefault());
 addEventListener('drop', async e => {
   e.preventDefault(); depth = 0; $('#drop').hidden = true;
+  if (!e.dataTransfer?.types.includes('Files')) return;
+  const dirName = [...e.dataTransfer.items].map(i => i.webkitGetAsEntry?.()).find(x => x?.isDirectory)?.name || null;
   const files = await lib.filesFromDrop(e.dataTransfer);
   const presetsIn = files.filter(f => /\.(xmp|cube)$/i.test(f.name));
   if (presetsIn.length) await importPresetFiles(presetsIn);
   const rest = files.filter(f => !presetsIn.includes(f));
-  if (rest.length) await lib.importFiles(rest);
+  if (rest.length) { if (dirName) await importFolder(rest, dirName); else await lib.importFiles(rest); }
 });
 
 // New version (installed desktop app only): a notice card that stays until it is answered, and a dot on the gear.
