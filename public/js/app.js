@@ -73,9 +73,9 @@ $('#btn-export').onclick = async () => {
   if (!lib.photos.size) return toast('Tiada gambar untuk export.');
   (await import('./export-ui.js')).openExport({ current: $('#editor').dataset.photo || null });
 };
-$('#btn-settings').onclick = () => openSettings('keys');
+$('#btn-settings').onclick = () => openSettings($('#btn-settings').classList.contains('has-update') ? 'about' : 'keys');
 $('#catalog-name').onclick = () => openSettings('catalog');
-$('#btn-about').onclick = () => openSettings('about');
+// with a new version waiting, the gear opens Tentang (where the update button is)
 
 // Gambar / Album views
 async function showView(v) {
@@ -143,17 +143,41 @@ addEventListener('drop', async e => {
   if (rest.length) await lib.importFiles(rest);
 });
 
-// tell once when a new version has been downloaded (installed desktop app only)
-let updTold = false;
+// New version (installed desktop app only): a notice card that stays until it is answered, and a dot on the gear.
+const UPD_LATER = 'fotolab.updateLater';
+function updateCard(st) {
+  let card = $('#update-card');
+  const later = sessionStorage.getItem(UPD_LATER) === st.available;
+  if (!['downloading', 'ready'].includes(st.status) || later) { card?.remove(); return; }
+  if (!card) {
+    card = document.createElement('div'); card.id = 'update-card'; card.className = 'update-card'; card.setAttribute('role', 'status');
+    card.innerHTML = `<div class="uc-icon" aria-hidden="true">↑</div><div class="uc-body"><b class="uc-title"></b><p class="uc-text"></p><div class="uc-bar"><i></i></div><div class="uc-btns"><button class="primary uc-go">Update sekarang</button><button class="outline uc-later">Nanti</button></div></div><button class="uc-x" aria-label="Tutup">✕</button>`;
+    document.body.append(card);
+    const later = () => { sessionStorage.setItem(UPD_LATER, card.dataset.v); card.remove(); };
+    card.querySelector('.uc-later').onclick = later; card.querySelector('.uc-x').onclick = later;
+    card.querySelector('.uc-go').onclick = async () => {
+      card.querySelector('.uc-go').disabled = true; card.querySelector('.uc-text').textContent = 'App akan tutup dan buka semula dengan versi baru…';
+      await fetch('/api/update', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ install: true }) }).catch(() => {});
+    };
+  }
+  const ready = st.status === 'ready';
+  card.dataset.v = st.available;
+  card.classList.toggle('ready', ready);
+  card.querySelector('.uc-title').textContent = ready ? `Update kecil sedia: versi ${st.available}` : `Update baru: versi ${st.available}`;
+  card.querySelector('.uc-text').textContent = ready ? `Anda guna versi ${st.version}. Gambar, edit dan album kekal. Ambil masa beberapa saat.` : `Sedang dimuat turun di belakang (${st.percent || 0}%). Anda boleh terus bekerja.`;
+  card.querySelector('.uc-bar').hidden = ready; card.querySelector('.uc-bar i').style.width = (st.percent || 0) + '%';
+  card.querySelector('.uc-btns').hidden = !ready;
+}
 async function watchUpdate() {
+  let st;
   try {
     const r = await fetch('/api/update');
     if (!r.ok) return; // browser mode / portable: nothing to watch
-    const st = await r.json();
-    if (!st.supported) return;
-    $('#btn-about').classList.toggle('has-update', st.status === 'ready');
-    if (st.status === 'ready' && !updTold) { updTold = true; toast(`Versi ${st.available} sedia. Klik logo FotoLab di atas kiri untuk update.`); }
+    st = await r.json();
   } catch { return; }
-  setTimeout(watchUpdate, 60_000);
+  if (!st.supported) return;
+  $('#btn-settings').classList.toggle('has-update', st.status === 'ready');
+  updateCard(st);
+  setTimeout(watchUpdate, st.status === 'downloading' ? 3_000 : 60_000);
 }
-setTimeout(watchUpdate, 15_000);
+setTimeout(watchUpdate, 10_000);

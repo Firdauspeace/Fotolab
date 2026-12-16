@@ -549,3 +549,24 @@ button.rail-brand:hover { filter: brightness(1.15); }
 .obj-list { display: flex; flex-wrap: wrap; gap: 5px; margin: 4px 0 8px; }
 .obj-list button { min-height: 28px; padding: 0 10px; font-size: 12px; }
 .obj-list button.on { border-color: var(--blue); color: var(--blue); background: var(--blue-soft); }
+
+/* Tetapan at the top left: blue, easy to see; red dot when a new version is waiting */
+.app-rail button.rail-settings { color: #fff; background: linear-gradient(160deg, var(--blue), #1d4ed8); box-shadow: 0 4px 16px #2563eb55; margin-bottom: 12px; }
+.app-rail button.rail-settings svg { color: #fff; }
+.app-rail button.rail-settings:hover { background: linear-gradient(160deg, #3b82f6, #2563eb); color: #fff; filter: none; }
+.app-rail button.rail-settings.has-update::after { content: ""; position: absolute; right: 2px; top: 2px; width: 13px; height: 13px; border-radius: 50%; background: var(--red); box-shadow: 0 0 0 3px var(--bg), 0 0 10px var(--red); }
+/* update notice: stays until Update sekarang / Nanti */
+.update-card { position: fixed; left: 100px; bottom: 18px; z-index: 60; width: 340px; display: flex; gap: 12px; padding: 14px 14px 14px 16px; background: var(--panel); border: 1px solid var(--line2); border-left: 4px solid var(--blue); border-radius: 12px; box-shadow: 0 12px 40px #000a; animation: uc-in .25s ease-out; }
+.update-card.ready { border-left-color: var(--red); }
+@keyframes uc-in { from { transform: translateY(12px); opacity: 0; } }
+.uc-icon { width: 32px; height: 32px; flex: none; border-radius: 50%; display: grid; place-items: center; background: var(--blue-soft); color: var(--blue); font-weight: 700; }
+.update-card.ready .uc-icon { background: #e5484d22; color: var(--red); }
+.uc-body { flex: 1; min-width: 0; }
+.uc-title { display: block; font-size: 14px; }
+.uc-text { margin: 4px 0 0; font-size: 12.5px; color: var(--dim); line-height: 1.45; }
+.uc-bar { height: 4px; border-radius: 4px; background: var(--card); margin-top: 8px; overflow: hidden; }
+.uc-bar i { display: block; height: 100%; background: var(--blue); transition: width .4s; }
+.uc-btns { display: flex; gap: 8px; margin-top: 10px; }
+.uc-btns button { min-height: 32px; padding: 0 14px; font-size: 12.5px; }
+.uc-x { align-self: flex-start; background: none; border: 0; color: var(--dim); min-height: 0; padding: 2px 4px; }
+.app-rail button.rail-settings span { color: #fff; font-weight: 600; }

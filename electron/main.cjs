@@ -32,6 +32,8 @@ function startupError(error) {
 }
 
 let win;
+// Windows shows notifications only for an app id that matches the installed shortcut
+if (process.platform === 'win32') app.setAppUserModelId('local.fotolab.app');
 app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
 
 app.whenReady().then(async () => {
@@ -39,7 +41,7 @@ app.whenReady().then(async () => {
   // packaged: model bundled in resources/models; dev: repo models/; otherwise downloaded once into userData
   const bundled = app.isPackaged ? path.join(process.resourcesPath, 'models') : path.join(__dirname, '..', 'models');
   const modelsDir = fs.existsSync(path.join(bundled, 'face_landmarker.task')) ? bundled : path.join(app.getPath('userData'), 'models');
-  const updater = createUpdater();
+  const updater = createUpdater({ onReadyClick: () => { if (win) { if (win.isMinimized()) win.restore(); win.show(); win.focus(); } } });
   const server = createServer({ env: process.env, settingsPath: path.join(app.getPath('userData'), 'settings.json'), modelsDir, routes: updater.routes });
   await new Promise((resolve, reject) => {
     server.once('error', reject);
