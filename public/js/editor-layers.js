@@ -6,6 +6,7 @@ import { injectFontPreviews, fontPickerHtml, wireFontCats } from './font-load.js
 import { cloudMask } from './cloud-mask.js';
 import { personMask, magicMask } from './segment.js';
 import { detectBoxes } from './detect.js';
+import { brushAt, hideBrush, flashBrush } from './brush-cursor.js';
 import { photos, selected, keptIds, setRecipe } from './library.js';
 import { $, toast } from './ui.js';
 
@@ -272,7 +273,7 @@ export function wireLayers(api) {
   $('#ly-color').onclick = e => { const b = e.target.closest('button'); if (b) { sel().color = b.dataset.c; commit(); } };
   $('#ly-color-pick').oninput = e => { sel().color = e.target.value; commitSoon(); };
   $('#ly-mode').onclick = e => { const b = e.target.closest('button'); if (b) { st().lmode = b.dataset.m; layerUi(); } };
-  $('#ly-brush').oninput = e => { $('#ly-brush-out').textContent = e.target.value; };
+  $('#ly-brush').oninput = e => { $('#ly-brush-out').textContent = e.target.value; flashBrush(+e.target.value / 2, st()?.lmode === 'hide'); };
   $('#ly-auto').onclick = autoMask;
   $('#ly-png').onclick = async () => {
     try {
@@ -314,6 +315,9 @@ export function wireLayers(api) {
     E.draw();
   });
   cv.addEventListener('pointermove', e => {
+    const brushing = st()?.tab === 'layer' && ['hide', 'show'].includes(st().lmode) && sel() && sel().kind !== 'text';
+    cv.classList.toggle('brushing', !!brushing);
+    if (brushing) brushAt(e, +$('#ly-brush').value / 2, st().lmode === 'hide'); else hideBrush();
     if (!drag || st()?.tab !== 'layer') return;
     const p = canvasPoint(cv, e);
     if (drag.paint) { paint(drag.paint, drag.box, p.x, p.y, (+$('#ly-brush').value / 2) * p.k); E.draw(); return; }
@@ -327,6 +331,7 @@ export function wireLayers(api) {
     if (d.paint) await setMask(d.paint, st().lmask.mask);
     else await commit();
   };
+  cv.addEventListener('pointerleave', () => hideBrush());
   cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end);
   cv.addEventListener('wheel', e => {
     const s = st(), l = sel(); if (!s || s.tab !== 'layer' || !l || l.kind === 'base') return;

@@ -1190,4 +1190,9 @@ export const EN = {
   "{0} gambar · 1 dipilih": "{0} photos · 1 selected",
   "SEBELUM": "BEFORE",
   "SELEPAS": "AFTER",
+  "Luruskan auto": "Auto straighten",
+  "App cari garisan lurus (dinding, pintu, ufuk) dan luruskan gambar": "The app finds straight lines (walls, doors, the horizon) and straightens the photo",
+  "Gambar ni dah lurus, atau tiada garisan lurus yang jelas.": "This photo is already straight, or has no clear straight lines.",
+  "Diluruskan {0}{1}°. Boleh laras lagi dengan slider.": "Straightened {0}{1}°. You can fine-tune it with the slider.",
+  "Gambar ni dah lurus.": "This photo is already straight.",
 };

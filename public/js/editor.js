@@ -1,4 +1,6 @@
 import { t } from './i18n.js';
+import { autoStraighten } from './core/straighten.js';
+import { brushAt, hideBrush, flashBrush } from './brush-cursor.js';
 import { rail, top, info, film, workspace, syncColor } from './workspace.js';
 import { leftPanelHtml, wireLeft, refreshLeft, refreshHistory, drawNavigator } from './editor-left.js';
 import { drawHistogram, exifLine } from './histogram.js';
@@ -29,10 +31,12 @@ const html = `
 <div class="ed-body lr">
   ${leftPanelHtml}
   <div class="desk">${top}
-  <div class="stage"><div class="wrap">
+  <div class="stage"><div class="pair">
+    <div class="wrap before-wrap" hidden><canvas id="ed-before-cv"></canvas><span class="side-tag">SEBELUM</span></div>
+    <div class="wrap main-wrap">
     <canvas id="ed-canvas"></canvas><canvas id="ed-overlay" class="overlay" hidden></canvas>
-    <span class="tag" id="ed-tag">SELEPAS</span>
-  </div></div>
+    <span class="tag" id="ed-tag">SELEPAS</span><span class="side-tag after" hidden>SELEPAS</span>
+  </div></div></div>
   ${info}</div>
   <aside class="ed-side">
     <div class="histo"><canvas id="ed-histo" width="300" height="96"></canvas><p id="ed-exif"></p></div>
@@ -55,7 +59,8 @@ const html = `
         <div class="ratios" id="ed-ratios">${RATIOS.map(([l]) => `<button data-r="${l}">${l}</button>`).join('')}</div></div>
       <div class="two"><button id="ed-turn-left" class="outline" title="Putar 90° lawan jam">⟲ Putar kiri</button><button id="ed-turn-right" class="outline" title="Putar 90° ikut jam">Putar kanan ⟳</button></div>
       <div class="two"><button id="ed-flip-h" class="outline" title="Terbalikkan kiri-kanan">⇋ Flip mendatar</button><button id="ed-flip-v" class="outline" title="Terbalikkan atas-bawah">⇵ Flip menegak</button></div>
-      <label class="slider"><span>Luruskan <output id="ed-rotate-out">0°</output></span><input id="ed-rotate" type="range" min="-10" max="10" step="0.5" value="0"></label>
+      <div class="two"><label class="slider" style="grid-column: 1 / -1"><span>Luruskan <output id="ed-rotate-out">0°</output></span><input id="ed-rotate" type="range" min="-10" max="10" step="0.1" value="0"></label>
+        <button id="ed-straighten" class="outline" title="App cari garisan lurus (dinding, pintu, ufuk) dan luruskan gambar">Luruskan auto</button><button id="ed-straighten-0" class="outline">0°</button></div>
       <div class="seg" role="group" aria-label="Cara">
         <button id="ed-mode-crop" class="on">Crop</button><button id="ed-mode-expand">Luaskan guna AI</button>
       </div>
@@ -227,20 +232,20 @@ async function draw(showBefore = st?.before ?? false) {
     else out = await renderRecipe(st.preview, recipe, 0);
   } catch (e) { if (st === mine) toast('Gagal render: ' + e.message, { error: true }); return; }
   if (st !== mine || my !== st.seq) return;
-  // Sebelah: before on the left, after on the right, same height (Develop, Warna, Kulit)
-  if (st.split && !showBefore && SPLIT_TABS.includes(st.tab)) {
-    const b = st.basePreview || st.preview, h = out.height, bw = Math.round((b.width * h) / b.height), gap = Math.max(6, Math.round(out.width * 0.012));
-    const c = new OffscreenCanvas(bw + gap + out.width, h), g = c.getContext('2d');
-    g.drawImage(b, 0, 0, bw, h); g.drawImage(out, bw + gap, 0);
-    const label = (t, x) => { const fs = Math.max(12, Math.round(h * 0.03)); g.font = `600 ${fs}px sans-serif`; const w = g.measureText(t).width; g.fillStyle = 'rgba(11,11,14,.75)'; g.fillRect(x + fs * 0.6, fs * 0.6, w + fs, fs * 1.7); g.fillStyle = '#fff'; g.fillText(t, x + fs * 1.1, fs * 1.85); };
-    label(t('SEBELUM'), 0); label(t('SELEPAS'), bw + gap);
-    out = c;
+  // Sebelah: the photo before any edit, in its own canvas on the left (every tab; the tools stay on the right one)
+  const side = st.split && !showBefore, bw = $('.before-wrap');
+  bw.hidden = !side; $('.side-tag.after').hidden = !side;
+  if (side) {
+    const b = st.srcPreview, bc = $('#ed-before-cv');
+    if (bc.width !== b.width || bc.height !== b.height) { bc.width = b.width; bc.height = b.height; }
+    bc.getContext('2d').drawImage(b, 0, 0);
   }
   if (cv.width !== out.width || cv.height !== out.height) { cv.width = out.width; cv.height = out.height; }
   cv.getContext('2d').clearRect(0, 0, cv.width, cv.height);
   cv.getContext('2d').drawImage(out, 0, 0);
   cv.dataset.rendered = '1';
   marks(); redrawLocal();
+  st.layout?.();
   drawHistogram(cv); drawNavigator();
   cv.dataset.busy = '0';
 }
@@ -507,7 +512,11 @@ function onKey(e) {
   if (k === 'z') return st.zoomToggle?.();
   if (k === 'y') return setSplit(!st.split);
   if (TAB_KEYS[k]) return setTab(TAB_KEYS[k]);
-  if (k === '[' || k === ']') return document.dispatchEvent(new CustomEvent('brush-size', { detail: k === ']' ? 1 : -1 }));
+  if (k === '[' || k === ']') {
+    const d = k === ']' ? 1 : -1, sl = st.tab === 'fill' ? $('#ed-brush') : st.tab === 'layer' ? $('#ly-brush') : null;
+    if (sl) { sl.value = +sl.value + d * 10; sl.dispatchEvent(new Event('input')); return; }
+    return document.dispatchEvent(new CustomEvent('brush-size', { detail: d }));
+  }
   if (k === 'p' || k === 'x' || k === 'u') {
     const pick = { p: 'keep', x: 'reject', u: null }[k];
     setPick([st.id], pick); $('#favorite').classList.toggle('on', pick === 'keep');
@@ -516,7 +525,6 @@ function onKey(e) {
   if (/^[0-5]$/.test(k)) { setRating([st.id], +k); return toast(+k ? `${'★'.repeat(+k)} ${k} bintang` : 'Bintang dibuang'); }
 }
 function onKeyUp(e) { if (e.key === '\\') setBefore(false); }
-const SPLIT_TABS = ['develop', 'color', 'skin'];
 function setSplit(on) {
   st.split = on; localStorage.setItem('fotolab.split', on ? '1' : '0');
   $('#ed-split').classList.toggle('on', on);
@@ -581,7 +589,7 @@ function wire() {
   $('#ed-preset').onchange = colorChanged;
   $('#ed-amount').oninput = () => { st.recipe.amount = +$('#ed-amount').value / 100; syncOutputs(); draw(); };
   $('#ed-amount').onchange = colorChanged;
-  $('#ed-brush').oninput = syncOutputs;
+  $('#ed-brush').oninput = () => { syncOutputs(); flashBrush(+$('#ed-brush').value / 2, st.erase); };
   $('#ed-erase').onclick = () => { st.erase = !st.erase; $('#ed-erase').classList.toggle('erase-on', st.erase); };
   $('#ed-clear').onclick = clearOverlay;
   $('#ed-generate').onclick = generate;
@@ -591,7 +599,9 @@ function wire() {
   const ov = $('#ed-overlay');
   let last = null;
   ov.onpointerdown = e => { if (st.pending) return; ov.setPointerCapture(e.pointerId); last = paintAt(e, null); };
-  ov.onpointermove = e => { if (last) last = paintAt(e, last); };
+  ov.onpointermove = e => { brushAt(e, +$('#ed-brush').value / 2, st.erase); if (last) last = paintAt(e, last); };
+  ov.onpointerleave = () => hideBrush();
+  ov.classList.add('brushing');
   ov.onpointerup = ov.onpointercancel = () => { last = null; };
 }
 
@@ -752,6 +762,15 @@ function wireCompose() {
   $('#ed-turn-right').onclick = () => turn(90);
   $('#ed-flip-h').onclick = () => turn(0, 'h');
   $('#ed-flip-v').onclick = () => turn(0, 'v');
+  $('#ed-straighten').onclick = async () => {
+    const src = st.preview, k = Math.min(1, 900 / Math.max(src.width, src.height)), c = new OffscreenCanvas(Math.round(src.width * k), Math.round(src.height * k)), g = c.getContext('2d');
+    g.drawImage(src, 0, 0, c.width, c.height);
+    const deg = Math.max(-10, Math.min(10, autoStraighten(g.getImageData(0, 0, c.width, c.height))));
+    if (!deg && !st.recipe.rotate) return toast('Gambar ni dah lurus, atau tiada garisan lurus yang jelas.');
+    $('#ed-rotate').value = deg; $('#ed-rotate').oninput(); $('#ed-rotate').onchange?.();
+    toast(deg ? `Diluruskan ${deg > 0 ? '+' : ''}${deg}°. Boleh laras lagi dengan slider.` : 'Gambar ni dah lurus.');
+  };
+  $('#ed-straighten-0').onclick = () => { $('#ed-rotate').value = 0; $('#ed-rotate').oninput(); $('#ed-rotate').onchange?.(); };
   $('#ed-rotate').oninput = () => { st.recipe.rotate = +$('#ed-rotate').value || 0; $('#ed-rotate-out').textContent = `${st.recipe.rotate}°`; rotated(); };
   $('#ed-expand-retry').onclick = () => { st.pendingExpand = null; generateExpand(); };
   $('#ed-expand-cancel').onclick = () => { st.pendingExpand = null; composeUi(); draw(); };

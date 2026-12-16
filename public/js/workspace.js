@@ -75,26 +75,33 @@ export function workspace(s, draw, save, changePhoto, applySnippet) {
   star.classList.toggle('on',photos.get(s.id).pick==='keep');
   star.onclick = () => setPick([s.id],star.classList.toggle('on')?'keep':null);
   $('#ed-full').onclick = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
+  // Zoom: 100% = the photo fits the space. Both sides are set here so the photo never gets squashed.
   let zoom = 100;
-  function resize(n) {
-    zoom = Math.max(30,Math.min(800,n));
-    $('#zoom').textContent = zoom+'%';
-    const cv = $('#ed-canvas');
-    cv.style.maxWidth = zoom + 'cqw';
-    cv.style.maxHeight = zoom + 'cqh';
-    cv.style.width = cv.width * zoom/100 + 'px';
-  }
+  const stage = $('#ed-canvas').closest('.stage');
+  s.layout = () => {
+    const cv = $('#ed-canvas'); if (!cv || !cv.width) return;
+    const bc = $('#ed-before-cv'), side = !$('.before-wrap').hidden, gap = 12;
+    const W = stage.clientWidth - 24, H = stage.clientHeight - 24;
+    // fit: both pictures side by side (same height) when Sebelah is on
+    const bAsp = side && bc.width ? bc.width / bc.height : 0, total = cv.width / cv.height + bAsp;
+    const fitH = Math.min(H, (W - (side ? gap : 0)) / total), h = Math.max(20, fitH * zoom / 100);
+    cv.style.height = h + 'px'; cv.style.width = h * cv.width / cv.height + 'px';
+    if (side) { bc.style.height = h + 'px'; bc.style.width = h * bAsp + 'px'; }
+    $('#zoom').textContent = zoom === 100 ? '100%' : zoom + '%';
+  };
+  function resize(n) { zoom = Math.max(30, Math.min(1600, Math.round(n))); s.layout(); }
   // Navigator buttons: Muat (fit), or 100/200/300% of the real picture size
   s.zoomTo = z => {
-    const cv = $('#ed-canvas');
     if (z === 'fit') return resize(100);
-    const px = +z / 100 * (s.full?.width || cv.width);
-    cv.style.maxWidth = cv.style.maxHeight = 'none'; cv.style.width = px * cv.width / (s.preview?.width || cv.width) + 'px';
+    const cv = $('#ed-canvas'), full = s.full?.width || cv.width, prev = s.preview?.width || cv.width;
+    const W = stage.clientWidth - 24, H = stage.clientHeight - 24, fitH = Math.min(H, W / (cv.width / cv.height));
+    const wantW = (+z / 100) * full * (cv.width / prev); // css px for the canvas at that real-size zoom
+    resize((wantW / (fitH * cv.width / cv.height)) * 100);
     $('#zoom').textContent = z + '%';
   };
+  new ResizeObserver(() => s.layout()).observe(stage);
   s.zoomBy = d => resize(zoom + d);
   // mouse wheel over the picture: zoom in / out, the point under the pointer stays put
-  const stage = $('#ed-canvas').closest('.stage');
   stage.onwheel = e => {
     if (e.defaultPrevented) return; // a layer being resized in the Layer tab
     e.preventDefault();

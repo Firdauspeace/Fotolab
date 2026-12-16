@@ -31,11 +31,11 @@ export default async function ({ page, base, fx }) {
   await page.waitForFunction(() => { const h = document.querySelector('.pfolder[data-folder="Wedding"] .n'); return h?.textContent === '1'; });
   assert.ok(await page.locator('.pfolder[data-folder="FotoLab"]').count());
 
-  // editor: Sebelah view is twice as wide; Sync semua copies the colour to the others
+  // editor: Sebelah shows the before picture on the left of the edited one; Sync semua copies the colour to the others
   await page.dblclick('.tile[data-name="face.jpg"]'); await rendered(page);
-  const single = await page.locator('#ed-canvas').evaluate(c => c.width);
   await page.click('#ed-split'); await page.waitForTimeout(300); await rendered(page);
-  assert.ok(await page.locator('#ed-canvas').evaluate(c => c.width) > single * 1.8, 'before and after side by side');
+  const bb = await page.locator('#ed-before-cv').boundingBox(), ab = await page.locator('#ed-canvas').boundingBox();
+  assert.ok(bb && bb.x + bb.width <= ab.x && Math.abs(bb.height - ab.height) < 2, 'before and after side by side');
   await page.click('#ed-split'); await rendered(page);
   await page.locator('#dev-exposure').evaluate(el => { el.value = 0.7; el.dispatchEvent(new Event('input')); el.dispatchEvent(new Event('change')); });
   await page.waitForTimeout(300);

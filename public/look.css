@@ -580,7 +580,7 @@ html[lang=en] .catalog-name::before { content: 'Catalog: '; }
 #brush-cursor.sub { border-style: dashed; border-color: #ff8a8a; }
 #brush-cursor::after { content: "+"; position: absolute; inset: 0; display: grid; place-items: center; color: #fff; font: 600 12px sans-serif; text-shadow: 0 0 2px #000; }
 #brush-cursor.sub::after { content: "−"; color: #ff8a8a; }
-.overlay.brushing { cursor: none; }
+.overlay.brushing, #ed-canvas.brushing { cursor: none; }
 .ed-panel kbd { font: 600 10.5px ui-monospace, monospace; background: var(--card); border: 1px solid var(--line2); border-radius: 4px; padding: 1px 4px; }
 .mask-brush { display: flex; flex-direction: column; gap: 8px; padding: 10px; border: 1px solid var(--line); border-radius: 10px; background: #ffffff05; margin-bottom: 6px; }
 .mask-brush .seg { display: flex; }
@@ -601,3 +601,10 @@ html[lang=en] .catalog-name::before { content: 'Catalog: '; }
 .cat-proxy { display: flex; gap: 12px; align-items: center; justify-content: space-between; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; margin: 10px 0; }
 .cat-proxy > div { display: flex; flex-direction: column; gap: 3px; }
 .cat-proxy select { min-width: 150px; min-height: 34px; }
+/* the photo's size is set by the zoom code (both sides, so it never gets squashed) */
+.stage { display: flex; }
+.stage .pair { margin: auto; display: flex; gap: 12px; align-items: center; flex: none; padding: 12px; }
+.stage .pair .wrap { position: relative; flex: none; margin: 0; }
+.stage .pair canvas:not(.overlay) { max-width: none !important; max-height: none !important; display: block; }
+.stage .side-tag { position: absolute; top: 8px; left: 8px; background: #0b0b0ecc; color: #fff; padding: 3px 9px; border-radius: 6px; font: 600 11px/1.4 sans-serif; letter-spacing: .5px; pointer-events: none; z-index: 4; }
+.stage .side-tag.after { background: #2563ebcc; }

@@ -4,6 +4,7 @@ import { t as tr } from './i18n.js';
 // kept as PNGs with the edit; linear, radial, colour and luminance ranges are worked out when drawing.
 import { $, toast } from './ui.js';
 import { findSpots } from './core/inpaint.js';
+import { brushAt, flashBrush } from './brush-cursor.js';
 import { PART_TYPES, PEOPLE_PARTS, MASK_ADJUST, maskAlpha, isPicturePart, skyAlpha, refineBox, regionGrow } from './core/mask.js';
 import { detectBoxes } from './detect.js';
 import { personMask, peopleParts, magicMask } from './segment.js';
@@ -395,20 +396,15 @@ function brushRadiusPx() {
 }
 function cursor(e) {
   const ov = $('#ed-local'); if (!ov) return;
-  let c = $('#brush-cursor');
-  if (!c) { c = document.createElement('div'); c.id = 'brush-cursor'; ov.parentElement.append(c); }
-  const r = brushRadiusPx(), box = ov.getBoundingClientRect(), wrap = ov.parentElement.getBoundingClientRect();
-  if (!r || !e) { c.hidden = true; ov.classList.remove('brushing'); return; }
-  c.hidden = false; ov.classList.add('brushing');
-  Object.assign(c.style, { width: r * 2 + 'px', height: r * 2 + 'px', left: e.clientX - wrap.left - r + 'px', top: e.clientY - wrap.top - r + 'px' });
-  c.classList.toggle('sub', S.tab === 'mask' && (S.maskBrush === 'subtract' || (!S.maskBrush && S.brushErase)));
-  void box;
+  const r = e ? brushRadiusPx() : 0;
+  ov.classList.toggle('brushing', !!r);
+  brushAt(e, r, S.tab === 'mask' && (S.maskBrush === 'subtract' || (!S.maskBrush && S.brushErase)));
 }
 function brushSize(dir) {
   if (!S) return;
   if (S.tab === 'heal') { S.healSize = Math.max(1, Math.min(20, (S.healSize ?? 4) + dir)); $('#heal-size').value = S.healSize; $('#heal-size-out').textContent = S.healSize + '%'; }
   else if (S.tab === 'mask') { S.brushSize = Math.max(1, Math.min(30, (S.brushSize ?? 6) + dir)); const r = $('#mb-size'); if (r) { r.value = S.brushSize; r.previousElementSibling.querySelector('output').textContent = S.brushSize; } props(); }
-  if (S.lastPointer) cursor(S.lastPointer);
+  if (S.lastPointer) cursor(S.lastPointer); else flashBrush(brushRadiusPx());
 }
 
 // ---- spots ----
@@ -442,7 +438,7 @@ function props() {
   box.querySelectorAll('input[data-p]').forEach(inp => {
     inp.oninput = () => {
       const k = inp.dataset.p, v = +inp.value; inp.previousElementSibling.querySelector('output').textContent = v;
-      if (k === '_size') S.brushSize = v; else if (k === '_soft') S.brushSoft = v; else if (k === 'feather') p.feather = v / 100; else p[k] = v;
+      if (k === '_size') { S.brushSize = v; const ov = $('#ed-local'); if (ov) flashBrush((v / 200) * ov.getBoundingClientRect().width, S.brushErase); } else if (k === '_soft') S.brushSoft = v; else if (k === 'feather') p.feather = v / 100; else p[k] = v;
       if (!k.startsWith('_')) changedSoon();
     };
   });
@@ -495,7 +491,7 @@ const onBrushSize = e => brushSize(e.detail);
 export function syncLocal(state) { S = state ?? S; if (S) ui(); }
 export function wireLocal(state, { draw, save }) {
   S = state; ctx = { draw, save };
-  $('#heal-size').oninput = e => { S.healSize = +e.target.value; $('#heal-size-out').textContent = `${e.target.value}%`; };
+  $('#heal-size').oninput = e => { S.healSize = +e.target.value; $('#heal-size-out').textContent = `${e.target.value}%`; flashBrush(brushRadiusPx()); };
   $('#heal-sens').oninput = e => { $('#heal-sens-out').textContent = e.target.value; };
   $('#heal-undo').onclick = () => { if (S.recipe.removes?.length) S.recipe.removes.pop(); else S.recipe.heals?.pop(); changed(); };
   $('#heal-clear').onclick = () => { if ((S.recipe.removes?.length || S.recipe.heals?.length) && confirm('Padam semua yang dibuang? (boleh Undo)')) { S.recipe.removes = []; S.recipe.heals = []; changed(); } };
@@ -521,7 +517,7 @@ export function wireLocal(state, { draw, save }) {
   $('#mb-add').onclick = () => setMaskBrush('add');
   $('#mb-sub').onclick = () => setMaskBrush('subtract');
   $('#mb-off').onclick = () => setMaskBrush(null);
-  $('#mb-size').oninput = e => { S.brushSize = +e.target.value; e.target.previousElementSibling.querySelector('output').textContent = e.target.value; };
+  $('#mb-size').oninput = e => { S.brushSize = +e.target.value; e.target.previousElementSibling.querySelector('output').textContent = e.target.value; const ov = $('#ed-local'); if (ov) flashBrush((S.brushSize / 200) * ov.getBoundingClientRect().width, S.maskBrush === 'subtract'); };
   $('#mb-soft').oninput = e => { S.brushSoft = +e.target.value; e.target.previousElementSibling.querySelector('output').textContent = e.target.value; };
   $('#mask-invert').onchange = e => { const m = curMask(); if (m) { m.invert = e.target.checked || undefined; changed(); } };
   $('#mask-show').onchange = e => { S.maskShow = e.target.checked; redrawLocal(); };
