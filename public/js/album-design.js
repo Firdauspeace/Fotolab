@@ -208,8 +208,10 @@ export function createDesign(app) {
   // ---- panel refresh ----
   function refresh() {
     const isCover = app.cur() < 0, d = design();
-    panel.hidden = isCover || !app.album();
-    if (panel.hidden) return;
+    // the spread grid at the top stays; the design tools go away on the cover
+    panel.hidden = !app.album();
+    panel.classList.toggle('cover-only', isCover);
+    if (panel.hidden || isCover) return;
     const style = d ? d.style ?? 'free' : 'kemas';
     for (const b of q('#dz-style').children) b.classList.toggle('on', b.dataset.s === style);
     q('#dz-shuffle').hidden = style !== 'collage';

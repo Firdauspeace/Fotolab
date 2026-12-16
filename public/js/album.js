@@ -23,6 +23,10 @@ import { pickTemplate } from './core/album/layout.js';
 import { orientedAspect } from './core/lens.js';
 import { orientImage } from './render-browser.js';
 import { openAlbumExport, drawGuides } from './album-print.js';
+import { storyHtml, createStory } from './album-story.js';
+import { storyOf, spreadPhotos, kemasOptions, nextKemas } from './core/album/story.js';
+import { collageDesign, templateDesign, photoSlots } from './core/album/design.js';
+import { allTemplates } from './album-design.js';
 
 const view = $('#view-album');
 view.innerHTML = `
@@ -107,11 +111,11 @@ view.innerHTML = `
         <span class="grow"></span>
         <span class="dim small" id="album-hint">Seret gambar ke gambar lain untuk tukar tempat</span>
       </div>
+      <div id="album-strip" class="album-strip"></div>
       <div id="album-wrap" class="album-wrap">
         <div id="album-stage" class="album-stage"><canvas id="album-canvas"></canvas></div>
       </div>
-      <div id="album-strip" class="album-strip"></div>
-      <div class="album-tray-wrap"><span class="dim small" id="album-tray-label">Gambar belum guna: seret ke spread. Seret gambar dari spread ke sini untuk buang.</span><div id="album-tray" class="album-tray"></div></div>
+      ${storyHtml}
       <div id="album-picker" class="album-picker" hidden><div class="picker-head"><b id="album-picker-title">Pilih gambar cover</b><button id="album-picker-close" class="outline">Tutup</button></div><div class="picker-grid"></div></div>
     </div>
   </main>`;
@@ -180,7 +184,7 @@ async function draw() {
   $('#album-relayout').onclick = () => layout?.click();
   $('#album-add-text').hidden = isDesign;
   $('#album-add-text').onclick = () => chosen?.querySelector('.add-text')?.click();
-  strip(); spreadToolsUi(); tray(); undoUi(); syncDetails();
+  strip(); spreadToolsUi(); S.render(); undoUi(); syncDetails();
   const off = new OffscreenCanvas(Math.round(sp.W * scale * dpr), Math.round(sp.H * scale * dpr));
   await drawSheet(off.getContext('2d'), sheet, scale * dpr, info(), safePreview);
   if (token !== drawToken) return;
@@ -636,18 +640,62 @@ function spreadToolsUi() {
 }
 
 // ---- tray of photos not in the album yet: drag onto the spread ----
-function tray() {
-  const box = $('#album-tray'); if (!box || !album) return;
-  const used = usedPhotos(album), ids = lib.keptIds().filter(id => !used.has(id) && lib.photos.has(id));
-  $('#album-tray-label').textContent = ids.length ? `Gambar belum guna (${ids.length}): seret ke spread. Seret gambar dari spread ke sini untuk keluarkan.` : 'Semua gambar dah ada dalam album. Seret gambar dari spread ke sini untuk keluarkan.';
-  const key = ids.join(','); if (box.dataset.key === key) return; box.dataset.key = key;
-  for (const img of box.querySelectorAll('img')) URL.revokeObjectURL(img.src);
-  box.replaceChildren(...ids.slice(0, 300).map(id => {
-    const img = new Image(); img.src = URL.createObjectURL(lib.photos.get(id).thumb);
-    img.draggable = true; img.dataset.id = id; img.title = lib.photos.get(id).name; img.alt = '';
-    img.ondragstart = e => { e.dataTransfer.setData('text/x-fotolab-photo', id); e.dataTransfer.effectAllowed = 'copy'; };
-    return img;
-  }));
+// ---- storyboard: photos moved between spreads, spreads split / joined; each changed spread is laid out again ----
+const metaOf = ids => { const m = info(), sc = album.scores ?? {}; return ids.filter(id => m.has(id)).map(id => ({ id, aspect: m.get(id).aspect, faces: faceBoxes(m.get(id).faces), score: sc[id] ?? 0 })); };
+const styleOf = sp => (sp?.design ? sp.design.style || 'free' : 'kemas');
+function layoutSpread(like, ids) {
+  const meta = metaOf(ids), A = size().w / size().h, st = styleOf(like), theme = lookTheme(album.look);
+  const extras = (like?.design?.items ?? []).filter(i => i.kind === 'image');
+  if (!meta.length) return like?.design ? { pages: [], design: { ...like.design, items: extras } } : { pages: [{ tpl: 'blank', photos: [] }, { tpl: 'blank', photos: [] }] };
+  if (st === 'kemas') { const o = kemasOptions(meta, pageAspect(size()))[0]; if (o) return { pages: o.pages }; } // more than 8: a template takes them
+  if (st === 'collage') { const d = collageDesign(meta, A, like?.design?.seed ?? 1); if (like?.design) { d.bg = like.design.bg; d.pattern = like.design.pattern; } d.items.unshift(...extras); return { pages: [], design: d }; }
+  const all = allTemplates(), want = like?.design?.tpl && all.find(t => t.id === like.design.tpl)?.style;
+  const fits = all.filter(t => photoSlots(t) === meta.length), t = fits.find(x => x.style === want) ?? fits[0];
+  if (!t) { const d = collageDesign(meta, A, 1); d.items.unshift(...extras); return { pages: [], design: d }; }
+  const d = templateDesign(t, meta, A, { info: album.info, theme: theme && t.style === theme.style ? theme : undefined }); d.tpl = t.id; d.items.unshift(...extras);
+  return { pages: [], design: d };
+}
+// next: [[ids]] for the whole album. Spreads whose photos didn't change stay exactly as they were.
+function applyStory(next, focus = cur) {
+  const old = album.spreads, oldStory = storyOf(album), used = new Set(), owner = new Map();
+  oldStory.forEach((l, i) => l.forEach(id => owner.set(id, i)));
+  const spreads = [];
+  next.forEach(ids => {
+    const same = oldStory.findIndex((l, i) => !used.has(i) && l.length && l.join() === ids.join());
+    if (same >= 0) { used.add(same); spreads.push(old[same]); return; }
+    if (!ids.length) return; // a spread left with no photos goes
+    const from = ids.map(id => owner.get(id)).find(i => i != null), like = old[from] ?? old[Math.min(cur, old.length - 1)];
+    spreads.push(layoutSpread(like, ids));
+  });
+  // spreads that never had photos (a blank one, text only) keep their place
+  old.forEach((sp, i) => { if (!oldStory[i].length && !spreads.includes(sp)) spreads.splice(Math.min(i, spreads.length), 0, sp); });
+  album = { ...album, spreads };
+  cur = Math.max(-1, Math.min(focus, spreads.length - 1));
+  adjust = null; selText = null; D.reset(); thumbs.clear(); save(); draw();
+}
+// ↑ / ↓: the next or previous layout for the photos of this spread
+function shuffle(dir) {
+  const sp = album?.spreads[cur]; if (!sp) return;
+  const ids = spreadPhotos(sp), meta = metaOf(ids), A = size().w / size().h, st = styleOf(sp);
+  if (!meta.length) return;
+  let label = '';
+  if (st === 'kemas') {
+    const opts = kemasOptions(meta, pageAspect(size())), n = nextKemas(sp, meta, pageAspect(size()), dir); if (!n) return;
+    sp.pages = n.pages; delete sp.design;
+    const key = p => p.map(pg => `${pg.tpl}:${pg.photos.join()}`).join('|');
+    label = `${opts.findIndex(o => key(o.pages) === key(n.pages)) + 1} / ${opts.length}`;
+  } else if (st === 'collage') {
+    const seed = Math.max(1, (sp.design.seed ?? 1) + dir), extras = sp.design.items.filter(i => i.kind === 'image'), d = collageDesign(meta, A, seed);
+    d.bg = sp.design.bg; d.pattern = sp.design.pattern; d.items.unshift(...extras); sp.design = d; label = `#${seed}`;
+  } else {
+    const fits = allTemplates().filter(t => photoSlots(t) === meta.length); if (!fits.length) return;
+    const i = fits.findIndex(t => t.id === sp.design.tpl), t = fits[((i < 0 ? 0 : i) + dir + fits.length) % fits.length];
+    const theme = lookTheme(album.look), extras = sp.design.items.filter(it => it.kind === 'image');
+    const d = templateDesign(t, meta, A, { info: album.info, theme: theme && t.style === theme.style ? theme : undefined }); d.tpl = t.id; d.items.unshift(...extras);
+    sp.design = d; sp.pages = []; label = `${fits.indexOf(t) + 1} / ${fits.length}`;
+  }
+  adjust = null; selText = null; D.reset(); thumbs.delete(cur); save(); draw();
+  toast(`Susun atur ${label} (↑ ↓ untuk tukar lagi)`, { ms: 1500 });
 }
 $('#album-stage').addEventListener('dragover', e => { if (e.dataTransfer.types.includes('text/x-fotolab-photo') && cur >= 0) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; } });
 $('#album-stage').addEventListener('drop', e => {
@@ -682,11 +730,15 @@ document.addEventListener('keydown', e => {
   if (mod && e.key.toLowerCase() === 'y') { e.preventDefault(); undo(true); return; }
   if (D.keydown(e)) return;
   if (e.key === 'Escape' && (adjust || selText)) { adjust = null; selText = null; draw(); return; }
+  if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && cur >= 0) { e.preventDefault(); shuffle(e.key === 'ArrowUp' ? 1 : -1); return; }
   if (e.key === 'ArrowLeft' && cur > -1) goTo(cur - 1);
   if (e.key === 'ArrowRight' && cur < album.spreads.length - 1) goTo(cur + 1);
 });
 
 const D = createDesign({ album: () => album, cur: () => cur, save: () => save(), draw: () => draw(), info, measure, openPicker, undoUi: () => undoUi() });
+const S = createStory({ album: () => album, cur: () => cur, goTo: i => goTo(i), applyStory, save: () => save(), draw: () => draw() });
+// spread thumbnails go to the top of the right-hand panel, as a grid
+{ const blk = document.createElement('div'); blk.className = 'dz-block strip-block'; blk.innerHTML = '<span class="label">Spread</span>'; blk.append($('#album-strip')); $('#design-panel').prepend(blk); }
 // a new action starts: the change before it becomes its own undo step (a quick series of the same action stays one)
 view.addEventListener('pointerdown', e => { if (!e.target.closest('#album-undo, #album-redo')) flushHist(); }, true);
 view.addEventListener('keydown', e => { if (!(e.ctrlKey || e.metaKey)) flushHist(); }, true);
