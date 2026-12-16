@@ -27,7 +27,7 @@ export default async function ({ page, base, fx, shots }) {
   await page.keyboard.press(back); await title(page, 'dust.jpg'); await settle(page);
   const w0 = (await page.locator('#ed-canvas').boundingBox()).width;
   await page.keyboard.press('z'); await page.waitForTimeout(200);
-  assert.ok((await page.locator('#ed-canvas').boundingBox()).width > w0 * 1.3, 'Z zooms in');
+  assert.ok(Math.abs((await page.locator('#ed-canvas').boundingBox()).width - w0) > 20, 'Z changes the zoom (100% of the real size)');
   await page.keyboard.press('z');
   await page.keyboard.press('m'); assert.equal(await page.locator('#panel-mask').isVisible(), true);
   await page.keyboard.press('d'); assert.equal(await page.locator('#panel-develop').isVisible(), true);

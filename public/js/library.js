@@ -483,7 +483,7 @@ export async function applyPreset(ids, presetId, amount) {
 
 export async function removeSelected() {
   const prot = [...selected].filter(id => photos.get(id)?.protect);
-  if (prot.length) { prot.forEach(id => selected.delete(id)); toast(`${prot.length} gambar dilindungi tak dibuang. Buka kunci di tab Pilih (kekunci L).`); }
+  if (prot.length) { prot.forEach(id => selected.delete(id)); toast(`${prot.length} gambar dilindungi tak dibuang. Buka kunci di tab Pilih Gambar (kekunci L).`); }
   if (!selected.size || !confirm(`Buang ${selected.size} gambar dari senarai? (Fail asal tak disentuh.)`)) { updateCount(); return; }
   for (const id of selected) {
     await deletePhoto(id); photos.delete(id);

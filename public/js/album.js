@@ -420,7 +420,7 @@ async function build() {
   const locked = (album?.spreads ?? []).map((spread, i) => ({ i, spread })).filter(x => x.spread.locked);
   const lockedIds = usedPhotos({ spreads: locked.map(x => x.spread) });
   const ids = (source === 'sel' ? [...lib.selected] : lib.keptIds()).filter(id => !lockedIds.has(id));
-  if (!ids.length) return toast(lib.photos.size ? 'Tiada gambar: semua ditanda Dibuang di tab Pilih.' : 'Tiada gambar. Import gambar dulu di tab Gambar.');
+  if (!ids.length) return toast(lib.photos.size ? 'Tiada gambar: semua ditanda Dibuang di tab Pilih Gambar.' : 'Tiada gambar. Import gambar dulu di tab Gambar.');
   if (album && !confirm(`Susunan sekarang (termasuk perubahan tangan) akan diganti${locked.length ? `, kecuali ${locked.length} spread yang dikunci` : ''}. Teruskan?`)) return;
   $('#album-build').disabled = true;
   try {

@@ -695,3 +695,16 @@ html[lang=en] .catalog-name::before { content: 'Catalog: '; }
 .sg-tools button { width: 20px; min-height: 16px; height: 16px; padding: 0; font-size: 12px; line-height: 1; border-radius: 4px; background: var(--panel); border: 1px solid var(--line2); color: var(--text); }
 .sg-tools .sg-add:hover { background: var(--blue); color: #fff; }
 .sg-tools .sg-del:hover { background: var(--red); color: #fff; }
+
+/* the section menu sits in the top bar, side by side, so the work area is wider */
+.bar .app-rail { width: auto; flex-direction: row; align-items: center; gap: 4px; padding: 0; background: none; border: 0; margin-right: 10px; z-index: auto; }
+.bar .app-rail .rail-sep { width: 1px; height: 26px; margin: 0 6px; }
+.bar .app-rail button { width: auto; min-height: 38px; padding: 0 13px; flex-direction: row; gap: 7px; font-size: 13px; border-radius: 10px; }
+.bar .app-rail button svg { width: 18px; height: 18px; }
+.bar .app-rail button.rail-settings { margin: 0; }
+.bar .app-rail button.on::before { left: 14px; right: 14px; top: auto; bottom: -6px; width: auto; height: 3px; }
+.bar .app-rail button.rail-settings.has-update::after { right: -3px; top: -3px; }
+.bar .bar-title b#view-title { display: none; } /* the menu already shows where you are */
+.editor { left: 0; }
+.album-wrap { overflow: hidden; position: relative; }
+.album-story, .album-browser { position: relative; z-index: 3; }
