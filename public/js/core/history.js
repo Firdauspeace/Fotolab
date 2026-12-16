@@ -20,5 +20,8 @@ export class History {
     return true;
   }
   undo() { return this.canUndo ? this.items[--this.i] : null; }
+  // jump to any step (History panel)
+  go(n) { if (n < 0 || n >= this.items.length) return null; this.i = n; return this.items[n]; }
+  get steps() { return this.items; }
   redo() { return this.canRedo ? this.items[++this.i] : null; }
 }

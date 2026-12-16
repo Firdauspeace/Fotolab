@@ -61,3 +61,15 @@ test('sky: the blue top that touches the upper edge, not a blue shirt below a bu
   const a = skyAlpha(scene);
   assert.equal(a[10 * 60 + 30], 1); assert.equal(a[30 * 60 + 30], 0); assert.equal(a[50 * 60 + 30], 0, 'blue shirt is not sky');
 });
+
+test('objects: a box around a red ball keeps the ball, a click grows over the ball only', async () => {
+  const { refineBox, regionGrow } = await import('../public/js/core/mask.js');
+  const scene = makeImg(80, 60, (x, y) => ((x - 40) ** 2 + (y - 30) ** 2 < 144 ? [210, 40, 40] : x < 20 ? [40, 120, 40] : [200, 200, 190]));
+  const a = refineBox(scene, { x: 0.3, y: 0.2, w: 0.4, h: 0.6 });
+  assert.equal(a[30 * 80 + 40], 1, 'centre of the ball');
+  assert.equal(a[30 * 80 + 30], 1, 'edge of the ball');
+  assert.equal(a[12 * 80 + 26], 0, 'background in the box');
+  assert.equal(a[30 * 80 + 5], 0, 'outside the box');
+  const g = regionGrow(scene, 0.5, 0.5, 20);
+  assert.equal(g[30 * 80 + 45], 1); assert.equal(g[5 * 80 + 60], 0); assert.equal(g[30 * 80 + 5], 0);
+});

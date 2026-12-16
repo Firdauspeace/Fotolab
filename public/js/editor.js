@@ -1,4 +1,7 @@
-import { rail, top, bottom, workspace, syncColor } from './workspace.js';
+import { rail, top, info, film, workspace, syncColor } from './workspace.js';
+import { leftPanelHtml, wireLeft, refreshLeft, refreshHistory, drawNavigator } from './editor-left.js';
+import { drawHistogram, exifLine } from './histogram.js';
+import { defaultRecipe } from './core/render.js';
 import { detectionPanel, assistantPanel, wireDetection, loadAssistants } from './detect.js';
 import { icon } from './icons.js';
 import { sendFill } from './ai-client.js';
@@ -7,13 +10,13 @@ import { decode, renderRecipe, orientImage } from './render-browser.js';
 import { loadSource } from './raw-source.js';
 import { maskBounds, cropBox } from './core/fillgeo.js';
 import { detectFaces } from './faces.js';
-import { setRecipe, photos } from './library.js';
+import { setRecipe, photos, libraryOrder } from './library.js';
 import { $, toast } from './ui.js';
 import { presets } from './presets-ui.js';
 import { History } from './core/history.js';
 import { selectBase, layerPanelHtml, layerView, layerUi, wireLayers } from './editor-layers.js';
 import { developPanelHtml, syncDevelop, wireDevelop, loadDevelopSource, redevelop } from './editor-develop.js';
-import { applySettings } from './core/sync.js';
+import { applySettings, pickSettings } from './core/sync.js';
 import { skinPanelHtml, syncSkin, wireSkin, marks } from './editor-skin.js';
 import { healPanelHtml, maskPanelHtml, wireLocal, syncLocal, redrawLocal } from './editor-local.js';
 import { RATIOS, cropFrame, expandFrame, moveFrame, isExpand, frameAspect, framedSize, rotateFill } from './core/frame.js';
@@ -22,15 +25,17 @@ const PREVIEW = 1600;
 let st = null; // editor state
 
 const html = `
-<div class="ed-body">
-  ${rail}
+<div class="ed-body lr">
+  ${leftPanelHtml}
   <div class="desk">${top}
   <div class="stage"><div class="wrap">
     <canvas id="ed-canvas"></canvas><canvas id="ed-overlay" class="overlay" hidden></canvas>
     <span class="tag" id="ed-tag">SELEPAS</span>
   </div></div>
-  ${bottom}</div>
+  ${info}</div>
   <aside class="ed-side">
+    <div class="histo"><canvas id="ed-histo" width="300" height="96"></canvas><p id="ed-exif"></p></div>
+    ${rail}
     <div class="panel-head"><h2 id="panel-title">Develop</h2>
     <button id="ed-reset" title="Set semula warna">${icon('rotate-ccw')}</button>
     <button id="ed-keys" title="Tetapan API key">${icon('key-round')}</button></div>
@@ -94,8 +99,9 @@ const html = `
       <ul class="fills" id="ed-fills"></ul>
     </section>
     ${layerPanelHtml()}
-    <div class="ed-bottom"><button id="ed-sync" title="Pilih apa yang disalin, atau samakan warna">${icon('copy')} Sync…</button><button id="ed-sync-all" title="Salin warna gambar ni (preset dan Develop) ke semua gambar lain">Sync semua</button><button id="ed-done" class="primary">${icon('check')} Siap</button></div>
+    <div class="ed-bottom lr-bottom"><div class="row2"><button id="ed-prev" title="Salin semua setting Develop dari gambar yang diedit sebelum ni">Sebelumnya</button><button id="ed-reset-all" title="Buang semua edit gambar ni (boleh Undo)">Set semula</button></div><div class="row3"><button id="ed-sync" title="Pilih apa yang disalin, atau samakan warna">${icon('copy')} Sync…</button><button id="ed-sync-all" title="Salin warna gambar ni (preset dan Develop) ke semua gambar lain">Sync semua</button><button id="ed-done" class="primary">${icon('check')} Siap</button></div></div>
   </aside>
+  ${film}
 </div>`;
 
 const clone = r => ({ ...r, retouch: r.retouch && { ...r.retouch, people: r.retouch.people?.map(p => p && { ...p }) }, fills: [...(r.fills || [])], layers: r.layers ? r.layers.map(l => ({ ...l })) : r.layers,
@@ -135,6 +141,10 @@ export async function openEditor(id) {
   wire();
   undoUi();
   workspace(st, draw, save, changePhoto, applySnippet);
+  $('#ed-exif').textContent = exifLine(p);
+  wireLeft(st, { restore, useRecipe, clone, applySnippet, applyPreset: pickPreset, zoomTo: z => st.zoomTo?.(z) });
+  $('#ed-prev').onclick = previousSettings;
+  $('#ed-reset-all').onclick = resetAll;
   $('#ed-sync').onclick = async () => { await save(); (await import('./sync-ui.js')).openSync({ id: st.id, recipe: clone(st.recipe) }); };
   $('#ed-sync-all').onclick = async () => { await save(); (await import('./sync-ui.js')).syncAll({ id: st.id, recipe: clone(st.recipe) }); };
   wireDetection(st, clearOverlay);
@@ -224,6 +234,7 @@ async function draw(showBefore = st?.before ?? false) {
   cv.getContext('2d').drawImage(out, 0, 0);
   cv.dataset.rendered = '1';
   marks(); redrawLocal();
+  drawHistogram(cv); drawNavigator();
   cv.dataset.busy = '0';
 }
 
@@ -238,6 +249,7 @@ async function save() {
 function undoUi() {
   if (!st) return;
   $('#ed-undo').disabled = !st.hist.canUndo; $('#ed-redo').disabled = !st.hist.canRedo;
+  refreshHistory();
 }
 async function restore(snap) {
   if (!snap || !st) return;
@@ -251,6 +263,30 @@ async function restore(snap) {
   await setRecipe(st.id, clone(st.recipe));
 }
 const undo = () => restore(st?.hist.undo());
+// a whole recipe (snapshot, reset, previous): like an undo step, then recorded as a new step
+async function useRecipe(r) { if (!st) return; await restore(clone(r)); await save(); }
+async function pickPreset(id) {
+  if (!st) return;
+  $('#ed-preset').value = presets.some(x => x.id === id) ? id : '';
+  await $('#ed-preset').onchange(); refreshLeft();
+}
+// Lightroom "Previous": every colour and tone setting of the photo edited before this one (or the one on the left)
+let lastEdited = null;
+const PREVIOUS_GROUPS = ['light', 'wb', 'color', 'mixer', 'effects', 'detail', 'lens', 'look', 'skin'];
+async function previousSettings() {
+  if (!st) return;
+  const ids = libraryOrder(), from = lastEdited && lastEdited !== st.id && photos.has(lastEdited) ? lastEdited : ids[ids.indexOf(st.id) - 1];
+  const src = from && photos.get(from);
+  if (!src) return toast('Tiada gambar sebelum ni untuk disalin.');
+  await applySnippet(pickSettings(src.recipe, PREVIOUS_GROUPS));
+  toast(`Setting disalin dari ${src.name} (boleh Undo).`);
+}
+async function resetAll() {
+  if (!st) return;
+  await useRecipe({ ...defaultRecipe(), faces: st.recipe.faces });
+  syncDevelop(st.recipe); refreshLeft();
+  toast('Semua edit gambar ni dibuang (boleh Undo).');
+}
 const redo = () => restore(st?.hist.redo());
 function refreshControls() {
   const r = st.recipe;
@@ -428,6 +464,7 @@ function close() {
   if ((st.pending || st.pendingExpand) && !confirm('Keluar tanpa menerima hasil AI ini?')) return false;
   document.removeEventListener('keys-changed', loadModels);
   if (st.hist.push(clone(st.recipe))) setRecipe(st.id, clone(st.recipe));
+  if (st.hist.steps.length > 1) lastEdited = st.id;
   for (const url of st.urls || []) URL.revokeObjectURL(url);
   delete $('#editor').dataset.photo;
   $('#nav-editor').classList.remove('on');

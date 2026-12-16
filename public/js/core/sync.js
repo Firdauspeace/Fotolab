@@ -5,7 +5,7 @@ import { isExpand } from './frame.js';
 export const GROUPS = [
   { id: 'light', label: 'Cahaya', develop: ['exposure', 'contrast', 'highlights', 'shadows', 'whites', 'blacks'] },
   { id: 'wb', label: 'White balance', develop: ['temp', 'tint'] },
-  { id: 'color', label: 'Warna', develop: ['vibrance', 'saturation'] },
+  { id: 'color', label: 'Warna', develop: ['vibrance', 'saturation', 'bw'] },
   { id: 'mixer', label: 'Pencampur & grading', develop: ['hsl', 'grading'] },
   { id: 'effects', label: 'Kesan', develop: ['texture', 'clarity', 'dehaze', 'pvignette', 'grain', 'grainSize'] },
   { id: 'detail', label: 'Detail', develop: ['sharpen', 'noise', 'colorNoise'] },

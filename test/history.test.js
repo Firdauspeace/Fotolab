@@ -29,3 +29,11 @@ test('key ignores detected faces and tells different blobs apart', () => {
   assert.notEqual(recipeKey({ m: b1 }), recipeKey({ m: b2 }), 'same size, different blob');
   assert.equal(recipeKey({ m: b1 }), recipeKey({ m: b1 }));
 });
+
+test('go jumps to any step and keeps the rest for redo', async () => {
+  const { History } = await import('../public/js/core/history.js');
+  const h = new History({ a: 0 }); h.push({ a: 1 }); h.push({ a: 2 });
+  assert.deepEqual(h.go(0), { a: 0 }); assert.ok(h.canRedo);
+  assert.deepEqual(h.go(2), { a: 2 }); assert.equal(h.go(5), null);
+  assert.equal(h.steps.length, 3);
+});

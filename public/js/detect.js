@@ -3,6 +3,7 @@ import { providers } from './ai-client.js';
 import { toast } from './ui.js';
 
 let detector;
+export async function detectBoxes(source) { return boxes(source); }
 async function boxes(source) {
   if (!detector) {
     const { ObjectDetector, FilesetResolver } = await import('/vendor/mediapipe/vision_bundle.mjs');

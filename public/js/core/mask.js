@@ -5,9 +5,9 @@ import { clarity } from './effects.js';
 
 const clamp01 = v => (v < 0 ? 0 : v > 1 ? 1 : v);
 const smooth = t => { t = clamp01(t); return t * t * (3 - 2 * t); };
-export const PART_TYPES = { subject: 'Subjek', sky: 'Langit', background: 'Latar', people: 'Orang', brush: 'Berus', linear: 'Linear', radial: 'Radial', color: 'Julat warna', luminance: 'Julat kecerahan' };
+export const PART_TYPES = { subject: 'Subjek', object: 'Objek (klik)', objbox: 'Kotak objek', sky: 'Langit', background: 'Latar', people: 'Orang', brush: 'Berus', linear: 'Linear', radial: 'Radial', color: 'Julat warna', luminance: 'Julat kecerahan' };
 export const PEOPLE_PARTS = { all: 'Seluruh orang', faceSkin: 'Kulit muka', bodySkin: 'Kulit badan', hair: 'Rambut', clothes: 'Pakaian', eyes: 'Mata', brows: 'Kening', lips: 'Bibir' };
-export const isPicturePart = t => ['subject', 'sky', 'background', 'people', 'brush'].includes(t);
+export const isPicturePart = t => ['subject', 'object', 'objbox', 'sky', 'background', 'people', 'brush'].includes(t);
 export const MASK_ADJUST = ['exposure', 'contrast', 'highlights', 'shadows', 'whites', 'blacks', 'temp', 'tint', 'saturation', 'clarity'];
 
 // rgb 0..255 -> rough Lab (good enough to pick "that red dress")
@@ -88,6 +88,53 @@ export function skyAlpha(img) {
   while (stack.length) {
     const i = stack.pop(), x = i % w;
     for (const j of [i - 1, i + 1, i - w, i + w]) { if (j < 0 || j >= n || a[j] || !cand[j] || (j === i - 1 && x === 0) || (j === i + 1 && x === w - 1)) continue; a[j] = 1; stack.push(j); }
+  }
+  return a;
+}
+
+// ---- objects without a model of their own ----
+const near = (k, c) => k.reduce((m, x) => Math.min(m, (x[0] - c[0]) ** 2 + (x[1] - c[1]) ** 2 + (x[2] - c[2]) ** 2), Infinity);
+// a few representative colours (coarse histogram peaks)
+function palette(cols, n = 6) {
+  const bins = new Map();
+  for (const c of cols) { const k = (c[0] >> 5) * 64 + (c[1] >> 5) * 8 + (c[2] >> 5); const b = bins.get(k) ?? [0, 0, 0, 0]; b[0] += c[0]; b[1] += c[1]; b[2] += c[2]; b[3]++; bins.set(k, b); }
+  return [...bins.values()].sort((a, b) => b[3] - a[3]).slice(0, n).map(b => [b[0] / b[3], b[1] / b[3], b[2] / b[3]]);
+}
+// box: {x, y, w, h} fractions. Inside the box, pixels that look more like the middle than like the box's edge are the
+// object; then the piece connected to the middle is kept and the edge softened.
+export function refineBox(img, box) {
+  const { width: W, height: H, data: d } = img, a = new Float32Array(W * H);
+  const x0 = Math.max(0, Math.round(box.x * W)), y0 = Math.max(0, Math.round(box.y * H)), x1 = Math.min(W - 1, Math.round((box.x + box.w) * W)), y1 = Math.min(H - 1, Math.round((box.y + box.h) * H));
+  if (x1 - x0 < 3 || y1 - y0 < 3) return a;
+  const px = (x, y) => { const q = (y * W + x) * 4; return [d[q], d[q + 1], d[q + 2]]; };
+  const edge = [], mid = [], bw = x1 - x0, bh = y1 - y0;
+  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+    const u = (x - x0) / bw, v = (y - y0) / bh;
+    if (u < 0.05 || u > 0.95 || v < 0.05 || v > 0.95) edge.push(px(x, y));
+    else if (Math.abs(u - 0.5) < 0.22 && Math.abs(v - 0.5) < 0.22) mid.push(px(x, y));
+  }
+  const fg = palette(mid), bg = palette(edge), raw = new Uint8Array(W * H);
+  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) { const c = px(x, y); raw[y * W + x] = near(fg, c) < near(bg, c) ? 1 : 0; }
+  // keep what is connected to the middle
+  const stack = [], cx = Math.round((x0 + x1) / 2), cy = Math.round((y0 + y1) / 2);
+  for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) { const i = (cy + dy) * W + cx + dx; if (raw[i]) { a[i] = 1; stack.push(i); } }
+  while (stack.length) { const i = stack.pop(), x = i % W, y = (i / W) | 0; for (const [nx, ny] of [[x - 1, y], [x + 1, y], [x, y - 1], [x, y + 1]]) { if (nx < x0 || nx > x1 || ny < y0 || ny > y1) continue; const j = ny * W + nx; if (raw[j] && !a[j]) { a[j] = 1; stack.push(j); } } }
+  return a;
+}
+// click on a thing: grow from that point over similar colours (tol 0..100)
+export function regionGrow(img, fx, fy, tol = 30) {
+  const { width: W, height: H, data: d } = img, a = new Float32Array(W * H);
+  const sx = Math.min(W - 1, Math.max(0, Math.round(fx * W))), sy = Math.min(H - 1, Math.max(0, Math.round(fy * H)));
+  const q0 = (sy * W + sx) * 4, c0 = [d[q0], d[q0 + 1], d[q0 + 2]], lim = (8 + tol * 1.2) ** 2, stack = [sy * W + sx];
+  a[sy * W + sx] = 1;
+  while (stack.length) {
+    const i = stack.pop(), x = i % W, y = (i / W) | 0;
+    for (const [nx, ny] of [[x - 1, y], [x + 1, y], [x, y - 1], [x, y + 1]]) {
+      if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
+      const j = ny * W + nx; if (a[j]) continue;
+      const q = j * 4; if ((d[q] - c0[0]) ** 2 + (d[q + 1] - c0[1]) ** 2 + (d[q + 2] - c0[2]) ** 2 > lim) continue;
+      a[j] = 1; stack.push(j);
+    }
   }
   return a;
 }

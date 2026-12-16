@@ -4,27 +4,37 @@ import { $ } from './ui.js';
 import { icon } from './icons.js';
 import { DEVELOP_DEFAULTS, downscaleLinear, isDefaultDevelop } from './core/develop-raw.js';
 import { loadLinear, developBitmap } from './raw-source.js';
-import { orientImage } from './render-browser.js';
+import { orientImage, renderRecipe } from './render-browser.js';
+import { neutralWb, autoWb, autoTone } from './core/develop-auto.js';
+import { defaultRecipe } from './core/render.js';
 import { personMask } from './segment.js';
 import { toast } from './ui.js';
 
 const MIX = [['Red', 'Merah', '#e5484d'], ['Orange', 'Oren', '#f76b15'], ['Yellow', 'Kuning', '#ffc53d'], ['Green', 'Hijau', '#46a758'], ['Aqua', 'Aqua', '#12a594'], ['Blue', 'Biru', '#3e63dd'], ['Purple', 'Ungu', '#8e4ec6'], ['Magenta', 'Magenta', '#d6409f']];
 const HUE_TRACK = 'linear-gradient(90deg,#f00,#ff0,#0f0,#0ff,#00f,#f0f,#f00)';
 // sections: [title, open?, sliders [key path, label, min, max, step, track]]
+// Lightroom order. A string entry is a row of buttons or a sub-heading in the Asas (Basic) section.
 export const SLIDERS = [
-  ['Cahaya', true, [['exposure', 'Exposure', -5, 5, 0.05], ['contrast', 'Contrast'], ['highlights', 'Highlights'], ['shadows', 'Shadows'], ['whites', 'Whites'], ['blacks', 'Blacks']]],
-  ['Warna', true, [['temp', 'Temp'], ['tint', 'Tint'], ['vibrance', 'Vibrance'], ['saturation', 'Saturation']]],
+  ['Asas', true, ['#treat', '#wb', ['temp', 'Temp'], ['tint', 'Tint'], '#tone', ['exposure', 'Exposure', -5, 5, 0.05], ['contrast', 'Contrast'], ['highlights', 'Highlights'], ['shadows', 'Shadows'], ['whites', 'Whites'], ['blacks', 'Blacks'],
+    '#presence', ['texture', 'Texture'], ['clarity', 'Clarity'], ['dehaze', 'Dehaze'], ['vibrance', 'Vibrance'], ['saturation', 'Saturation']]],
   ['Pencampur warna (HSL)', false, ['hue', 'sat', 'lum'].flatMap(m => MIX.map(([c, l, col]) => [`hsl.${m}.${c}`, l, -100, 100, 1, col, m]))],
   ['Color grading', false, [
     ...[['shadow', 'Bayang (shadows)'], ['mid', 'Tengah (midtones)'], ['highlight', 'Cerah (highlights)'], ['global', 'Keseluruhan']].flatMap(([k, l]) =>
       [[`grading.${k}Hue`, `${l} · warna`, 0, 360, 1, HUE_TRACK], [`grading.${k}Sat`, `${l} · kekuatan`, 0, 100]]),
     ['grading.balance', 'Imbangan bayang / cerah']]],
-  ['Kesan', false, [['texture', 'Texture'], ['clarity', 'Clarity'], ['dehaze', 'Dehaze'], ['pvignette', 'Vignette'], ['grain', 'Grain', 0, 100], ['grainSize', 'Saiz grain', 0, 100], ['lensBlur', 'Lens blur (kabur latar)', 0, 100]]],
   ['Detail', false, [['sharpen', 'Sharpening', 0, 100], ['noise', 'Noise (kecerahan)', 0, 100], ['colorNoise', 'Noise warna', 0, 100]]],
-  ['Optik', false, [['distortion', 'Herotan (lengkung)'], ['vignette', 'Bucu gelap lensa'], ['ca', 'Chromatic aberration'], ['defringe', 'Buang fringe ungu / hijau', 0, 100]]],
-  ['Geometri', false, [['perspV', 'Perspektif menegak'], ['perspH', 'Perspektif mendatar']]],
+  ['Pembetulan lensa', false, [['distortion', 'Herotan (lengkung)'], ['vignette', 'Bucu gelap lensa'], ['ca', 'Chromatic aberration'], ['defringe', 'Buang fringe ungu / hijau', 0, 100]]],
+  ['Transform', false, [['perspV', 'Perspektif menegak'], ['perspH', 'Perspektif mendatar']]],
+  ['Kesan', false, [['pvignette', 'Vignette'], ['grain', 'Grain', 0, 100], ['grainSize', 'Saiz grain', 0, 100]]],
+  ['Lens blur', false, [['lensBlur', 'Kabur latar', 0, 100]]],
 ];
-const ALL = SLIDERS.flatMap(([, , s]) => s);
+const ROWS = {
+  '#treat': '<div class="dev-row"><span>Rawatan</span><div class="seg" id="dev-treat"><button data-bw="0" class="on">Warna</button><button data-bw="1">Hitam putih</button></div></div>',
+  '#wb': '<div class="dev-row"><span>WB</span><button id="dev-wb-pick" class="icon-btn" title="Penitis: klik pada sesuatu yang patut putih atau kelabu">⌖</button><select id="dev-wb" aria-label="White balance"><option value="shot">Seperti diambil</option><option value="auto">Auto</option><option value="custom">Custom</option></select></div>',
+  '#tone': '<div class="dev-row sub"><span>Tone</span><button id="dev-auto" class="outline small-btn" title="App laras exposure, contrast, highlights, shadows, whites dan blacks">Auto</button></div>',
+  '#presence': '<div class="dev-row sub"><span>Presence</span></div>',
+};
+const ALL = SLIDERS.flatMap(([, , s]) => s).filter(Array.isArray);
 const id = k => k.replace(/\./g, '-');
 const fmt = (k, v) => (k === 'exposure' ? `${v > 0 ? '+' : ''}${Number(v).toFixed(2)}` : /Hue$/.test(k) ? `${v}°` : `${v > 0 && !/Sat$|grain|noise|Noise|sharpen|defringe|lensBlur/.test(k) ? '+' : ''}${v}`);
 const getPath = (d, k) => k.split('.').reduce((o, p) => o?.[p], d) || 0;
@@ -39,7 +49,7 @@ const slider = ([k, label, min = -100, max = 100, step = 1, track, mix]) => `<la
 export const developPanelHtml = `
 <section class="ed-panel" id="panel-develop">
   <p class="dev-src" id="ed-dev-src"></p>
-  ${SLIDERS.map(([group, open, list]) => `<details class="dev-sec"${open ? ' open' : ''}><summary>${group}</summary>${group.startsWith('Pencampur') ? '<div class="seg mix-seg"><button data-m="hue" class="on">Hue</button><button data-m="sat">Saturation</button><button data-m="lum">Luminance</button></div>' : ''}${list.map(slider).join('')}</details>`).join('')}
+  ${SLIDERS.map(([group, open, list]) => `<details class="dev-sec"${open ? ' open' : ''}><summary>${group}</summary>${group.startsWith('Pencampur') ? '<div class="seg mix-seg"><button data-m="hue" class="on">Hue</button><button data-m="sat">Saturation</button><button data-m="lum">Luminance</button></div>' : ''}${list.map(x => (typeof x === 'string' ? ROWS[x] : slider(x))).join('')}</details>`).join('')}
   <p class="dim" id="ed-dev-legacy" hidden>Gambar ni ada pelarasan dari versi lama. Set semula untuk buang.</p>
   <button id="ed-dev-reset" class="outline">${icon('rotate-ccw')} Set semula Develop</button>
 </section>`;
@@ -47,6 +57,8 @@ export const developPanelHtml = `
 export function syncDevelop(recipe) {
   const d = recipe.develop || DEVELOP_DEFAULTS;
   for (const [k] of ALL) { const v = getPath(d, k); $(`#dev-${id(k)}`).value = v; $(`#dev-${id(k)}-out`).textContent = fmt(k, v); }
+  for (const b of document.querySelectorAll('#dev-treat [data-bw]')) b.classList.toggle('on', +b.dataset.bw === (d.bw ? 1 : 0));
+  const wb = $('#dev-wb'); if (wb) wb.value = !d.temp && !d.tint ? 'shot' : wb.value === 'auto' ? 'auto' : 'custom';
   const a = recipe.adjustments;
   $('#ed-dev-legacy').hidden = !(a && Object.values(a).some(Boolean));
 }
@@ -122,6 +134,46 @@ export function wireDevelop({ st, draw, save }) {
     for (const x of $('#panel-develop .mix-seg').children) x.classList.toggle('on', x === b);
     for (const l of document.querySelectorAll('#panel-develop .slider.mix')) l.hidden = !l.classList.contains(`mix-${b.dataset.m}`);
   };
+  // ---- Asas: treatment, white balance (preset, auto, eyedropper), tone Auto ----
+  const setDev = async (vals, persist = true) => {
+    const s = st(); if (!s) return;
+    s.recipe.develop = { ...DEVELOP_DEFAULTS, ...(s.recipe.develop || {}), ...vals };
+    if (isDefaultDevelop(s.recipe.develop)) s.recipe.develop = null;
+    syncDevelop(s.recipe); await update(); if (persist) await save();
+  };
+  // the photo developed with some sliders at 0 (RAW from its original data), small, for measuring
+  const measure = async zero => {
+    const s = st(), dev = { ...DEVELOP_DEFAULTS, ...(s.recipe.develop || {}), ...zero };
+    const bmp = s.lin ? await developBitmap(s.lin, dev, 0, s.fullW) : await renderRecipe(s.preview, { ...defaultRecipe(), develop: dev }, 320);
+    const w = Math.min(320, bmp.width), h = Math.round(bmp.height * w / bmp.width), c = new OffscreenCanvas(w, h), g = c.getContext('2d');
+    g.drawImage(bmp, 0, 0, w, h); bmp.close?.();
+    return g.getImageData(0, 0, w, h).data;
+  };
+  $('#dev-treat').onclick = e => { const b = e.target.closest('[data-bw]'); if (b) setDev({ bw: +b.dataset.bw }); };
+  $('#dev-wb').onchange = async e => {
+    if (e.target.value === 'shot') await setDev({ temp: 0, tint: 0 });
+    if (e.target.value === 'auto') { const v = autoWb(await measure({ temp: 0, tint: 0 })); await setDev(v); $('#dev-wb').value = 'auto'; }
+  };
+  $('#dev-auto').onclick = async () => {
+    const v = autoTone(await measure({ exposure: 0, contrast: 0, highlights: 0, shadows: 0, whites: 0, blacks: 0 }));
+    if (v) await setDev(v);
+  };
+  const pick = $('#dev-wb-pick'), cv = $('#ed-canvas');
+  pick.onclick = () => {
+    const s = st(); if (!s) return;
+    s.wbPick = !s.wbPick; pick.classList.toggle('on', s.wbPick); cv.classList.toggle('picking', s.wbPick);
+    if (s.wbPick) toast('Klik pada sesuatu yang patut putih atau kelabu (baju putih, dinding, awan).');
+  };
+  cv.addEventListener('click', async e => {
+    const s = st(); if (!s?.wbPick || s.tab !== 'develop') return;
+    const r = cv.getBoundingClientRect(), x = Math.floor((e.clientX - r.left) / r.width * cv.width), y = Math.floor((e.clientY - r.top) / r.height * cv.height);
+    const d = cv.getContext('2d').getImageData(Math.max(0, x - 2), Math.max(0, y - 2), 5, 5).data;
+    let R = 0, G = 0, B = 0; for (let i = 0; i < d.length; i += 4) { R += d[i]; G += d[i + 1]; B += d[i + 2]; }
+    const n = d.length / 4, dv = neutralWb(R / n, G / n, B / n), cur = s.recipe.develop || DEVELOP_DEFAULTS;
+    s.wbPick = false; pick.classList.remove('on'); cv.classList.remove('picking');
+    await setDev({ temp: Math.max(-100, Math.min(100, (cur.temp || 0) + dv.temp)), tint: Math.max(-100, Math.min(100, (cur.tint || 0) + dv.tint)) });
+    $('#dev-wb').value = 'custom';
+  });
   $('#ed-dev-reset').onclick = async () => {
     const s = st(); if (!s) return;
     s.recipe.develop = null; s.recipe.adjustments = null;

@@ -15,10 +15,11 @@ export const top = `<div class="ed-top">
   ${button('ed-undo','Undo','undo-2')}${button('ed-redo','Redo','redo-2')}
   <div class="seg"><button id="ed-before">Sebelum</button><button id="ed-after" class="on">Selepas</button>${button('ed-split','Sebelah','columns-2',true)}</div>
   ${button('ed-full','Skrin penuh','maximize')}</div>`;
-export const bottom = `<div class="ed-info"><span id="dimensions"></span>
+export const info = `<div class="ed-info"><span id="dimensions"></span>
   <div>${button('zoom-out','Kecilkan','minus')}<button id="zoom" title="Muat pada skrin">100%</button>${button('zoom-in','Besarkan','plus')}</div>
-  <div>${button('favorite','Tandakan untuk disimpan','star')}<span id="position"></span></div></div>
-  <div class="film">${button('previous','Sebelumnya','chevron-left')}<div id="frames"></div>${button('next','Seterusnya','chevron-right')}</div>`;
+  <div>${button('favorite','Tandakan untuk disimpan','star')}<span id="position"></span></div></div>`;
+export const film = `<div class="film-wrap"><div class="film-head"><span id="film-count"></span><span id="film-name"></span></div>
+  <div class="film">${button('previous','Sebelumnya','chevron-left')}<div id="frames"></div>${button('next','Seterusnya','chevron-right')}</div></div>`;
 export function syncColor(recipe) {
   for (const b of $('#looks').children) b.classList.toggle('on', b.dataset.id === (recipe.presetId || ''));
 }
@@ -53,11 +54,14 @@ export function workspace(s, draw, save, changePhoto, applySnippet) {
   $('#dimensions').textContent = s.full.width + ' × ' + s.full.height + ' px';
   $('#position').textContent = (i+1) + ' / ' + ids.length;
   s.urls=[];
-  const start = Math.max(0,Math.min(i-5,ids.length-11));
-  for (const id of ids.slice(start,start+11)) {
+  // Lightroom-style filmstrip: a long strip around this photo (thumbnails load as they scroll in)
+  const N = 61, start = Math.max(0,Math.min(i-30,ids.length-N));
+  $('#film-count').textContent = `${ids.length} gambar · ${i+1} dipilih`;
+  $('#film-name').textContent = photos.get(s.id)?.name || '';
+  for (const id of ids.slice(start,start+N)) {
     const p = photos.get(id), b = document.createElement('button'), img = new Image();
     img.src = URL.createObjectURL(p.thumb); s.urls.push(img.src);
-    img.alt = p.name; b.title = p.name;
+    img.alt = p.name; img.loading = 'lazy'; b.title = p.name;
     b.classList.toggle('on',id===s.id); b.append(img);
     b.onclick = () => changePhoto(id);
     $('#frames').append(b);
@@ -79,6 +83,14 @@ export function workspace(s, draw, save, changePhoto, applySnippet) {
     cv.style.maxHeight = zoom + 'cqh';
     cv.style.width = cv.width * zoom/100 + 'px';
   }
+  // Navigator buttons: Muat (fit), or 100/200/300% of the real picture size
+  s.zoomTo = z => {
+    const cv = $('#ed-canvas');
+    if (z === 'fit') return resize(100);
+    const px = +z / 100 * (s.full?.width || cv.width);
+    cv.style.maxWidth = cv.style.maxHeight = 'none'; cv.style.width = px * cv.width / (s.preview?.width || cv.width) + 'px';
+    $('#zoom').textContent = z + '%';
+  };
   $('#zoom-in').onclick = () => resize(zoom+10);
   $('#zoom-out').onclick = () => resize(zoom-10);
   $('#zoom').onclick = () => resize(100);

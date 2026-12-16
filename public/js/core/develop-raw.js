@@ -9,6 +9,7 @@ export const DEVELOP_DEFAULTS = Object.freeze({
   colorNoise: 0, ca: 0, defringe: 0, perspV: 0, perspH: 0,              // detail, optics, geometry
   texture: 0, clarity: 0, dehaze: 0, pvignette: 0, grain: 0, grainSize: 0, lensBlur: 0, // effects
   hsl: null, grading: null,                                              // colour mixer, colour grading (objects)
+  bw: 0,                                                                 // treatment: 1 = black & white
 });
 const KEYS = Object.keys(DEVELOP_DEFAULTS);
 // RAW data has highlight headroom; like other RAW editors, lift it a third of a stop by default.
@@ -16,7 +17,7 @@ const RAW_BASELINE_EV = 0.33;
 const emptyObj = v => v && typeof v === 'object' && Object.values(v).every(x => (x && typeof x === 'object' ? emptyObj(x) : !x));
 export const isDefaultDevelop = d => !d || KEYS.every(k => !d[k] || emptyObj(d[k]));
 // The colour/tone part only (sharpen and noise are spatial and run separately).
-const SPATIAL = new Set(['sharpen', 'noise', 'distortion', 'vignette', 'colorNoise', 'ca', 'defringe', 'perspV', 'perspH', 'texture', 'clarity', 'dehaze', 'pvignette', 'grain', 'grainSize', 'lensBlur', 'hsl', 'grading']);
+const SPATIAL = new Set(['sharpen', 'noise', 'distortion', 'vignette', 'colorNoise', 'ca', 'defringe', 'perspV', 'perspH', 'texture', 'clarity', 'dehaze', 'pvignette', 'grain', 'grainSize', 'lensBlur', 'hsl', 'grading', 'bw']);
 const isToneDefault = d => !d || KEYS.every(k => SPATIAL.has(k) || !d[k]);
 
 const toLin = v => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);

@@ -24,6 +24,7 @@ async function developMore(img, recipe) {
   if (d.defringe) defringe(img, d.defringe);
   if (recipe.heals?.length) healSpots(img, recipe.heals);
   const cl = colourLut(d); if (cl) applyLut(img, cl);
+  if (d.bw) { const a = img.data; for (let q = 0; q < a.length; q += 4) { const y = 0.299 * a[q] + 0.587 * a[q + 1] + 0.114 * a[q + 2]; a[q] = a[q + 1] = a[q + 2] = y; } } // hitam putih, after the colour mixer so its luminance sliders shape the grey
   if (d.dehaze) dehaze(img, d.dehaze);
   if (d.clarity) clarity(img, d.clarity);
   if (d.texture) texture(img, d.texture);
