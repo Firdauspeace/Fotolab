@@ -10,7 +10,7 @@ const SKIP_FILES = /(^|\/)(vendor|fonts|i18n-en\.js|i18n\.js)|worker\.js$/;
 function files(dir = ROOT) {
   const out = [];
   for (const n of readdirSync(dir)) {
-    const p = join(dir, n), r = relative(ROOT, p);
+    const p = join(dir, n), r = relative(ROOT, p).split('\\').join('/'); // same on Windows
     if (SKIP_FILES.test(r)) continue;
     if (statSync(p).isDirectory()) out.push(...files(p));
     else if (/\.(js|html)$/.test(n)) out.push(p);
@@ -86,7 +86,7 @@ export function uiStrings() {
   for (const f of files()) {
     const src = readFileSync(f, 'utf8');
     const lits = f.endsWith('.html') ? [src] : literals(src);
-    for (const lit of lits) for (const p of pieces(lit)) if (isUiText(p) && !set.has(p)) set.set(p, relative(ROOT, f));
+    for (const lit of lits) for (const p of pieces(lit)) if (isUiText(p) && !set.has(p)) set.set(p, relative(ROOT, f).split('\\').join('/'));
   }
   return set;
 }
