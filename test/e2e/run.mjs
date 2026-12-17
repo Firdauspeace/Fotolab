@@ -8,6 +8,7 @@ const only = process.argv[2];
 const fx = f => fileURLToPath(new URL(`../fixtures/${f}`, import.meta.url));
 const shots = fileURLToPath(new URL('./shots/', import.meta.url));
 const suites = {
+  adjustments: (await import('./adjustments.spec.mjs')).default,
   'library-tree': (await import('./library-tree.spec.mjs')).default,
   precision: (await import('./precision.spec.mjs')).default,
   library: (await import('./library.spec.mjs')).default,
