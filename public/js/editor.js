@@ -21,7 +21,7 @@ import { selectBase, layerPanelHtml, layerView, layerUi, wireLayers } from './ed
 import { developPanelHtml, syncDevelop, wireDevelop, loadDevelopSource, redevelop } from './editor-develop.js';
 import { applySettings, pickSettings } from './core/sync.js';
 import { skinPanelHtml, syncSkin, wireSkin, marks } from './editor-skin.js';
-import { healPanelHtml, maskPanelHtml, wireLocal, syncLocal, redrawLocal } from './editor-local.js';
+import { healPanelHtml, maskPanelHtml, wireLocal, syncLocal, redrawLocal, cancelSelection } from './editor-local.js';
 import { RATIOS, cropFrame, expandFrame, moveFrame, isExpand, frameAspect, framedSize, rotateFill } from './core/frame.js';
 
 const PREVIEW = 1600;
@@ -270,6 +270,7 @@ function undoUi() {
 }
 async function restore(snap) {
   if (!snap || !st) return;
+  cancelSelection();
   st.pending = null; st.pendingExpand = null; st.lmask = null;
   const turned = (snap.orient || 0) !== (st.recipe.orient || 0) || (snap.flip || null) !== (st.recipe.flip || null);
   st.recipe = { ...clone(snap), faces: turned ? snap.faces ?? null : st.recipe.faces };
@@ -436,6 +437,7 @@ async function turn(d, flipAxis = null) {
   if (!st) return;
   const r = st.recipe;
   if ((r.fills?.length || r.expand || r.heals?.length || r.removes?.length || r.masks?.length) && !confirm('Putar / flip akan buang AI Fill, Luaskan, tompok Buang dan mask pada gambar ni (boleh Undo). Teruskan?')) return;
+  cancelSelection();
   const mine = st, o = (((r.orient || 0) + d) % 360 + 360) % 360;
   // a flip toggles; flipping both ways is a half turn
   let flip = r.flip || null;
@@ -479,6 +481,7 @@ function close(quiet = false) {
     return true;
   }
   if ((st.pending || st.pendingExpand) && !confirm('Keluar tanpa menerima hasil AI ini?')) return false;
+  cancelSelection();
   document.removeEventListener('keys-changed', loadModels);
   if (st.hist.push(clone(st.recipe))) setRecipe(st.id, clone(st.recipe));
   if (st.hist.steps.length > 1) lastEdited = st.id;
@@ -512,7 +515,7 @@ function onKey(e) {
     const ids = navOrder(st.id), i = ids.indexOf(st.id), to = ids[i + (e.key === 'ArrowRight' ? 1 : -1)];
     if (to) changePhoto(to); return;
   }
-  if (e.key === 'Escape') return close();
+  if (e.key === 'Escape') return cancelSelection() || close();
   if (e.target.matches('input')) return; // a focused slider keeps its own keys
   if (k === 'g') return close();
   if (e.key === '\\' && !e.repeat) return setBefore(true);
@@ -538,12 +541,14 @@ function setSplit(on) {
   if (on && st.before) setBefore(false); else draw();
 }
 function setBefore(on) {
+  if (on) cancelSelection();
   st.before = on;
   $('#ed-before').classList.toggle('on', on); $('#ed-after').classList.toggle('on', !on);
   $('#ed-tag').textContent = on ? 'SEBELUM' : 'SELEPAS';
   draw(on);
 }
 function setTab(t, background = false) {
+  if (t !== st.tab) cancelSelection();
   st.tab = t;
   $('#panel-title').textContent = background ? 'Buang latar' : {develop:'Develop', color:'Warna', skin:'Retouch kulit', heal:'Buang objek', mask:'Mask (edit terpilih)', compose:'Komposisi', fill:'AI Fill', layer:'Layer'}[t];
   $('#ed-reset').hidden = t !== 'color';

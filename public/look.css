@@ -442,6 +442,15 @@ html[lang=en] .catalog-name::before { content: 'Catalog: '; }
 
 /* Buang + Mask */
 #ed-local { cursor: crosshair; }
+#ed-local.brushing { cursor: none; }
+#ed-local, #ed-selection-guide { touch-action: none; }
+#ed-selection-guide { pointer-events: none; }
+.mask-selection { display: grid; gap: 6px; padding-bottom: 10px; margin-bottom: 10px; border-bottom: 1px solid var(--line); }
+.mask-selection .seg { display: flex; }
+.mask-selection .seg button { flex: 1; padding-inline: 6px; }
+#selection-options { margin-top: 2px; }
+#selection-help, #selection-status { margin: 6px 0 0; }
+#selection-status:empty { display: none; }
 .mask-new, .mask-ops { display: flex; gap: 6px; flex-wrap: wrap; }
 .mask-new select, .mask-ops select { flex: 1; height: 32px; min-width: 120px; }
 .mask-ops button { height: 30px; padding: 0 10px; font-size: 12px; }

@@ -5,7 +5,8 @@ import { t as tr } from './i18n.js';
 import { $, toast } from './ui.js';
 import { findSpots } from './core/inpaint.js';
 import { brushAt, flashBrush } from './brush-cursor.js';
-import { PART_TYPES, PEOPLE_PARTS, MASK_ADJUST, maskAlpha, isPicturePart, skyAlpha, refineBox, regionGrow } from './core/mask.js';
+import { PART_TYPES, SELECTION_TYPES, PEOPLE_PARTS, MASK_ADJUST, maskAlpha, isPicturePart, skyAlpha, refineBox, regionGrow } from './core/mask.js';
+import { quickSelection, selectionBox } from './core/selection.js';
 import { detectBoxes } from './detect.js';
 import { personMask, peopleParts, magicMask } from './segment.js';
 
@@ -29,6 +30,22 @@ export const healPanelHtml = `
 
 export const maskPanelHtml = `
 <section class="ed-panel" id="panel-mask" hidden>
+  <div class="mask-selection">
+    <div class="seg" role="group" aria-label="Alat pemilihan">
+      <button id="select-object" aria-pressed="false">Pilih Objek</button>
+      <button id="quick-selection" aria-pressed="false">Pilihan Pantas</button>
+    </div>
+    <div id="selection-options" hidden>
+      <div class="seg" role="group" aria-label="Mod pemilihan">
+        <button id="selection-new" aria-pressed="false" title="Buat mask baharu daripada pilihan">Pilihan Baharu</button>
+        <button id="selection-add" aria-pressed="true" title="Tambah pada mask aktif">+ Tambah</button>
+        <button id="selection-subtract" aria-pressed="false" title="Tolak daripada mask aktif">− Tolak</button>
+      </div>
+      <label id="selection-size-row" class="slider" hidden><span>Saiz berus <output id="selection-size-out">6%</output></span><input id="selection-size" type="range" min="1" max="30" value="6"></label>
+      <p id="selection-help" class="dim small"></p>
+      <p id="selection-status" class="small" role="status"></p>
+    </div>
+  </div>
   <div class="mask-new"><select id="mask-type" aria-label="Jenis mask">${Object.entries(PART_TYPES).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select><button id="mask-add" class="primary">+ Mask baru</button></div>
   <ul id="mask-list" class="mask-list"></ul>
   <div id="mask-edit" hidden>
@@ -63,6 +80,7 @@ function overlay() {
     ov = document.createElement('canvas'); ov.id = 'ed-local'; ov.className = 'overlay';
     cv.parentElement.append(ov);
     ov.onpointerdown = down; ov.onpointermove = move; ov.onpointerup = ov.onpointercancel = up;
+    ov.onlostpointercapture = e => { if (S?.selectionDrag?.pointer === e.pointerId) cancelSelection(); };
     ov.onpointerleave = () => { S.lastPointer = null; cursor(null); };
   }
   ov.hidden = !['heal', 'mask'].includes(S?.tab);
@@ -86,7 +104,8 @@ async function pic(blob, w, h) {
 }
 const toPng = async (alpha, w, h) => {
   const c = new OffscreenCanvas(w, h), g = c.getContext('2d'), img = g.createImageData(w, h);
-  for (let i = 0; i < alpha.length; i++) { img.data.set([255, 255, 255], i * 4); img.data[i * 4 + 3] = Math.round(Math.min(1, Math.max(0, alpha[i])) * 255); }
+  img.data.fill(255);
+  for (let i = 0; i < alpha.length; i++) img.data[i * 4 + 3] = alpha[i] * 255;
   g.putImageData(img, 0, 0); return c.convertToBlob({ type: 'image/png' });
 };
 
@@ -115,8 +134,8 @@ async function personIn(box, W, H) {
   return a;
 }
 // any thing (not only people), from a click or a brush stroke, at the overlay size
-async function magicAlpha(roi, W, H, clip) {
-  const m = await magicMask(S.preview, roi, 1024), c = new OffscreenCanvas(m.w, m.h), g = c.getContext('2d'), img = g.createImageData(m.w, m.h);
+async function magicAlpha(roi, W, H, clip, source = S.preview) {
+  const m = await magicMask(source, roi, 1024), c = new OffscreenCanvas(m.w, m.h), g = c.getContext('2d'), img = g.createImageData(m.w, m.h);
   for (let i = 0; i < m.a.length; i++) { img.data.set([255, 255, 255], i * 4); img.data[i * 4 + 3] = Math.round(Math.min(1, Math.max(0, (m.a[i] - 0.3) / 0.4)) * 255); }
   g.putImageData(img, 0, 0);
   const o = new OffscreenCanvas(W, H), og = o.getContext('2d');
@@ -191,7 +210,150 @@ async function scribbled(part) {
   if (status) status.textContent = '';
 }
 
+// ---- Object Selection and Quick Selection ----
+function press(id, active) {
+  const b = $(id);
+  b.classList.toggle('on', active);
+  b.setAttribute('aria-pressed', String(active));
+}
+function selectionUi() {
+  const tool = S.selectionTool;
+  press('#select-object', tool === 'selectObject');
+  press('#quick-selection', tool === 'quickSelection');
+  for (const mode of ['new', 'add', 'subtract']) press('#selection-' + mode, mode === (S.selectionMode ?? 'add'));
+  $('#selection-options').hidden = !tool;
+  $('#selection-size-row').hidden = tool !== 'quickSelection';
+  $('#selection-help').textContent = tool === 'selectObject'
+    ? 'Klik objek atau seret kotak mengelilinginya.'
+    : 'Sapu bahagian yang mahu dipilih. Berus mengikut tepi. Guna [ dan ] untuk ubah saiz.';
+}
+function selectionStatus(message) {
+  $('#selection-status').textContent = message;
+}
+function setSelectionTool(tool) {
+  if (tool === (S.selectionTool ?? null)) return;
+  cancelSelection();
+  S.selectionTool = tool;
+  if (tool) setMaskBrush(null);
+  selectionUi();
+  cursor(null);
+  redrawLocal();
+}
+function setSelectionSize(size) {
+  S.selectionSize = Math.max(1, Math.min(30, size));
+  $('#selection-size').value = S.selectionSize;
+  $('#selection-size-out').textContent = S.selectionSize + '%';
+}
+export function cancelSelection() {
+  if (!S?.selectionDrag && !S?.selectionJob) return false;
+  S.selectionDrag = S.selectionJob = null;
+  selectionGuide();
+  selectionStatus('');
+  return true;
+}
+function selectionGuide() {
+  const ov = $('#ed-local'), d = S.selectionDrag;
+  let guide = $('#ed-selection-guide');
+  if (!d) { if (guide) guide.hidden = true; return; }
+  if (!guide) {
+    guide = document.createElement('canvas');
+    guide.id = 'ed-selection-guide';
+    guide.className = 'overlay';
+    guide.setAttribute('aria-hidden', 'true');
+    ov.after(guide);
+  }
+  const w = ov.width, h = ov.height;
+  if (guide.width !== w || guide.height !== h) { guide.width = w; guide.height = h; }
+  guide.hidden = false;
+  const g = guide.getContext('2d');
+  g.clearRect(0, 0, w, h);
+  if (d.tool === 'selectObject') {
+    const box = selectionBox(d.start, d.end);
+    g.setLineDash([6, 4]);
+    g.lineWidth = 2;
+    g.strokeStyle = '#fff';
+    g.strokeRect(box.x * w, box.y * h, box.w * w, box.h * h);
+    return;
+  }
+  g.setLineDash([]);
+  g.strokeStyle = g.fillStyle = d.mode === 'subtract' ? '#fbbf2488' : '#60a5faaa';
+  g.lineWidth = d.size / 100 * w;
+  g.lineJoin = g.lineCap = 'round';
+  g.beginPath();
+  if (d.points.length === 1) {
+    g.arc(d.start.x * w, d.start.y * h, g.lineWidth / 2, 0, Math.PI * 2);
+    g.fill();
+  } else {
+    for (const p of d.points) g.lineTo(p.x * w, p.y * h);
+    g.stroke();
+  }
+}
+async function finishSelection(d, end) {
+  const state = S, source = S.preview, recipe = S.recipe;
+  const job = S.selectionJob = {};
+  const active = () => S === state && !state.closed && state.tab === 'mask' && !state.before
+    && job === state.selectionJob && recipe === state.recipe && source === state.preview && d.mask === curMask();
+  selectionStatus('Sedang membina pilihan…');
+  // Let the status paint before the local CPU work begins.
+  await new Promise(resolve => requestAnimationFrame(() => setTimeout(resolve)));
+  try {
+    if (!active()) return;
+    const object = d.tool === 'selectObject';
+    const scale = Math.min(1, (object ? 1024 : 768) / Math.max(source.width, source.height));
+    const w = Math.max(1, Math.round(source.width * scale)), h = Math.max(1, Math.round(source.height * scale));
+    const pixels = () => {
+      const g = new OffscreenCanvas(w, h).getContext('2d');
+      g.drawImage(source, 0, 0, w, h);
+      return g.getImageData(0, 0, w, h);
+    };
+    let alpha, fallback = false;
+    if (object) {
+      const point = { x: Math.max(0, Math.min(1, d.start.x)), y: Math.max(0, Math.min(1, d.start.y)) };
+      const box = selectionBox(point, end);
+      const useBox = box.w * $('#ed-local').clientWidth >= 6 && box.h * $('#ed-local').clientHeight >= 6;
+      const { x, y, w: bw, h: bh } = box;
+      const roi = useBox ? { lasso: [{ x, y }, { x: x + bw, y }, { x: x + bw, y: y + bh }, { x, y: y + bh }] } : { keypoint: point };
+      alpha = await magicAlpha(roi, w, h, useBox ? box : null, source).catch(() => null);
+      if (!active()) return;
+      if (!alpha?.some(v => v >= 0.5)) {
+        fallback = true;
+        alpha = useBox ? refineBox(pixels(), box) : regionGrow(pixels(), point.x, point.y);
+      }
+    } else {
+      alpha = quickSelection(pixels(), [...d.points, end], d.size * w / 200);
+    }
+    if (!alpha.some(v => v >= 0.5)) {
+      selectionStatus('Tiada kawasan dipilih. Cuba klik, kotak atau sapuan lain.');
+      return;
+    }
+    const png = await (object && !fallback ? toPng(alpha, w, h) : softPng(alpha, w, h));
+    if (!active()) return;
+    let mask = d.mode === 'new' ? null : d.mask;
+    if (!mask) {
+      mask = { id: uid(), name: `${SELECTION_TYPES[d.tool]} ${masks().length + 1}`, parts: [], adjust: {} };
+      masks().push(mask);
+    }
+    mask.parts.push({ ...newPart(d.tool, d.mode === 'subtract' ? 'subtract' : 'add'), png });
+    S.maskSel = mask.id;
+    S.partSel = mask.parts.length - 1;
+    S.maskShow = true;
+    S.brush = null;
+    if (d.mode === 'new') S.selectionMode = 'add';
+    if (fallback) selectionStatus('Pilihan anggaran berdasarkan warna. Gunakan berus untuk kemaskan.');
+    else selectionStatus('Pilihan dikemas kini.');
+    selectionUi();
+    ui();
+    await Promise.all([ctx.save(), ctx.draw()]);
+  } catch {
+    if (active()) selectionStatus('Pilihan gagal. Cuba sekali lagi.');
+  } finally {
+    if (state.selectionJob === job) state.selectionJob = null;
+  }
+}
+
+let overlayDraw = 0;
 export async function redrawLocal() {
+  const ticket = ++overlayDraw;
   if (!S) return;
   const ov = overlay(); if (!ov || ov.hidden) return;
   const g = ov.getContext('2d'), W = ov.width, H = ov.height;
@@ -217,11 +379,13 @@ export async function redrawLocal() {
   const m = curMask(); if (!m) return;
   if (S.maskShow !== false && m.parts.length) {
     const img = photoPixels(), pics = await Promise.all(m.parts.map(p => (isPicturePart(p.type) && p.png ? pic(p.png, W, H) : null)));
+    if (ticket !== overlayDraw || S.closed || S.tab !== 'mask' || m !== curMask()) return;
     if (S.brush?.part === curPart() && S.brush.canvas) { const i = m.parts.indexOf(S.brush.part); pics[i] = brushAlpha(W, H); }
     const a = maskAlpha({ ...m, amount: 1 }, img, pics), out = g.createImageData(W, H);
     for (let i = 0; i < a.length; i++) { out.data[i * 4] = 255; out.data[i * 4 + 1] = 40; out.data[i * 4 + 2] = 40; out.data[i * 4 + 3] = Math.round(a[i] * 130); }
     g.putImageData(out, 0, 0);
   }
+  if (S.selectionTool) return;
   const p = curPart(); if (!p) return;
   if (p.type === 'object' && S.objBoxes) { // what can be clicked
     g.font = '600 12px sans-serif'; g.setLineDash([5, 4]); g.lineWidth = 1.5;
@@ -246,6 +410,19 @@ export async function redrawLocal() {
 let drag = null;
 function down(e) {
   const ov = $('#ed-local'), p = pt(e, ov);
+  if (S.tab === 'mask' && S.selectionTool) {
+    if (!e.isPrimary || e.button !== 0 || S.before || S.selectionJob) return;
+    const mode = S.selectionMode ?? 'add', mask = curMask();
+    if (mode === 'subtract' && !mask?.parts.length) {
+      selectionStatus('Pilih mask yang ada kawasan dahulu.');
+      return;
+    }
+    ov.setPointerCapture(e.pointerId);
+    S.selectionDrag = { pointer: e.pointerId, tool: S.selectionTool, mode, mask, start: p, end: p, points: [p], size: S.selectionSize ?? 6 };
+    selectionStatus('');
+    selectionGuide();
+    return;
+  }
   if (S.tab === 'heal') { ov.setPointerCapture(e.pointerId); S.stroke = { pts: [[p.x, p.y]], r: (S.healSize ?? 4) / 200 }; drag = { type: 'remove' }; redrawLocal(); return; }
   if (S.maskBrush && curMask()) quickBrushPart();
   const part = curPart(); if (!part) return toast('Tambah mask dulu (+ Mask baru).');
@@ -261,6 +438,13 @@ function down(e) {
 }
 function move(e) {
   S.lastPointer = e; cursor(e);
+  const smart = S.selectionDrag;
+  if (smart?.pointer === e.pointerId) {
+    smart.end = pt(e, $('#ed-local'));
+    if (smart.tool === 'quickSelection') smart.points.push(smart.end);
+    selectionGuide();
+    return;
+  }
   if (!drag) return;
   const p = pt(e, $('#ed-local'));
   if (drag.type === 'remove') { const l = S.stroke.pts.at(-1); if (Math.hypot(p.x - l[0], p.y - l[1]) > S.stroke.r / 3) { S.stroke.pts.push([p.x, p.y]); redrawLocal(); } return; }
@@ -272,7 +456,14 @@ function move(e) {
   if (drag.type === 'objbox') { const s = drag.start, c = v => Math.max(0, Math.min(1, v)); part.box = { x: c(Math.min(s.x, p.x)), y: c(Math.min(s.y, p.y)), w: Math.abs(p.x - s.x), h: Math.abs(p.y - s.y) }; }
   redrawLocal();
 }
-async function up() {
+async function up(e) {
+  const smart = S.selectionDrag;
+  if (smart?.pointer === e.pointerId) {
+    S.selectionDrag = null;
+    selectionGuide();
+    if (e.type === 'pointerup') await finishSelection(smart, pt(e, $('#ed-local')));
+    return;
+  }
   if (!drag) return;
   const d = drag; drag = null;
   if (d.type === 'remove') { const r = { ...S.stroke, pts: S.stroke.pts.map(q => q.map(v => Math.round(v * 1e5) / 1e5)) }; S.stroke = null; (S.recipe.removes ??= []).push(r); return changed(); }
@@ -316,6 +507,7 @@ function quickBrushPart() {
   S.brushErase = false;
 }
 function setMaskBrush(mode) {
+  if (mode && S.selectionTool) setSelectionTool(null);
   S.maskBrush = mode;
   for (const [id, v] of [['mb-add', 'add'], ['mb-sub', 'subtract'], ['mb-off', null]]) $('#' + id)?.classList.toggle('on', v === mode);
 }
@@ -376,6 +568,7 @@ function newPart(type, mode) {
 }
 async function addPart(type, mode) {
   const m = curMask(); if (!m) return;
+  setSelectionTool(null);
   setMaskBrush(null);
   const p = newPart(type, m.parts.length ? mode : 'add');
   m.parts.push(p); S.partSel = m.parts.length - 1; S.brush = null;
@@ -390,6 +583,7 @@ function brushRadiusPx() {
   const ov = $('#ed-local'); if (!ov) return 0;
   const w = ov.getBoundingClientRect().width;
   if (S.tab === 'heal') return ((S.healSize ?? 4) / 200) * w;
+  if (S.tab === 'mask' && S.selectionTool) return S.selectionTool === 'quickSelection' ? ((S.selectionSize ?? 6) / 200) * w : 0;
   const p = curPart();
   if (S.tab === 'mask' && (p?.type === 'brush' || S.maskBrush)) return ((S.brushSize ?? 6) / 200) * w;
   return 0;
@@ -398,11 +592,13 @@ function cursor(e) {
   const ov = $('#ed-local'); if (!ov) return;
   const r = e ? brushRadiusPx() : 0;
   ov.classList.toggle('brushing', !!r);
-  brushAt(e, r, S.tab === 'mask' && (S.maskBrush === 'subtract' || (!S.maskBrush && S.brushErase)));
+  const subtract = S.selectionTool ? S.selectionMode === 'subtract' : S.maskBrush === 'subtract' || (!S.maskBrush && S.brushErase);
+  brushAt(e, r, S.tab === 'mask' && subtract);
 }
 function brushSize(dir) {
   if (!S) return;
   if (S.tab === 'heal') { S.healSize = Math.max(1, Math.min(20, (S.healSize ?? 4) + dir)); $('#heal-size').value = S.healSize; $('#heal-size-out').textContent = S.healSize + '%'; }
+  else if (S.tab === 'mask' && S.selectionTool === 'quickSelection') setSelectionSize((S.selectionSize ?? 6) + dir);
   else if (S.tab === 'mask') { S.brushSize = Math.max(1, Math.min(30, (S.brushSize ?? 6) + dir)); const r = $('#mb-size'); if (r) { r.value = S.brushSize; r.previousElementSibling.querySelector('output').textContent = S.brushSize; } props(); }
   if (S.lastPointer) cursor(S.lastPointer); else flashBrush(brushRadiusPx());
 }
@@ -460,7 +656,8 @@ function ui() {
     li.querySelector('.nm').textContent = x.name || `Mask ${i + 1}`;
     li.onclick = e => {
       if (e.target.closest('.eye')) { x.hidden = !x.hidden || undefined; changed(); return; }
-      if (e.target.closest('.del')) { S.recipe.masks = masks().filter(y => y !== x); if (S.maskSel === x.id) S.maskSel = null; changed(); ui(); return; }
+      if (e.target.closest('.del')) { cancelSelection(); S.recipe.masks = masks().filter(y => y !== x); if (S.maskSel === x.id) S.maskSel = null; changed(); ui(); return; }
+      cancelSelection();
       S.maskSel = x.id; S.partSel = x.parts.length - 1; S.brush = null; ui(); redrawLocal();
     };
     return li;
@@ -470,9 +667,10 @@ function ui() {
   $('#mask-parts').replaceChildren(...m.parts.map((p, i) => {
     const li = document.createElement('li'); li.className = i === S.partSel ? 'on' : '';
     li.innerHTML = `<span class="mode ${p.mode || 'add'}">${i ? MODE_LABEL[p.mode || 'add'] : 'Mula'}</span><span class="nm"></span><button class="del" title="Buang bahagian">✕</button>`;
-    li.querySelector('.nm').textContent = PART_TYPES[p.type] + (p.type === 'people' ? ` · ${PEOPLE_PARTS[p.part || 'all']}${p.who != null ? ` · ${(S.objBoxes || []).filter(b => b.person)[p.who]?.name || 'Orang ' + (p.who + 1)}` : ''}` : '') + (p.label && ['object', 'objbox', 'objscribble', 'subject'].includes(p.type) ? ` · ${p.label}` : '');
+    li.querySelector('.nm').textContent = (SELECTION_TYPES[p.type] ?? PART_TYPES[p.type]) + (p.type === 'people' ? ` · ${PEOPLE_PARTS[p.part || 'all']}${p.who != null ? ` · ${(S.objBoxes || []).filter(b => b.person)[p.who]?.name || 'Orang ' + (p.who + 1)}` : ''}` : '') + (p.label && ['object', 'objbox', 'objscribble', 'subject'].includes(p.type) ? ` · ${p.label}` : '');
     li.onclick = e => {
-      if (e.target.closest('.del')) { m.parts.splice(i, 1); S.partSel = Math.min(S.partSel, m.parts.length - 1); S.brush = null; changed(); ui(); return; }
+      if (e.target.closest('.del')) { cancelSelection(); m.parts.splice(i, 1); S.partSel = Math.min(S.partSel, m.parts.length - 1); S.brush = null; changed(); ui(); return; }
+      setSelectionTool(null);
       S.partSel = i; S.brush = null; setMaskBrush(null); ui(); redrawLocal();
     };
     return li;
@@ -491,6 +689,14 @@ const onBrushSize = e => brushSize(e.detail);
 export function syncLocal(state) { S = state ?? S; if (S) ui(); }
 export function wireLocal(state, { draw, save }) {
   S = state; ctx = { draw, save };
+  $('#select-object').onclick = () => setSelectionTool(S.selectionTool === 'selectObject' ? null : 'selectObject');
+  $('#quick-selection').onclick = () => setSelectionTool(S.selectionTool === 'quickSelection' ? null : 'quickSelection');
+  for (const mode of ['new', 'add', 'subtract']) $('#selection-' + mode).onclick = () => {
+    cancelSelection();
+    S.selectionMode = mode;
+    selectionUi();
+  };
+  $('#selection-size').oninput = e => { setSelectionSize(+e.target.value); flashBrush(brushRadiusPx(), S.selectionMode === 'subtract'); };
   $('#heal-size').oninput = e => { S.healSize = +e.target.value; $('#heal-size-out').textContent = `${e.target.value}%`; flashBrush(brushRadiusPx()); };
   $('#heal-sens').oninput = e => { $('#heal-sens-out').textContent = e.target.value; };
   $('#heal-undo').onclick = () => { if (S.recipe.removes?.length) S.recipe.removes.pop(); else S.recipe.heals?.pop(); changed(); };

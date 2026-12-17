@@ -7,7 +7,7 @@ import { compositeLayers } from './layers-render.js';
 import { developImageData, sharpenNoise, isDefaultDevelop } from './core/develop-raw.js';
 import { lensCorrect, hasLens, defringe } from './core/lens.js';
 import { colourLut, clarity, texture, dehaze, grain, postVignette } from './core/effects.js';
-import { maskAlpha, applyMask, isPicturePart } from './core/mask.js';
+import { applyMask, isPicturePart, mergeMaskPart, finishMaskAlpha, MASK_ADJUST } from './core/mask.js';
 import { healSpots } from './core/heal.js';
 import { removeStrokes } from './core/inpaint.js';
 import { lensBlur } from './core/lensblur.js';
@@ -31,9 +31,13 @@ async function developMore(img, recipe) {
   if (d.clarity) clarity(img, d.clarity);
   if (d.texture) texture(img, d.texture);
   for (const m of recipe.masks || []) {
-    if (m.hidden || !m.parts?.length) continue;
-    const pics = await Promise.all(m.parts.map(p => (isPicturePart(p.type) && p.png ? alphaOf(p.png, W, H) : null)));
-    applyMask(img, maskAlpha(m, img, pics), m.adjust);
+    if (m.hidden || !m.parts?.length || !MASK_ADJUST.some(k => m.adjust?.[k])) continue;
+    let alpha = null;
+    for (const part of m.parts) {
+      const pic = isPicturePart(part.type) && part.png ? await alphaOf(part.png, W, H) : null;
+      alpha = mergeMaskPart(alpha, part, img, pic);
+    }
+    applyMask(img, finishMaskAlpha(alpha, m, img), m.adjust);
   }
   if (d.lensBlur) {
     const subj = recipe.blurSubject ? await alphaOf(recipe.blurSubject, W, H) : (() => { const a = new Float32Array(W * H); for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) a[y * W + x] = Math.max(0, 1 - Math.hypot(x / W - 0.5, y / H - 0.5) * 3); return a; })();
