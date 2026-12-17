@@ -48,6 +48,6 @@ export function matchesSearch(p, query) {
   if (!words.length) return true;
   const d = p.time != null ? new Date(p.time) : null;
   const iso = d ? d.toISOString().slice(0, 10) : '';
-  const hay = [p.name, d ? whenLabel(p.time) : '', iso, iso.split('-').reverse().join('/'), iso.split('-').reverse().join('.')].join(' ').toLowerCase();
+  const hay = [p.name, p.keywords || '', d ? whenLabel(p.time) : '', iso, iso.split('-').reverse().join('/'), iso.split('-').reverse().join('.')].join(' ').toLowerCase();
   return words.every(w => hay.includes(w));
 }

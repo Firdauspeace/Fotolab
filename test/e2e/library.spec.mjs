@@ -19,6 +19,7 @@ export default async function ({ page, base, fx, shots }) {
   const before = await centre(page, 'portrait-orient6.jpg');
   assert.ok(before.h > before.w, `portrait should be upright, got ${before.w}x${before.h}`);
 
+  await page.click('#lib-batch');
   await page.setInputFiles('#preset-input', [fx('warm.cube'), fx('sample.xmp')]);
   await page.getByText('Clarity2012').first().waitFor();
   await page.click('.preset-card:has-text("Warm Test")');

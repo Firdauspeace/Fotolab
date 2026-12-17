@@ -1,6 +1,17 @@
 // English for every Malay text in the app. null = not shown to people (or a name): left as it is.
 // Add a line here whenever you add Malay text; test/i18n.test.js checks. {0}, {1}: parts filled in by the app.
 export const EN = {
+  "Nama folder tidak sah.": "Invalid folder name.",
+  "Edit pukal": "Batch edit",
+  "Maklumat gambar": "Photo details",
+  "Pilih satu gambar untuk melihat butiran.": "Select one photo to see its details.",
+  "Kata kunci": "Keywords",
+  "Edit gambar": "Edit photo",
+  "Nama, tarikh atau kata kunci": "Name, date or keywords",
+  "Contoh: nikah, keluarga": "e.g. wedding, family",
+  "+ Subfolder": "+ Subfolder",
+  "Nama subfolder:": "Subfolder name:",
+  'Buang folder "{0}" dan semua subfolder? Gambar kekal dalam katalog.': 'Remove "{0}" and all its subfolders? Photos will stay in the catalog.',
   "Lasso": "Lasso",
   "Lasso {0}": "Lasso {0}",
   "Lasso −": "Lasso −",

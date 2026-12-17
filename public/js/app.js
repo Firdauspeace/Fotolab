@@ -10,7 +10,7 @@ import { activeCatalog } from './core/catalog.js';
 import * as lib from './library.js';
 startI18n(); // English or Malay, from Tetapan
 
-const openEditor = async id => (await import('./editor.js')).openEditor(id);
+const openEditor = async (id, options) => (await import('./editor.js')).openEditor(id, options);
 const openSettings = async (tab = 'keys') => (await import('./settings-ui.js')).openSettings(tab);
 
 $('#catalog-name').textContent = activeCatalog(localStorage).name; // before anything slow loads
@@ -49,7 +49,7 @@ $('#folder-input').onchange = async e => {
 $('#btn-open').onclick = async () => {
   // desktop app: a folder input gives File objects whose disk paths are known (RAW is re-read from there)
   if (window.fotolabDesktop) return $('#folder-input').click();
-  if (!window.showDirectoryPicker) return $('#file-input').click();
+  if (!window.showDirectoryPicker) return $('#folder-input').click();
   try {
     const dir = await window.showDirectoryPicker({ id: 'fotolab-open' });
     await importFolder(await lib.filesFromDirectory(dir), dir.name);
@@ -57,6 +57,8 @@ $('#btn-open').onclick = async () => {
   catch (e) { if (e.name !== 'AbortError') toast(e.message, { error: true }); }
 };
 
+$('#lib-batch').onclick = () => $('#lib-presets').showModal();
+$('#lib-presets-close').onclick = () => $('#lib-presets').close();
 $('#btn-import-preset').onclick = () => $('#preset-input').click();
 $('#btn-preset-folder').onclick = async () => { const n = await ask('Nama folder baru (contoh: Wedding Hangat):'); if (n?.trim()) addFolder(n); };
 $('#preset-input').onchange = async e => { await importPresetFiles([...e.target.files]); e.target.value = ''; };
@@ -65,6 +67,7 @@ $('#amount').oninput = () => { $('#amount-out').textContent = `${$('#amount').va
 const amount = () => Number($('#amount').value) / 100;
 // Apply the chosen preset with a preview first (and Undo after)
 function applyChosen(ids) {
+  $('#lib-presets').close();
   const id = selectedPresetId(), p = presets.find(x => x.id === id), a = amount();
   if (p?.kind === 'user') {
     const skin = p.snippet.groups?.includes('skin');
@@ -111,10 +114,11 @@ document.addEventListener('editor-back', e => showView(e.detail));
 
 $('#nav-editor').onclick = async () => {
   if (!$('#editor').hidden) return;
-  const id = [...lib.selected][0] || lib.libraryOrder()[0];
+  const picking = !$('#view-pick').hidden;
+  const id = picking ? (await import('./cull.js')).pickedPhoto() : [...lib.selected][0] || lib.visibleIds()[0];
   if (!id) { toast('Import gambar untuk mula mengedit.'); return $('#file-input').click(); }
   await showView('photos');
-  await openEditor(id);
+  await openEditor(id, picking ? { back: 'pick' } : {});
 };
 
 const openView = async id => (await import('./viewer.js')).openViewer(id, { edit: openEditor });

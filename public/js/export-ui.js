@@ -2,7 +2,7 @@
 // Then "Semakan": dark, burnt, face cut by the crop, not edited, too small; export all or skip the flagged ones.
 import { $, toast, progress, startJob, endJob } from './ui.js';
 import { icon } from './icons.js';
-import { photos, selected, keptIds, ensureSize, visibleIds, currentFolder } from './library.js';
+import { photos, selected, keptIds, ensureSize, visibleIds, inFolder, folderKey, currentFolder } from './library.js';
 import { getKv, setKv } from './store.js';
 import { EXPORT_PRESETS, DEFAULT_EXPORT, FORMATS, outSize, outNames } from './core/export-opts.js';
 import { ask } from './ui.js';
@@ -46,8 +46,8 @@ export async function openExport({ current = null } = {}) {
   o.dir = window.showDirectoryPicker ? (await getKv('export:dir').catch(() => null)) || null : null;
   const wm = await getKv('export:watermark').catch(() => null); // {blob, name}
   const kept = keptIds(), edited = kept.filter(id => isEdited(photos.get(id).recipe)), sel = [...selected].filter(id => photos.has(id));
-  const folder = currentFolder(), shown = visibleIds().filter(id => photos.get(id).pick !== 'reject');
-  const sets = { current: current ? [current] : [], sel, edited, kept, shown, folder: folder ? [...photos.values()].filter(p => p.folder === folder && p.pick !== 'reject').map(p => p.id) : [] };
+  const folder = currentFolder() || (folderKey() ? 'Tanpa folder' : null), shown = visibleIds().filter(id => photos.get(id).pick !== 'reject');
+  const sets = { current: current ? [current] : [], sel, edited, kept, shown, folder: folder ? [...photos.values()].filter(p => inFolder(p) && p.pick !== 'reject').map(p => p.id) : [] };
   const which0 = current ? 'current' : sel.length ? 'sel' : folder ? 'folder' : 'kept';
   const d = dialog();
   d.innerHTML = `

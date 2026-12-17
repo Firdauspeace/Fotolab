@@ -17,6 +17,8 @@ view.innerHTML = `
   <aside class="side album-side">
     <div>
       <h2>Pilih gambar</h2>
+      <label class="pick-folder">Folder<select id="pick-folder"></select></label>
+      <button class="outline" id="pick-edit">Edit gambar</button>
       <p class="dim">App tanda gambar yang mungkin nak dibuang. Awak yang putuskan.</p>
     </div>
     <button id="pick-analyse" class="primary big">Analisa</button>
@@ -64,7 +66,7 @@ const analysed = p => p.cull?.v === CULL_V;
 const byTime = ids => ids.sort((a, b) => photoTime(lib.photos.get(a)) - photoTime(lib.photos.get(b)) || lib.photos.get(a).name.localeCompare(lib.photos.get(b).name));
 
 function recompute() {
-  const items = [...lib.photos.values()].filter(analysed).map(p => ({ id: p.id, time: p.time ?? null, ...p.cull }));
+  const items = lib.folderPhotos().filter(analysed).map(p => ({ id: p.id, time: p.time ?? null, ...p.cull }));
   labels = cullLabels(items);
 }
 
@@ -78,11 +80,12 @@ function matches(p, f) {
   if (f === 'protect') return !!p.protect;
   return l.includes(f);
 }
-const list = () => byTime([...lib.photos.values()].filter(p => matches(p, filter)).map(p => p.id));
+const list = () => byTime(lib.folderPhotos().filter(p => matches(p, filter)).map(p => p.id));
 
 function counts() {
+  const photos = lib.folderPhotos();
   for (const [f] of FILTERS) {
-    view.querySelector(`[data-f="${f}"] .n`).textContent = [...lib.photos.values()].filter(p => matches(p, f)).length;
+    view.querySelector(`[data-f="${f}"] .n`).textContent = photos.filter(p => matches(p, f)).length;
   }
 }
 
@@ -137,6 +140,7 @@ function render() {
   if (i < 0) i = Math.min(curIdx, ids.length - 1);
   curIdx = Math.max(0, i); curId = ids[curIdx] ?? null;
   $('#pick-empty').hidden = !!curId; $('#pick-work').hidden = !curId;
+  $('#pick-edit').disabled = !curId;
   if (!curId) return;
   const p = lib.photos.get(curId), l = labels.get(curId) ?? [];
   $('#pick-pos').textContent = `${curIdx + 1} / ${ids.length}`;
@@ -190,7 +194,7 @@ async function decide(pick, advance) {
 const move = d => { const ids = list(); const i = Math.max(0, Math.min(ids.length - 1, ids.indexOf(curId) + d)); curIdx = i; curId = ids[i]; render(); };
 
 async function analyse() {
-  const todo = byTime([...lib.photos.values()].filter(p => !analysed(p)).map(p => p.id));
+  const todo = byTime(lib.folderPhotos().filter(p => !analysed(p)).map(p => p.id));
   if (!todo.length) return toast('Semua gambar dah dianalisa.');
   $('#pick-analyse').disabled = true;
   let done = 0, failed = 0;
@@ -214,7 +218,7 @@ async function analyse() {
 
 async function acceptAll() {
   recompute();
-  const undecided = [...lib.photos.values()].filter(p => !p.pick && analysed(p));
+  const undecided = lib.folderPhotos().filter(p => !p.pick && analysed(p));
   if (!undecided.length) return toast('Tiada gambar yang belum diputuskan (atau belum dianalisa).');
   const rej = undecided.filter(p => suggest(labels.get(p.id) ?? [], p.protect) === 'reject').map(p => p.id);
   const keep = undecided.filter(p => !rej.includes(p.id)).map(p => p.id);
@@ -225,7 +229,7 @@ async function acceptAll() {
 
 // ---- banding: the burst (or neighbours) side by side; keys act on the highlighted one ----
 async function compare(ids) {
-  const items = [...lib.photos.values()].filter(analysed).map(p => ({ id: p.id, time: p.time ?? null, ...p.cull }));
+  const items = lib.folderPhotos().filter(analysed).map(p => ({ id: p.id, time: p.time ?? null, ...p.cull }));
   const set = compareSet(curId, items, ids);
   const sharpest = set.reduce((b, id) => { const c = lib.photos.get(id).cull; const v = c ? (c.faceSharp ?? c.sharp) : -1; return v > b[1] ? [id, v] : b; }, [null, -1])[0];
   const box = $('#pick-compare');
@@ -258,9 +262,11 @@ $('#pick-cmp').onclick = () => { comparing = !comparing; render(); };
 
 // AI pilih terbaik: analyse first if needed, then keep the best and reject the rest (Undo puts the old picks back)
 async function pickBest() {
-  if ([...lib.photos.values()].some(p => !analysed(p))) await analyse();
+  const scope = lib.folderKey();
+  if (lib.folderPhotos().some(p => !analysed(p))) await analyse();
+  if (scope !== lib.folderKey()) return;
   recompute();
-  const all = [...lib.photos.values()].filter(analysed);
+  const all = lib.folderPhotos().filter(analysed);
   if (!all.length) return;
   const items = all.map(p => ({ id: p.id, time: p.time ?? null, rating: p.rating || 0, protect: !!p.protect, ...p.cull }));
   const best = bestPicks(items, labels, +$('#pick-share').value);
@@ -298,4 +304,33 @@ document.addEventListener('keydown', e => {
 });
 addEventListener('resize', () => { if (!view.hidden) { trimBig([]); render(); } });
 
-export function showPick() { render(); }
+const picker = $('#pick-folder');
+picker.onchange = async () => {
+  picker.dataset.scope = picker.value;
+  await lib.openFolder(picker.value);
+  filter = 'all';
+  curIdx = 0;
+  curId = null;
+  picker.blur();
+  render();
+};
+export const pickedPhoto = () => curId;
+$('#pick-edit').onclick = () => {
+  if (curId) document.dispatchEvent(new CustomEvent('open-editor', { detail: { id: curId, back: 'pick' } }));
+};
+export function showPick() {
+  const rows = document.querySelectorAll('#folder-bar .fchip');
+  picker.replaceChildren(...[...rows].map(row => {
+    const path = row.dataset.folder;
+    const label = path && path !== '__none' ? path : row.querySelector('.fopen').firstChild.textContent.trim();
+    return new Option(label, path);
+  }));
+  const folder = lib.folderKey() || '';
+  if (picker.dataset.scope !== folder) {
+    filter = 'all';
+    curId = null;
+    curIdx = 0;
+  }
+  picker.value = picker.dataset.scope = folder;
+  render();
+}

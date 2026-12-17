@@ -1,0 +1,50 @@
+import assert from 'node:assert/strict';
+
+export default async function ({ page, base, fx, shots }) {
+  await page.goto(base);
+  await page.setInputFiles('#file-input', ['face.jpg', 'portrait.jpg', 'dust.jpg'].map(fx));
+  await page.locator('.tile canvas[data-ready]').nth(2).waitFor();
+  const create = async (button, name) => {
+    await page.click(button);
+    await page.fill('.ask-in', name);
+    await page.click('.ask-dlg button[value="ok"]');
+  };
+  await page.click('.tile[data-name="face.jpg"]');
+  await page.click('.tile[data-name="portrait.jpg"]', { modifiers: ['Control'] });
+  await create('#folder-add', 'Wedding');
+  await page.locator('#folder-child').waitFor();
+  await page.click('.tile[data-name="face.jpg"]');
+  await create('#folder-child', 'Ceremony');
+  await page.locator('.fchip.on[data-folder="Wedding/Ceremony"]').waitFor();
+  await page.click('#nav-pick');
+  assert.equal(await page.inputValue('#pick-folder'), 'Wedding/Ceremony');
+  assert.equal(await page.textContent('#pick-pos'), '1 / 1');
+  await page.selectOption('#pick-folder', 'Wedding');
+  assert.match(await page.textContent('#pick-pos'), /\/ 2/);
+  await page.selectOption('#pick-folder', 'Wedding/Ceremony');
+  await page.click('#pick-edit');
+  await page.locator('#ed-canvas[data-rendered]').waitFor();
+  assert.equal(await page.textContent('#ed-title'), 'face.jpg');
+  assert.equal(await page.locator('#frames button').count(), 1);
+  await page.click('#ed-done');
+  await page.locator('#pick-folder').waitFor();
+  await page.click('#nav-editor');
+  await page.locator('#ed-canvas[data-rendered]').waitFor();
+  assert.equal(await page.textContent('#ed-title'), 'face.jpg');
+  await page.click('#ed-done');
+  await page.locator('#pick-folder').waitFor();
+  await page.click('#nav-photos');
+  await page.click('[data-folder="Wedding"] .fopen');
+  assert.equal(await page.locator('#lib-film img').count(), 2);
+  await page.click('#lib-film button[title="portrait.jpg"]');
+  await page.fill('#lib-keywords', 'family');
+  await page.press('#lib-keywords', 'Tab');
+  await page.fill('#lib-light', '0.5');
+  await page.locator('.tile.edited[data-name="portrait.jpg"]').waitFor();
+  await page.screenshot({ path: shots + 'library-tree.png' });
+  await page.reload();
+  await page.locator('#lib-film img').first().waitFor();
+  await page.fill('#lib-search', 'family');
+  assert.equal(await page.locator('#lib-film img').count(), 1);
+  assert.equal(await page.locator('#lib-film img').getAttribute('alt'), 'portrait.jpg');
+}
