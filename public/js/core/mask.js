@@ -6,8 +6,9 @@ import { clarity } from './effects.js';
 const clamp01 = v => (v < 0 ? 0 : v > 1 ? 1 : v);
 const smooth = t => { t = clamp01(t); return t * t * (3 - 2 * t); };
 export const PART_TYPES = { subject: 'Subjek', object: 'Objek (klik)', objscribble: 'Sapu objek', objbox: 'Kotak objek', sky: 'Langit', background: 'Latar', people: 'Orang', brush: 'Berus', linear: 'Linear', radial: 'Radial', color: 'Julat warna', luminance: 'Julat kecerahan' };
+export const SELECTION_TYPES = { selectObject: 'Pilih Objek', quickSelection: 'Pilihan Pantas' };
 export const PEOPLE_PARTS = { all: 'Seluruh orang', faceSkin: 'Kulit muka', bodySkin: 'Kulit badan', hair: 'Rambut', clothes: 'Pakaian', eyes: 'Mata', brows: 'Kening', lips: 'Bibir' };
-export const isPicturePart = t => ['subject', 'object', 'objscribble', 'objbox', 'sky', 'background', 'people', 'brush'].includes(t);
+export const isPicturePart = t => Object.hasOwn(SELECTION_TYPES, t) || ['subject', 'object', 'objscribble', 'objbox', 'sky', 'background', 'people', 'brush'].includes(t);
 export const MASK_ADJUST = ['exposure', 'contrast', 'highlights', 'shadows', 'whites', 'blacks', 'temp', 'tint', 'saturation', 'clarity'];
 
 // rgb 0..255 -> rough Lab (good enough to pick "that red dress")
@@ -42,22 +43,34 @@ export function partAlpha(part, img, pic) {
   return a;
 }
 
-// parts in order: the first sets, then each adds (max), subtracts (a * (1 - b)) or intersects (a * b)
-export function maskAlpha(mask, img, pics = []) {
-  const n = img.width * img.height;
-  let out = null;
-  mask.parts.forEach((p, i) => {
-    let b = partAlpha(p, img, pics[i]);
-    if (p.invert) b = b.map(v => 1 - v);
-    if (!out) { out = p.mode === 'subtract' ? new Float32Array(n) : b; if (p.mode !== 'subtract') return; }
-    const mode = p.mode || 'add';
-    for (let k = 0; k < n; k++) out[k] = mode === 'subtract' ? out[k] * (1 - b[k]) : mode === 'intersect' ? out[k] * b[k] : Math.max(out[k], b[k]);
-  });
-  out ??= new Float32Array(n);
-  if (mask.invert) for (let k = 0; k < n; k++) out[k] = 1 - out[k];
-  const amt = mask.amount ?? 1;
-  if (amt !== 1) for (let k = 0; k < n; k++) out[k] *= amt;
+// Compose in order so a mask with many strokes can be decoded one picture at a time.
+export function mergeMaskPart(out, part, img, pic) {
+  const alpha = isPicturePart(part.type) && pic ? pic : partAlpha(part, img);
+  if (!out) {
+    if (part.mode === 'subtract') return new Float32Array(img.width * img.height);
+    return Float32Array.from(alpha, v => part.invert ? 1 - v : v);
+  }
+  for (let i = 0; i < out.length; i++) {
+    const a = part.invert ? 1 - alpha[i] : alpha[i];
+    if (part.mode === 'subtract') out[i] *= 1 - a;
+    else if (part.mode === 'intersect') out[i] *= a;
+    else out[i] = Math.max(out[i], a);
+  }
   return out;
+}
+
+export function finishMaskAlpha(out, mask, img) {
+  out ??= new Float32Array(img.width * img.height);
+  const amount = mask.amount ?? 1;
+  if (mask.invert || amount !== 1) {
+    for (let i = 0; i < out.length; i++) out[i] = (mask.invert ? 1 - out[i] : out[i]) * amount;
+  }
+  return out;
+}
+
+export function maskAlpha(mask, img, pics = []) {
+  const out = mask.parts.reduce((a, part, i) => mergeMaskPart(a, part, img, pics[i]), null);
+  return finishMaskAlpha(out, mask, img);
 }
 
 // the mask's own sliders on a copy, blended back through the mask
