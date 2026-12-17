@@ -21,7 +21,8 @@ export default async function ({ page, base, fx }) {
   await page.click('#lib-zoom-in'); await page.click('#lib-zoom-in');
   assert.ok(await page.locator('.tile').first().evaluate(e => e.getBoundingClientRect().width) > w0 + 20);
 
-  // preset folders: new folder, move an imported preset into it
+  // preset folders: new folder, move an imported preset into it (the colour presets now live in Edit pukal)
+  await page.click('#lib-batch'); await page.locator('#lib-presets[open]').waitFor();
   await page.setInputFiles('#preset-input', [fx('warm.cube')]);
   await page.locator('.preset-card', { hasText: 'Warm Test' }).waitFor();
   await page.click('#btn-preset-folder');
@@ -30,6 +31,7 @@ export default async function ({ page, base, fx }) {
   await page.locator('.preset-card', { hasText: 'Warm Test' }).locator('.pmove').selectOption('Wedding');
   await page.waitForFunction(() => { const h = document.querySelector('.pfolder[data-folder="Wedding"] .n'); return h?.textContent === '1'; });
   assert.ok(await page.locator('.pfolder[data-folder="FotoLab"]').count());
+  await page.click('#lib-presets-close');
 
   // editor: Sebelah shows the before picture on the left of the edited one; Sync semua copies the colour to the others
   await page.dblclick('.tile[data-name="face.jpg"]'); await rendered(page);

@@ -86,8 +86,9 @@ export default async function ({ page, base, fx }) {
     const input = document.querySelector('#file-input');
     input.files = dt.files;
     input.dispatchEvent(new Event('change'));
-    document.querySelector('#prog-pause').click();
   }, b64);
+  await page.locator('#prog-pause').waitFor({ state: 'visible' }); // import has started (it first saves its folders)
+  await page.click('#prog-pause');
   assert.equal(await page.locator('#prog-pause').textContent(), 'Sambung');
   await page.waitForTimeout(1500);
   const paused = await page.locator('.tile').count();
