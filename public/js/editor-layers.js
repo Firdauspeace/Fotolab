@@ -1,4 +1,6 @@
 // Editor tab "Layer": photos, PNGs and text over (or under) the edited photo, with masks and "Buang latar".
+import { wireLasso, paintLasso } from './lasso.js';
+import { detectedCut, guidedCut } from './matte.js';
 import { renderBase } from './render-browser.js';
 import { compositeLayers, boxOf, bitmapOf } from './layers-render.js';
 import { withBase, BLENDS, newLayer, newText, addLayer, moveLayer, tidy, toLocal, coverScale, copyToPhoto } from './core/layers.js';
@@ -34,7 +36,7 @@ export const layerPanelHtml = () => `
       <label class="slider"><span>Model buang latar</span><select id="ly-model"><option value="subject">Subjek auto (orang, objek, kek, produk)</option><option value="local">Orang sahaja</option></select></label>
       <button id="ly-auto" class="primary">Buang latar</button>
       <button id="ly-png" class="outline">Simpan PNG lutsinar</button>
-      <div class="seg" id="ly-mode"><button data-m="move" class="on">Alih</button><button data-m="pick" title="Klik benda yang nak dikekalkan; klik lagi untuk tambah">Klik subjek</button><button data-m="hide">Berus sorok</button><button data-m="show">Berus tunjuk</button></div>
+      <div class="seg" id="ly-mode"><button data-m="move" class="on">Alih</button><button data-m="pick" title="Klik benda yang nak dikekalkan; klik lagi untuk tambah">Klik subjek</button><button data-m="hide">Berus sorok</button><button data-m="show">Berus tunjuk</button><button data-m="lasso">Lasso</button><button data-m="cut">Lasso −</button></div>
       <label class="row">Berus <input id="ly-brush" type="range" min="5" max="250" value="60"><output id="ly-brush-out">60</output></label>
       <button id="ly-mask-reset" class="outline">Buang mask</button>
     </div>
@@ -147,7 +149,7 @@ async function maskCanvas(l) {
   const s = st(), b = await base();
   let w, h;
   if (l.kind === 'base') { w = b.width; h = b.height; } else { const bmp = await bitmapOf(l.blob); w = bmp.width; h = bmp.height; }
-  const k = Math.min(1, 1024 / Math.max(w, h)), c = new OffscreenCanvas(Math.max(1, Math.round(w * k)), Math.max(1, Math.round(h * k)));
+  const k = Math.min(1, 1600 / Math.max(w, h)), c = new OffscreenCanvas(Math.max(1, Math.round(w * k)), Math.max(1, Math.round(h * k)));
   const g = c.getContext('2d');
   if (l.mask) g.drawImage(await bitmapOf(l.mask), 0, 0, c.width, c.height);
   else { g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); }
@@ -170,7 +172,7 @@ export function selectBase() {
   st().recipe.layers = withBase(L());
   st().layerSel = 'base';
   redraw();
-  $('#ly-model').focus();
+  $('#ly-auto').focus();
 }
 
 // alpha 0..1 (w x h) -> white canvas with that alpha
@@ -181,16 +183,23 @@ function alphaCanvas(a, w, h) {
 }
 // the subject of any photo: people, plus every sizeable thing found (cake, flowers in a vase, a car, a product)
 async function subjectMask(src) {
-  const people = await personMask(src, 1024), w = people.width, h = people.height, out = new OffscreenCanvas(w, h), g = out.getContext('2d');
-  g.drawImage(people, 0, 0);
-  const things = (await detectBoxes(src).catch(() => [])).filter(b => !b.person && (b.w * b.h) / (src.width * src.height) > 0.015);
-  for (const b of things) {
-    const x0 = b.x / src.width, y0 = b.y / src.height, x1 = (b.x + b.w) / src.width, y1 = (b.y + b.h) / src.height;
-    const m = await magicMask(src, { lasso: [{ x: x0, y: y0 }, { x: x1, y: y0 }, { x: x1, y: y1 }, { x: x0, y: y1 }] }).catch(() => null);
-    if (m) g.drawImage(alphaCanvas(m.a, m.w, m.h), 0, 0, w, h);
+  const scale = Math.min(1, 1600 / Math.max(src.width, src.height));
+  const w = Math.max(1, Math.round(src.width * scale)), h = Math.max(1, Math.round(src.height * scale));
+  const out = new OffscreenCanvas(w, h), g = out.getContext('2d');
+  const people = await personMask(src, 1600).catch(() => null);
+  if (people) g.drawImage(people, 0, 0, w, h);
+  const things = (await detectBoxes(src).catch(() => []))
+    .filter(b => b.w * b.h > src.width * src.height * 0.015)
+    .sort((a, b) => b.w * b.h - a.w * a.h);
+  // Recover clothing and limbs missed by the portrait model. Avoid adding
+  // unrelated furniture and decorations behind a group portrait.
+  const persons = things.filter(b => b.person);
+  for (const box of (persons.length ? persons : things).slice(0, 8)) {
+    const cut = await detectedCut(src, box, people);
+    g.drawImage(cut, 0, 0, w, h);
   }
   const d = g.getImageData(0, 0, w, h).data; let on = 0; for (let i = 3; i < d.length; i += 4) if (d[i] > 128) on++;
-  return on > (w * h) * 0.003 ? out : null;
+  return on > (w * h) * 0.003 ? guidedCut(src, out, w, h, true) : null;
 }
 // Klik subjek: the thing under the click is kept (added to what is already kept)
 async function pickSubject(l, u, v) {
@@ -289,6 +298,23 @@ export function wireLayers(api) {
   $('#ly-all').onclick = useOnAll;
 
   const cv = $('#ed-canvas');
+  st().cancelLayer = wireLasso(cv, () => {
+    const s = st();
+    if (s?.tab === 'layer' && !s.before && ['lasso', 'cut'].includes(s.lmode)) return s.lmode;
+  }, async (points, mode) => {
+    const s = st(), l = sel();
+    if (!l || l.kind === 'text') return;
+    const b = await base(), box = await boxOf(measure, l, b.width, b.height);
+    if (st() !== s || sel() !== l) return;
+    const mask = await maskCanvas(l);
+    if (st() !== s || sel() !== l) return;
+    if (!l.mask && mode === 'lasso') mask.getContext('2d').clearRect(0, 0, mask.width, mask.height);
+    paintLasso(mask, points.map(([x, y]) => {
+      const p = toLocal(box, x * b.width, y * b.height);
+      return [p.u, p.v];
+    }), mode === 'cut');
+    await setMask(l, mask);
+  });
   let drag = null;
   cv.addEventListener('pointerdown', async e => {
     const s = st(); if (!s || s.tab !== 'layer') return;

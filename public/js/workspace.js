@@ -99,7 +99,8 @@ export function workspace(s, draw, save, changePhoto, applySnippet) {
     resize((wantW / (fitH * cv.width / cv.height)) * 100);
     $('#zoom').textContent = z + '%';
   };
-  new ResizeObserver(() => s.layout()).observe(stage);
+  s.resizeObserver = new ResizeObserver(() => s.layout());
+  s.resizeObserver.observe(stage);
   s.zoomBy = d => resize(zoom + d);
   // mouse wheel over the picture: zoom in / out, the point under the pointer stays put
   stage.onwheel = e => {

@@ -127,3 +127,12 @@ body:has(#settings[open]) .toasts{visibility:hidden}
 #ai-error{border:1px solid #9e5353;border-radius:8px;background:#392629;padding:12px;overflow-wrap:anywhere;white-space:pre-line}
 #ai-error p{margin:0 0 8px;font-size:12px;line-height:1.6}
 #ai-error a{color:var(--blue);display:inline-block;margin-right:18px;min-height:28px}
+
+/* Manual selections */
+#ly-mode { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+#ly-mode button { white-space: normal; line-height: 1.2; }
+#ed-overlay { touch-action: none; }
+.stage .lasso-guide { pointer-events: none; z-index: 4; }
+#heal-lasso[aria-pressed=true], #mask-lasso[aria-pressed=true], #fill-lasso[aria-pressed=true] {
+  color: white; background: var(--blue);
+}

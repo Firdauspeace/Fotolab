@@ -13,7 +13,7 @@ const scalePoly = (poly, sx, sy = sx) => {
 };
 
 // Scanline fill: calls set(index) for each pixel centre inside poly.
-function fillPoly(poly, w, h, set) {
+export function fillPoly(poly, w, h, set) {
   const b = bounds(poly);
   const ys = Math.max(0, Math.floor(b.y0)), ye = Math.min(h - 1, Math.ceil(b.y1));
   for (let y = ys; y <= ye; y++) {
@@ -54,10 +54,11 @@ export function boxBlur(a, w, h, r) {
 }
 
 const ramp = (v, lo, hi, soft) => Math.min(clamp01((v - lo + soft) / soft), clamp01((hi + soft - v) / soft));
-export function skinScore(r, g, b) {
+export function skinScore(r, g, b, range = 50) {
   const cb = 128 - 0.168736 * r - 0.331264 * g + 0.5 * b;
   const cr = 128 + 0.5 * r - 0.418688 * g - 0.081312 * b;
-  return ramp(cb, 77, 127, 8) * ramp(cr, 133, 173, 8);
+  const extra = (range - 50) * 0.25;
+  return ramp(cb, 77 - extra, 127 + extra, 8) * ramp(cr, 133 - extra, 173 + extra, 8);
 }
 
 export function faceRadius(faces) {
@@ -69,7 +70,7 @@ export function faceRadius(faces) {
 // a face outline grown or shrunk about its centre (the 'Saiz kawasan' slider)
 export const scaleFace = (f, k) => (k === 1 ? f : { ...f, oval: scalePoly(f.oval, k) });
 
-export function skinMask(img, faces) {
+export function skinMask(img, faces, settings = {}, bodyMask, allFaces = faces, indices = []) {
   const { width: w, height: h, data } = img;
   const mask = new Float32Array(w * h);
   if (!faces.length) return mask;
@@ -86,8 +87,25 @@ export function skinMask(img, faces) {
       fillPoly(scalePoly(ex, 1 + (2 * dil) / Math.max(1, eb.w), 1 + (2 * dil) / Math.max(1, eb.h)), w, h, i => { mask[i] = -1; });
     }
   }
+  if (settings.body && bodyMask) {
+    const boxes = allFaces.map(f => bounds(f.oval));
+    const selected = new Set(indices);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const i = y * w + x;
+      if (mask[i] !== 0) continue;
+      const confidence = bodyMask.data[Math.floor(y * bodyMask.h / h) * bodyMask.w + Math.floor(x * bodyMask.w / w)];
+      if (confidence < 0.35) continue;
+      let nearest = -1, best = Infinity;
+      for (let j = 0; j < boxes.length; j++) {
+        const b = boxes[j];
+        const distance = (x - b.cx) ** 2 + (y - b.cy) ** 2;
+        if (distance < best) { best = distance; nearest = j; }
+      }
+      if (selected.has(nearest)) mask[i] = clamp01((confidence - 0.35) / 0.4) * settings.body / 100;
+    }
+  }
   for (let i = 0; i < mask.length; i++) {
-    if (mask[i] > 0) mask[i] = skinScore(data[i * 4], data[i * 4 + 1], data[i * 4 + 2]);
+    if (mask[i] > 0) mask[i] *= skinScore(data[i * 4], data[i * 4 + 1], data[i * 4 + 2], settings.skinRange);
     else mask[i] = 0;
   }
   return boxBlur(mask, w, h, blur);
@@ -141,9 +159,48 @@ export function personSettings(r, i) {
   const p = r.people?.[i];
   if (p?.on === false) return null;
   const s = Object.fromEntries(KEYS.map(k => [k, p?.[k] ?? r[k] ?? DEF[k]]));
-  return s.smooth > 0 || s.shine > 0 || s.blemish > 0 ? s : null;
+  for (const k of ['fine', 'medium', 'large', 'warm', 'cool', 'skinRange', 'body']) {
+    const value = p?.[k] ?? r[k];
+    if (value != null) s[k] = value;
+  }
+  return active(s) ? s : null;
 }
-export const hasRetouch = r => !!r && (['smooth', 'shine', 'blemish'].some(k => r[k] > 0) || !!r.people?.some(p => p && p.on !== false && (p.smooth > 0 || p.shine > 0 || p.blemish > 0)));
+const active = s => ['smooth', 'shine', 'blemish', 'fine', 'medium', 'large', 'warm', 'cool'].some(k => !!s[k]);
+export const hasRetouch = r => !!r && (active(r) || !!r.people?.some(p => p && p.on !== false && active(p)));
+
+// Split luminance into three bands. Limit contrast at high-contrast boundaries.
+export function skinFinish(img, mask, s, radius) {
+  const temperature = ((s.warm || 0) - (s.cool || 0)) * 0.18;
+  const detail = s.fine || s.medium || s.large;
+  if (!detail && !temperature) return;
+  const b = maskBox(mask, img.width, img.height, Math.ceil(radius * 2));
+  if (!b) return;
+  const { w, h } = b, d = img.data;
+  const pixel = i => (Math.floor(i / w) + b.y0) * img.width + i % w + b.x0;
+  let bands;
+  if (detail) {
+    const light = new Float32Array(w * h);
+    for (let i = 0; i < light.length; i++) {
+      const q = pixel(i) * 4;
+      light[i] = 0.299 * d[q] + 0.587 * d[q + 1] + 0.114 * d[q + 2];
+    }
+    bands = [light, ...[radius / 8, radius / 2, radius * 2].map(r => boxBlur(light.slice(), w, h, r))];
+  }
+  for (let i = 0; i < w * h; i++) {
+    const index = pixel(i), weight = mask[index];
+    if (!weight) continue;
+    let shift = 0;
+    if (bands) {
+      const [a, b1, c, base] = bands;
+      shift = ((a[i] - b1[i]) * (s.fine || 0) + (b1[i] - c[i]) * (s.medium || 0) + (c[i] - base[i]) * (s.large || 0)) / 100;
+      shift = 22 * Math.tanh(shift / 22);
+    }
+    const q = index * 4;
+    d[q] += weight * (shift + temperature);
+    d[q + 1] += weight * shift;
+    d[q + 2] += weight * (shift - temperature);
+  }
+}
 // faces with identical settings are done in one pass: [{settings, faces: [index]}]
 export function retouchGroups(r, n) {
   const groups = new Map();

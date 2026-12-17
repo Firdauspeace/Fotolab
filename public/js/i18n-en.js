@@ -1,6 +1,17 @@
 // English for every Malay text in the app. null = not shown to people (or a name): left as it is.
 // Add a line here whenever you add Malay text; test/i18n.test.js checks. {0}, {1}: parts filled in by the app.
 export const EN = {
+  "Lasso": "Lasso",
+  "Lasso {0}": "Lasso {0}",
+  "Lasso −": "Lasso −",
+  "Lukis keliling kawasan dan lepaskan untuk tutup bentuk.": "Draw around an area and release to close the shape.",
+  "Perincian halus": "Fine detail",
+  "Perincian sederhana": "Medium detail",
+  "Perincian kasar": "Large detail",
+  "Sejuk": "Cool",
+  "Julat kulit": "Skin range",
+  "Leher & tangan": "Neck & hands",
+  "Leher & tangan meluaskan retouch ke kulit badan yang dikesan. Laras perincian ke kiri untuk lembutkan atau ke kanan untuk tajamkan.": "Neck & hands extends retouching to detected body skin. Move detail sliders left to soften or right to sharpen.",
   "FotoLab": "FotoLab",
   "Tetapan": "Settings",
   "Gambar": "Photos",

@@ -2,6 +2,8 @@
 // like "content-aware fill"), not copied from one spot. Pure: works on {width, height, data} RGBA.
 // A stroke: {pts: [[x, y], ...], r}: points in 0..1 of the photo, r a fraction of the width.
 
+import { fillPoly } from './retouch.js';
+
 const PATCH = 3; // half size: 7 x 7 patches
 
 // strokes -> hole mask (1 = rebuild), slightly widened so no fringe of the old thing is left
@@ -12,6 +14,10 @@ export function rasterStrokes(W, H, strokes) {
     for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) if ((x - cx) ** 2 + (y - cy) ** 2 <= r * r) m[y * W + x] = 1;
   };
   for (const s of strokes || []) {
+    if (s.lasso) {
+      fillPoly(s.pts.map(([x, y]) => [x * W, y * H]), W, H, i => { m[i] = 1; });
+      continue;
+    }
     const r = Math.max(1.5, s.r * W) + 1.5, pts = s.pts || [];
     for (let i = 0; i < pts.length; i++) {
       const [x, y] = pts[i]; dot(x * W, y * H, r);

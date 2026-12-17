@@ -1,3 +1,4 @@
+import { wireLasso, paintLasso, lassoPath } from './lasso.js';
 import { t as tr } from './i18n.js';
 // Editor tabs "Buang" (spot removal) and "Mask" (selective edits). Both work on the whole photo (before crop), in
 // coordinates 0..1 of the (turned) photo. Picture parts of a mask (subject, sky, background, people parts, brush) are
@@ -16,6 +17,7 @@ const MODE_LABEL = { add: 'Tambah', subtract: 'Tolak', intersect: 'Silang' };
 export const healPanelHtml = `
 <section class="ed-panel" id="panel-heal" hidden>
   <p class="small">Sapu atas benda yang nak dibuang: habuk, tompok, wayar, tisu, objek kecil. App bina semula kawasan tu dari tekstur sekeliling.</p>
+  <button class="outline" id="heal-lasso" aria-pressed="false">Lasso</button>
   <label class="slider"><span>Saiz berus <output id="heal-size-out">4%</output></span><input id="heal-size" type="range" min="1" max="20" value="4"></label>
   <p class="dim small">Kekunci <kbd>[</kbd> <kbd>]</kbd> untuk kecil / besar.</p>
   <div class="step"><span class="st">Auto</span>
@@ -35,6 +37,7 @@ export const maskPanelHtml = `
       <button id="select-object" aria-pressed="false">Pilih Objek</button>
       <button id="quick-selection" aria-pressed="false">Pilihan Pantas</button>
     </div>
+    <button class="outline" id="mask-lasso" aria-pressed="false">Lasso</button>
     <div id="selection-options" hidden>
       <div class="seg" role="group" aria-label="Mod pemilihan">
         <button id="selection-new" aria-pressed="false" title="Buat mask baharu daripada pilihan">Pilihan Baharu</button>
@@ -79,6 +82,18 @@ function overlay() {
   if (!ov) {
     ov = document.createElement('canvas'); ov.id = 'ed-local'; ov.className = 'overlay';
     cv.parentElement.append(ov);
+    S.cancelLocal = wireLasso(ov, () => {
+      if (S.before) return null;
+      if (S.tab === 'heal' && S.healLasso) return 'heal';
+      if (S.tab === 'mask' && S.selectionTool === 'lasso') return S.selectionMode || 'add';
+    }, async (pts, mode) => {
+      if (mode === 'heal') {
+        (S.recipe.removes ??= []).push({ lasso: true, pts, r: 0 });
+        return changed();
+      }
+      if (mode === 'subtract' && !curMask()?.parts.length) return selectionStatus('Pilih mask yang ada kawasan dahulu.');
+      await finishSelection({ tool: 'lasso', mode, mask: curMask(), points: pts });
+    });
     ov.onpointerdown = down; ov.onpointermove = move; ov.onpointerup = ov.onpointercancel = up;
     ov.onlostpointercapture = e => { if (S?.selectionDrag?.pointer === e.pointerId) cancelSelection(); };
     ov.onpointerleave = () => { S.lastPointer = null; cursor(null); };
@@ -218,12 +233,13 @@ function press(id, active) {
 }
 function selectionUi() {
   const tool = S.selectionTool;
+  press('#mask-lasso', tool === 'lasso');
   press('#select-object', tool === 'selectObject');
   press('#quick-selection', tool === 'quickSelection');
   for (const mode of ['new', 'add', 'subtract']) press('#selection-' + mode, mode === (S.selectionMode ?? 'add'));
   $('#selection-options').hidden = !tool;
   $('#selection-size-row').hidden = tool !== 'quickSelection';
-  $('#selection-help').textContent = tool === 'selectObject'
+  $('#selection-help').textContent = tool === 'lasso' ? 'Lukis keliling kawasan dan lepaskan untuk tutup bentuk.' : tool === 'selectObject'
     ? 'Klik objek atau seret kotak mengelilinginya.'
     : 'Sapu bahagian yang mahu dipilih. Berus mengikut tepi. Guna [ dan ] untuk ubah saiz.';
 }
@@ -299,7 +315,7 @@ async function finishSelection(d, end) {
   try {
     if (!active()) return;
     const object = d.tool === 'selectObject';
-    const scale = Math.min(1, (object ? 1024 : 768) / Math.max(source.width, source.height));
+    const scale = Math.min(1, (d.tool === 'quickSelection' ? 768 : 1600) / Math.max(source.width, source.height));
     const w = Math.max(1, Math.round(source.width * scale)), h = Math.max(1, Math.round(source.height * scale));
     const pixels = () => {
       const g = new OffscreenCanvas(w, h).getContext('2d');
@@ -307,7 +323,12 @@ async function finishSelection(d, end) {
       return g.getImageData(0, 0, w, h);
     };
     let alpha, fallback = false;
-    if (object) {
+    let png;
+    if (d.tool === 'lasso') {
+      const canvas = new OffscreenCanvas(w, h);
+      paintLasso(canvas, d.points);
+      png = await canvas.convertToBlob();
+    } else if (object) {
       const point = { x: Math.max(0, Math.min(1, d.start.x)), y: Math.max(0, Math.min(1, d.start.y)) };
       const box = selectionBox(point, end);
       const useBox = box.w * $('#ed-local').clientWidth >= 6 && box.h * $('#ed-local').clientHeight >= 6;
@@ -322,11 +343,11 @@ async function finishSelection(d, end) {
     } else {
       alpha = quickSelection(pixels(), [...d.points, end], d.size * w / 200);
     }
-    if (!alpha.some(v => v >= 0.5)) {
+    if (!png && !alpha.some(v => v >= 0.5)) {
       selectionStatus('Tiada kawasan dipilih. Cuba klik, kotak atau sapuan lain.');
       return;
     }
-    const png = await (object && !fallback ? toPng(alpha, w, h) : softPng(alpha, w, h));
+    png ??= await (object && !fallback ? toPng(alpha, w, h) : softPng(alpha, w, h));
     if (!active()) return;
     let mask = d.mode === 'new' ? null : d.mask;
     if (!mask) {
@@ -361,6 +382,13 @@ export async function redrawLocal() {
   if (S.tab === 'heal') {
     g.lineWidth = 1.5; g.setLineDash([4, 3]);
     for (const r of [...(S.recipe.removes || []), ...(S.stroke ? [S.stroke] : [])]) {
+      if (r.lasso) {
+        lassoPath(g, r.pts);
+        g.strokeStyle = '#fff';
+        g.lineWidth = 1.5;
+        g.stroke();
+        continue;
+      }
       const live = r === S.stroke, rad = Math.max(2, r.r * W);
       g.strokeStyle = live ? '#ff5a5a' : r.auto ? '#93c5fdaa' : '#ffffffaa'; g.fillStyle = '#ff3c3c66';
       g.lineWidth = live ? rad * 2 : 1.5; g.lineCap = g.lineJoin = 'round';
@@ -689,6 +717,12 @@ const onBrushSize = e => brushSize(e.detail);
 export function syncLocal(state) { S = state ?? S; if (S) ui(); }
 export function wireLocal(state, { draw, save }) {
   S = state; ctx = { draw, save };
+  $('#heal-lasso').onclick = () => {
+    S.healLasso = !S.healLasso;
+    press('#heal-lasso', S.healLasso);
+    cursor(null);
+  };
+  $('#mask-lasso').onclick = () => setSelectionTool(S.selectionTool === 'lasso' ? null : 'lasso');
   $('#select-object').onclick = () => setSelectionTool(S.selectionTool === 'selectObject' ? null : 'selectObject');
   $('#quick-selection').onclick = () => setSelectionTool(S.selectionTool === 'quickSelection' ? null : 'quickSelection');
   for (const mode of ['new', 'add', 'subtract']) $('#selection-' + mode).onclick = () => {

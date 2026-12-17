@@ -3,7 +3,11 @@
 import { $ } from './ui.js';
 import { hasRetouch } from './core/retouch.js';
 
-const SLIDERS = [['smooth', 'Licin', 0], ['detail', 'Tekstur kulit', 50], ['shine', 'Kurangkan kilat', 0], ['blemish', 'Jerawat & bintik', 0], ['area', 'Saiz kawasan muka', 100, 50, 180]];
+const SLIDERS = [['smooth', 'Licin', 0], ['detail', 'Tekstur kulit', 50], ['shine', 'Kurangkan kilat', 0], ['blemish', 'Jerawat & bintik', 0], ['area', 'Saiz kawasan muka', 100, 50, 180],
+  ['fine', 'Perincian halus', 0, -100, 100], ['medium', 'Perincian sederhana', 0, -100, 100],
+  ['large', 'Perincian kasar', 0, -100, 100], ['warm', 'Hangat', 0], ['cool', 'Sejuk', 0],
+  ['skinRange', 'Julat kulit', 50], ['body', 'Leher & tangan', 0]];
+
 const unit = k => (k === 'area' ? '%' : '');
 
 export const skinPanelHtml = `
@@ -12,6 +16,7 @@ export const skinPanelHtml = `
   <div class="people" id="ed-people" hidden></div>
   <label class="check" id="ed-person-on-row" hidden><input type="checkbox" id="ed-person-on"> Retouch muka ni</label>
   ${SLIDERS.map(([k, label, v, min = 0, max = 100]) => `<label class="slider"><span>${label} <output id="ed-${k}-out">${v}${unit(k)}</output></span><input id="ed-${k}" type="range" min="${min}" max="${max}" value="${v}"></label>`).join('')}
+  <p class="dim small">Leher &amp; tangan meluaskan retouch ke kulit badan yang dikesan. Laras perincian ke kiri untuk lembutkan atau ke kanan untuk tajamkan.</p>
   <button class="outline" id="ed-person-reset" hidden>Ikut tetapan semua muka</button>
   <p class="dim" id="ed-skin-note">Mata, kening dan bibir tak disentuh. Klik muka atas gambar untuk laras seorang sahaja.</p>
 </section>`;
@@ -19,7 +24,7 @@ export const skinPanelHtml = `
 let S = null, ctx = null; // editor state, {draw, save}
 const who = () => S.skinFace ?? -1; // -1 = all faces
 const faces = () => S.recipe.faces || [];
-const tidy = r => (r && (hasRetouch(r) || r.people?.some(Boolean) || (r.area && r.area !== 100)) ? r : null);
+const tidy = r => (r && (hasRetouch(r) || r.body || (r.skinRange ?? 50) !== 50 || r.people?.some(Boolean) || (r.area && r.area !== 100)) ? r : null);
 
 function values() {
   const r = S.recipe.retouch || {}, i = who(), p = i >= 0 ? r.people?.[i] : null;
