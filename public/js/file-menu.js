@@ -133,8 +133,7 @@ async function run(act) {
 }
 
 export async function wireFileMenu() {
-  const h = await getKv('catalogFile').catch(() => null);
-  fileName = isHandle(h) ? h.name : null;
+  // keys and the menu work at once; the saved file's name is read a moment later
   $('#catalog-name').onclick = openMenu;
   document.addEventListener('catalog-changed', () => { if (localStorage.getItem(DIRTY()) !== '1') { localStorage.setItem(DIRTY(), '1'); showState(); } });
   document.addEventListener('keydown', e => {
@@ -144,5 +143,8 @@ export async function wireFileMenu() {
     if (!act) return;
     e.preventDefault(); e.stopPropagation(); closeMenu(); run(act);
   }, true);
+  showState();
+  const h = await getKv('catalogFile').catch(() => null);
+  fileName = isHandle(h) ? h.name : null;
   showState();
 }
