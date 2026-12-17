@@ -1,3 +1,4 @@
+import { detectedCut, guidedCut } from './matte.js';
 import { personMask } from './segment.js';
 import { providers } from './ai-client.js';
 import { toast } from './ui.js';
@@ -15,9 +16,6 @@ async function boxes(source) {
   }
   return detector.detect(source).detections.map(({ boundingBox: b, categories: [c] }) => ({ person: c.categoryName === 'person', label: c.categoryName, x: b.originX, y: b.originY, w: b.width, h: b.height }));
 }
-// soft, slightly widened edge: the AI blends the new picture in without a hard, jagged border
-const soft = (g, px, fn) => { g.save(); g.filter = `blur(${Math.max(1, px)}px)`; fn(); g.restore(); fn(); };
-const edge = W => Math.round(W * 0.004);
 // the person mask in the selection colour (red, half see-through), soft alpha kept
 function tint(mask) {
   const c = new OffscreenCanvas(mask.width, mask.height), g = c.getContext('2d');
@@ -25,29 +23,16 @@ function tint(mask) {
   return c;
 }
 
-// people: the cut-out of each person (segmentation inside their box), not a rectangle
-async function people(source, W, H) {
-  const [raw, found] = await Promise.all([personMask(source, 1600), boxes(source)]), mask = tint(raw);
-  const sx = W / source.width, sy = H / source.height;
-  const draw = (g, box) => soft(g, edge(W), () => {
-    if (!box) return g.drawImage(mask, 0, 0, W, H);
-    g.save(); g.beginPath(); g.rect(box.x * sx, box.y * sy, box.w * sx, box.h * sy); g.clip(); g.drawImage(mask, 0, 0, W, H); g.restore();
-  });
-  const persons = found.filter(b => b.person).sort((a, b) => a.x - b.x).map(b => {
-    const m = 0.08; return { x: b.x - b.w * m, y: b.y - b.h * m, w: b.w * (1 + 2 * m), h: b.h * (1 + 2 * m) };
-  });
-  const items = persons.map((box, i) => ({ name: `Orang ${i + 1}`, draw: g => draw(g, box) }));
-  return items.length ? items : [{ name: 'Semua orang', draw: g => draw(g, null) }];
-}
-async function objects(source, W, H) {
-  const sx = W / source.width, sy = H / source.height, raw = await personMask(source, 1600).catch(() => null), mask = raw && tint(raw);
-  return (await boxes(source)).map((b, i) => ({
-    name: (b.person ? 'Orang' : b.label) + ' ' + (i + 1),
-    draw(g) {
-      soft(g, edge(W), () => {
-        if (b.person && mask) { g.save(); g.beginPath(); g.rect(b.x * sx, b.y * sy, b.w * sx, b.h * sy); g.clip(); g.drawImage(mask, 0, 0, W, H); g.restore(); }
-        else { g.beginPath(); g.roundRect(b.x * sx, b.y * sy, b.w * sx, b.h * sy, Math.min(b.w * sx, b.h * sy) * 0.08); g.fill(); }
-      });
+async function targetsFor(source, peopleOnly) {
+  const found = await boxes(source).catch(() => []);
+  const items = peopleOnly ? found.filter(b => b.person).sort((a, b) => a.x - b.x) : found;
+  const people = items.some(b => b.person) || peopleOnly ? await personMask(source, 1600).catch(() => null) : null;
+  if (!items.length && peopleOnly && people) return [{ name: 'Semua orang', draw: g => g.drawImage(people, 0, 0, g.canvas.width, g.canvas.height) }];
+  return items.map((box, i) => ({
+    name: (box.person ? 'Orang' : box.label) + ' ' + (i + 1),
+    async draw(g) {
+      const mask = await detectedCut(source, box, people);
+      g.drawImage(mask, 0, 0, g.canvas.width, g.canvas.height);
     },
   }));
 }
@@ -88,25 +73,41 @@ export function wireDetection(state, clear) {
   const overlay = get('ed-overlay'), status = get('detect-status'), targets = get('targets');
   const choices = get('detect'), prompt = get('ed-prompt'), writer = get('writer');
   let subject = '';
-  const reset = () => { subject = ''; targets.replaceChildren(); status.textContent = 'Pilih kawasan dengan berus atau kesan semula.'; };
+  let revision = 0;
+  overlay.addEventListener('pointerdown', () => {
+    revision++;
+    status.textContent = 'Semak kawasan merah sebelum menjana. Tepi dilembutkan supaya hasil AI bercantum.';
+  }, true);
+  const reset = () => { revision++; subject = ''; targets.replaceChildren(); status.textContent = 'Pilih kawasan dengan berus atau kesan semula.'; };
   get('ed-clear').addEventListener('click', reset);
   get('ed-accept').addEventListener('click', reset);
-  const apply = items => {
+  const apply = async items => {
+    const ticket = ++revision;
     if (state.pending || !overlay.isConnected) return;
     if (state.before) get('ed-after').click();
-    clear();
-    const g = overlay.getContext('2d');
+    const result = new OffscreenCanvas(overlay.width, overlay.height);
+    const g = result.getContext('2d');
     g.save();
     g.globalCompositeOperation = 'source-over';
-    g.fillStyle = 'rgba(255,60,60,0.55)';
-    for (const item of items) item.draw(g);
+    g.fillStyle = '#fff';
+    status.textContent = 'Sedang membina pilihan…';
+    for (const item of items) {
+      await item.draw(g);
+      if (ticket !== revision || !overlay.isConnected || state.pending || state.tab !== 'fill') return;
+    }
     g.restore();
+    const ctx = overlay.getContext('2d');
+    clear();
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.drawImage(tint(guidedCut(state.preview, result, result.width, result.height)), 0, 0);
+    status.textContent = 'Semak kawasan merah sebelum menjana. Tepi dilembutkan supaya hasil AI bercantum.';
     subject = items.map(x => x.name).join(', ');
     for (const button of targets.children) button.classList.toggle('on', button.textContent === (items.length > 1 ? 'Semua' : subject));
   };
   choices.onclick = async e => {
     const kind = e.target.dataset.kind;
     if (!kind || state.pending) return;
+    const request = ++revision;
     const buttons = [...choices.children];
     buttons.forEach(b => { b.disabled = true; b.classList.toggle('on', b === e.target); });
     status.textContent = 'Sedang mengesan…';
@@ -117,33 +118,28 @@ export function wireDetection(state, clear) {
       const W = overlay.width, H = overlay.height;
       if (kind === 'face') {
         await state.faceReady;
-        // the face outline, a little wider and up to the hairline, with a soft edge
         items = (state.recipe.faces || []).map((face, i) => ({
           name: 'Muka ' + (i + 1),
           draw(g) {
-            const xs = face.oval.map(p => p[0]), ys = face.oval.map(p => p[1]);
-            const cx = (Math.min(...xs) + Math.max(...xs)) / 2, cy = (Math.min(...ys) + Math.max(...ys)) / 2, top = Math.min(...ys), hgt = Math.max(...ys) - top;
-            soft(g, edge(W), () => {
-              g.beginPath();
-              face.oval.forEach(([x, y], k) => { const px = (cx + (x - cx) * 1.08) * W, py = (cy + (y - cy) * 1.08 - (y < cy ? hgt * 0.06 * (cy - y) / (cy - top || 1) : 0)) * H; k ? g.lineTo(px, py) : g.moveTo(px, py); });
-              g.closePath(); g.fill();
-            });
+            g.beginPath();
+            for (const [x, y] of face.oval) g.lineTo(x * W, y * H);
+            g.closePath();
+            g.fill();
           },
         }));
-      } else if (kind === 'people') items = await people(state.preview, W, H);
-      else items = await objects(state.preview, W, H);
-      if (!overlay.isConnected || state.pending) return;
+      } else items = await targetsFor(state.preview, kind === 'people');
+      if (revision !== request || !overlay.isConnected || state.pending || state.tab !== 'fill') return;
       if (!items.length) { status.textContent = 'Tiada padanan. Cuba berus manual.'; return; }
-      status.textContent = kind === 'object' ? 'Orang ikut bentuk badan; objek lain ikut kotak. Kemaskan dengan berus atau pemadam.' : 'Semak kawasan merah sebelum menjana. Tepi dilembutkan supaya hasil AI bercantum.';
+
       const add = (label, selection) => {
         const b = document.createElement('button');
         b.textContent = label;
-        b.onclick = () => apply(selection);
+        b.onclick = () => apply(selection).catch(error => { status.textContent = 'Gagal mengesan. ' + error.message; });
         targets.append(b);
       };
       if (items.length > 1) add('Semua', items);
       items.forEach(item => add(item.name, [item]));
-      apply(kind === 'object' ? [items[0]] : items);
+      await apply(kind === 'object' ? [items[0]] : items);
     } catch (error) { status.textContent = 'Gagal mengesan. ' + error.message; }
     finally { buttons.forEach(b => b.disabled = false); }
   };

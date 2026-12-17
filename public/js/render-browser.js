@@ -124,6 +124,17 @@ export async function renderRecipe(bitmap, recipe, maxSide = 0, live = null) {
 }
 
 // The photo itself, without layers (the editor caches this while layers move).
+const bodyMasks = new WeakMap();
+async function bodySkin(bitmap, r) {
+  if (!r?.body && !r?.people?.some(p => p?.body)) return;
+  if (!bodyMasks.has(bitmap)) {
+    bodyMasks.set(bitmap, import('./segment.js').then(({ peopleParts }) => peopleParts(bitmap, 768))
+      .then(({ w, h, bodySkin }) => ({ w, h, data: bodySkin }))
+      .catch(() => { bodyMasks.delete(bitmap); return null; }));
+  }
+  return bodyMasks.get(bitmap);
+}
+
 export async function renderBase(bitmap, recipe, maxSide = 0) {
   if ((recipe.orient || recipe.flip) && !oriented.has(bitmap)) bitmap = orientBitmap(bitmap, recipe.orient, recipe.flip);
   const f = recipe.frame || null;
@@ -149,14 +160,15 @@ export async function renderBase(bitmap, recipe, maxSide = 0) {
     fills.push({ box: { x, y, w, h }, patch, mask });
   }
   const lut = await lutFor(recipe.presetId), rot = recipe.rotate || 0;
+  const bodyMask = await bodySkin(bitmap, recipe.retouch);
   if (!f && !rot) {
-    renderPixels(img, recipe, { lut, fills });
+    renderPixels(img, recipe, { lut, fills, bodyMask });
     adjust(img, recipe.adjustments);
     finishing(img, recipe.develop);
     g.putImageData(img, 0, 0);
     return c;
   }
-  renderPixels(img, recipe, { lut: null, fills });
+  renderPixels(img, recipe, { lut: null, fills, bodyMask });
   g.putImageData(img, 0, 0);
   let src = c;
   if (rot) { // rotate about the centre, scaled up so no empty corners show

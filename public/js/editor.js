@@ -5,6 +5,7 @@ import { rail, top, info, film, workspace, syncColor } from './workspace.js';
 import { leftPanelHtml, wireLeft, refreshLeft, refreshHistory, drawNavigator } from './editor-left.js';
 import { drawHistogram, exifLine } from './histogram.js';
 import { defaultRecipe } from './core/render.js';
+import { wireLasso, paintLasso } from './lasso.js';
 import { detectionPanel, assistantPanel, wireDetection, loadAssistants } from './detect.js';
 import { icon } from './icons.js';
 import { sendFill } from './ai-client.js';
@@ -88,6 +89,7 @@ const html = `
       ${detectionPanel}
       <div class="step"><span class="st">Kemaskan pilihan</span>
         <label class="row">Berus <input id="ed-brush" type="range" min="5" max="200" value="40"><output id="ed-brush-out">40</output></label>
+        <button id="fill-lasso" class="outline" aria-pressed="false">Lasso</button>
         <div class="two"><button id="ed-erase" class="outline">Pemadam</button><button id="ed-clear" class="outline">Kosongkan</button></div>
       </div>
       <div class="step"><label class="st" for="ed-prompt">Arahan AI</label>
@@ -115,9 +117,27 @@ const clone = r => ({ ...r, retouch: r.retouch && { ...r.retouch, people: r.reto
 
 // opts.tab: open on this tab; opts.back: the view to go back to when done (e.g. 'album')
 let returnTo = null;
+async function preparePhoto(p) {
+  const full = await decode(p.blob);
+  let preview, turned;
+  try {
+    const scale = Math.min(1, PREVIEW / Math.max(full.width, full.height));
+    preview = await createImageBitmap(full, {
+      resizeWidth: Math.max(1, Math.round(full.width * scale)),
+      resizeHeight: Math.max(1, Math.round(full.height * scale)), resizeQuality: 'high',
+    });
+    const { orient = 0, flip } = p.recipe;
+    turned = await orientImage(full, orient, flip);
+    return { srcFull: full, srcPreview: preview, full: turned, preview: await orientImage(preview, orient, flip) };
+  } catch (error) {
+    for (const image of new Set([full, preview, turned])) image?.close?.();
+    throw error;
+  }
+}
+
 export async function openEditor(id, opts = {}) {
   if (opts.back) returnTo = opts.back;
-  const p = await getPhoto(id);
+  const p = opts.photo ?? await getPhoto(id);
   if (!$('#editor').hidden || $('#view-photos').hidden) return;
   if (!p) return;
   const ed = $('#editor');
@@ -127,23 +147,21 @@ export async function openEditor(id, opts = {}) {
   $('#view-title').textContent = 'Editor';
   ed.innerHTML = html; ed.hidden = false;
   $('#ed-title').textContent = p.name;
-  let full;
-  let fromOriginal = false;
-  // edit on the proxy (light and quick); export reads the original
-  try {
-    full = await decode(p.blob);
-    if (p.linked && p.source?.path) {
-      try { fromOriginal = (await (await fetch('/api/exists', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ paths: [p.source.path] }) })).json()).exists?.[0] === true; } catch { fromOriginal = false; }
-    }
-  }
+  let images = opts.images;
+  try { images ??= await preparePhoto(p); }
   catch (error) { close(); toast('Gagal buka gambar: ' + error.message, { error: true }); return; }
-  if (ed.dataset.photo !== id) { full.close(); return; }
-  const s = Math.min(1, PREVIEW / Math.max(full.width, full.height));
-  const preview = await createImageBitmap(full, { resizeWidth: Math.round(full.width * s), resizeHeight: Math.round(full.height * s), resizeQuality: 'high' });
-  if (ed.dataset.photo !== id) { full.close(); preview.close(); return; }
-  const o = p.recipe.orient || 0; // turned 90/180/270: the editor works on the turned picture
-  st = { id, srcFull: full, srcPreview: preview, full: await orientImage(full, o, p.recipe.flip), preview: await orientImage(preview, o, p.recipe.flip), recipe: clone(p.recipe), pending: null, pendingExpand: null, erase: false, seq: 0, before: false, tab: 'develop' };
-  st.aspect = st.preview.width / st.preview.height; st.orientNow = `${o}|${p.recipe.flip || null}`; st.fromOriginal = fromOriginal;
+  if (ed.dataset.photo !== id) {
+    for (const image of new Set(Object.values(images))) image.close?.();
+    return;
+  }
+  const o = p.recipe.orient || 0;
+  st = { id, ...images, recipe: clone(p.recipe), pending: null, pendingExpand: null, erase: false, seq: 0, before: false, tab: 'develop' };
+  const mine = st;
+  const linked = p.linked && p.source?.path
+    ? fetch('/api/exists', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ paths: [p.source.path] }) })
+      .then(r => r.json()).then(data => data.exists?.[0] === true).catch(() => false)
+    : Promise.resolve(false);
+  st.aspect = st.preview.width / st.preview.height; st.orientNow = `${o}|${p.recipe.flip || null}`;
   st.hist = new History(clone(st.recipe)); st.sizeText = sizeText;
   initCompose();
   const cv = $('#ed-canvas'), ov = $('#ed-overlay');
@@ -166,12 +184,18 @@ export async function openEditor(id, opts = {}) {
   document.addEventListener('keys-changed', loadModels);
   loadModels();
   renderFills();
-  st.faceReady = findFaces();
+  if (st.recipe.faces || st.recipe.retouch) st.faceReady = findFaces();
+  else syncSkin(st);
   syncDevelop(st.recipe);
-  await draw();
-  loadDevelopSource(st, p, PREVIEW, () => draw());
+  await draw(false, opts.rendered);
+  if (st !== mine) return;
+  linked.then(exists => {
+    if (mine !== st) return;
+    mine.fromOriginal = exists;
+    loadDevelopSource(mine, p, PREVIEW, () => { if (mine === st) draw(); });
+  });
   if (opts.tab) setTab(opts.tab);
-  if (returnTo) toast(returnTo === 'album' ? 'Tekan Siap (atau Esc) untuk kembali ke album.' : '', { ms: 3000 });
+  if (returnTo && !switching) toast(returnTo === 'album' ? 'Tekan Siap (atau Esc) untuk kembali ke album.' : '', { ms: 3000 });
 }
 
 function syncOutputs() {
@@ -183,11 +207,12 @@ async function findFaces() {
   const label = $('#ed-faces');
   try {
     if (!st.recipe.faces) {
-      const mine = st;
-      const faces = await detectFaces(st.preview, { tiles: true });
-      if (st !== mine) return;
+      const mine = st, source = st.preview;
+      const faces = await detectFaces(source, { tiles: true });
+      if (st !== mine || st.preview !== source) return;
       st.recipe.faces = faces;
       await save();
+      if (st !== mine || st.preview !== source) return;
     }
     if (!st) return;
     const n = st.recipe.faces.length;
@@ -221,7 +246,7 @@ async function loadModels() {
   bg.value = ['subject', 'local'].includes(old) || models.some(m => m.enabled && m.id === old) ? old : 'subject';
 }
 
-async function draw(showBefore = st?.before ?? false) {
+async function draw(showBefore = st?.before ?? false, rendered = null) {
   const cv = $('#ed-canvas'); if (!cv || !st) return;
   const my = ++st.seq;
   $('#ed-overlay').style.visibility = showBefore ? 'hidden' : '';
@@ -230,7 +255,8 @@ async function draw(showBefore = st?.before ?? false) {
   const mine = st;
   let out;
   try {
-    if (showBefore) out = st.basePreview || st.preview;
+    if (rendered) out = rendered;
+    else if (showBefore) out = st.basePreview || st.preview;
     else if (['fill', 'skin', 'heal', 'mask'].includes(st.tab)) out = await renderRecipe(st.preview, { ...recipe, frame: null, expand: null, rotate: 0, layers: null }, 0); // whole photo: fills are painted on it, face marks line up
     else if (st.tab === 'layer') out = await layerView();
     else if (st.tab === 'compose') out = await composeView();
@@ -426,11 +452,41 @@ function renderFills() {
   }));
 }
 
-let switching = false;
+let switching = false, destination = null;
 async function changePhoto(id) {
-  if (switching || !st || id === st.id || !close()) return;
+  if (!st || !id) return;
+  destination = id;
+  if (switching) return;
   switching = true;
-  try { await openEditor(id); } finally { switching = false; }
+  try {
+    while (st && destination && destination !== st.id) {
+      const previous = st, target = destination;
+      const photo = await getPhoto(target);
+      if (st !== previous || !photo) break;
+      if (destination !== target) continue;
+      const images = await preparePhoto(photo);
+      let adopted = false;
+      try {
+        if (st !== previous) break;
+        if (destination !== target) continue;
+        // Keep the previous frame visible until the edited next photo is ready.
+        const rendered = await renderRecipe(images.preview, photo.recipe, 0);
+        if (st !== previous) break;
+        if (destination !== target) continue;
+        const back = returnTo;
+        if (!close()) break;
+        adopted = true;
+        await openEditor(target, { photo, images, rendered, back });
+      } finally {
+        if (!adopted) for (const image of new Set(Object.values(images))) image.close?.();
+      }
+    }
+  } catch (error) {
+    toast('Gagal buka gambar: ' + error.message, { error: true });
+  } finally {
+    switching = false;
+    destination = null;
+  }
 }
 // Putar 90°: the picture turns, so crop, AI fills and found faces (all in picture coordinates) start again.
 async function turn(d, flipAxis = null) {
@@ -490,6 +546,7 @@ function close(quiet = false) {
   $('#nav-editor').classList.remove('on');
   $('#nav-photos').classList.add('on');
   $('#view-title').textContent = 'Gambar';
+  st.resizeObserver?.disconnect();
   st.closed = true;
   for (const b of new Set([st.full, st.preview, st.basePreview, st.srcFull, st.srcPreview])) b?.close?.();
   st = null;
@@ -511,11 +568,14 @@ function onKey(e) {
   if (mod && k === '0') { e.preventDefault(); st.zoomed = false; return st.zoomTo?.('fit'); }
   if (mod || e.altKey) return;
   if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { // next / previous photo, also while a slider has focus
-    e.preventDefault(); if (e.repeat) return;
-    const ids = navOrder(st.id), i = ids.indexOf(st.id), to = ids[i + (e.key === 'ArrowRight' ? 1 : -1)];
+    e.preventDefault();
+    if (e.repeat && e.timeStamp - st.lastArrow < 110) return;
+    st.lastArrow = e.timeStamp;
+    const current = destination || st.id;
+    const ids = navOrder(current), i = ids.indexOf(current), to = ids[i + (e.key === 'ArrowRight' ? 1 : -1)];
     if (to) changePhoto(to); return;
   }
-  if (e.key === 'Escape') return cancelSelection() || close();
+  if (e.key === 'Escape') return st.cancelLocal?.() || st.cancelFill?.() || st.cancelLayer?.() || cancelSelection() || close();
   if (e.target.matches('input')) return; // a focused slider keeps its own keys
   if (k === 'g') return close();
   if (e.key === '\\' && !e.repeat) return setBefore(true);
@@ -548,7 +608,12 @@ function setBefore(on) {
   draw(on);
 }
 function setTab(t, background = false) {
-  if (t !== st.tab) cancelSelection();
+  if (t !== st.tab) {
+    st.cancelLocal?.();
+    st.cancelLayer?.();
+    st.cancelFill?.();
+    cancelSelection();
+  }
   st.tab = t;
   $('#panel-title').textContent = background ? 'Buang latar' : {develop:'Develop', color:'Warna', skin:'Retouch kulit', heal:'Buang objek', mask:'Mask (edit terpilih)', compose:'Komposisi', fill:'AI Fill', layer:'Layer'}[t];
   $('#ed-reset').hidden = t !== 'color';
@@ -563,6 +628,7 @@ function setTab(t, background = false) {
   }
   $('#ed-overlay').hidden = t !== 'fill';
   $('#ed-canvas').classList.toggle('movable', t === 'compose');
+  if (['skin', 'mask', 'fill', 'compose', 'heal'].includes(t)) st.faceReady ??= findFaces();
   if (t === 'compose') composeUi();
   if (t === 'layer') layerUi();
   $('#ed-canvas').classList.toggle('layering', t === 'layer');
@@ -609,6 +675,14 @@ function wire() {
   $('#ed-retry').onclick = async () => { await cancel(); generate(); };
   $('#ed-cancel').onclick = cancel;
   const ov = $('#ed-overlay');
+  $('#fill-lasso').onclick = e => {
+    st.fillLasso = !st.fillLasso;
+    ov.classList.toggle('brushing', !st.fillLasso);
+    hideBrush();
+    e.currentTarget.setAttribute('aria-pressed', String(st.fillLasso));
+  };
+  st.cancelFill = wireLasso(ov, () => st?.tab === 'fill' && st.fillLasso && !st.before && !st.pending,
+    points => paintLasso(ov, points, st.erase, 'rgba(255,60,60,0.55)'));
   let last = null;
   ov.onpointerdown = e => { if (st.pending) return; ov.setPointerCapture(e.pointerId); last = paintAt(e, null); };
   ov.onpointermove = e => { brushAt(e, +$('#ed-brush').value / 2, st.erase); if (last) last = paintAt(e, last); };
