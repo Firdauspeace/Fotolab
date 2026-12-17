@@ -82,11 +82,21 @@
         <input type="text" id="lib-keywords" maxlength="400" placeholder="Contoh: nikah, keluarga">
         <label for="lib-rating">Bintang</label>
         <select id="lib-rating"><option value="0">–</option><option value="1">★</option><option value="2">★★</option><option value="3">★★★</option><option value="4">★★★★</option><option value="5">★★★★★</option></select>
-        <label for="lib-light">Exposure</label>
-        <input type="range" id="lib-light" min="-4" max="4" step="0.05">
-        <output id="lib-light-value"></output>
-        <button id="lib-edit" class="primary">Edit gambar</button>
+        <label for="lib-light">Exposure<output id="lib-light-value" for="lib-light"></output></label>
+        <input type="range" id="lib-light" min="-5" max="5" step="0.05">
+        <label for="lib-contrast">Contrast<output id="lib-contrast-value" for="lib-contrast"></output></label>
+        <input type="range" id="lib-contrast" min="-100" max="100" step="1">
+        <label for="lib-warm">Hangat<output id="lib-warm-value" for="lib-warm"></output></label>
+        <input type="range" id="lib-warm" min="0" max="100" step="1">
+        <label for="lib-cool">Sejuk<output id="lib-cool-value" for="lib-cool"></output></label>
+        <input type="range" id="lib-cool" min="0" max="100" step="1">
+        <button id="lib-apply" class="outline">Apply ke semua</button>
       </div>
+      <div class="lib-history">
+        <button class="outline" id="lib-undo" disabled title="Undo (Ctrl+Z)">Undo</button>
+        <button class="outline" id="lib-redo" disabled title="Redo (Ctrl+Y)">Redo</button>
+      </div>
+      <button id="lib-edit" hidden class="primary">Edit gambar</button>
     </aside>
     <div id="lib-film"></div>
     <dialog id="lib-presets">

@@ -765,3 +765,10 @@ main#library { min-width: 0; padding: 0; gap: 0; overflow: hidden; }
   #library { grid-row: 1/3; grid-column: 2; }
   #lib-preview { height: 80px; }
 }
+
+#photo-info label:has(output) { margin: 10px 0 2px; }
+#photo-info output { float: right; color: var(--text); font-variant-numeric: tabular-nums; }
+#photo-info input[type=range] { display: block; margin: 0; accent-color: #598aff; }
+#lib-apply { margin-top: 14px; width: 100%; }
+.lib-history { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 6px; margin-top: 8px; }
+#lib-edit[hidden] { display: none; }

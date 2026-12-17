@@ -1,5 +1,5 @@
 import { wireInspector, refreshInspector } from './inspector.js';
-import { putPhoto, listPhotos, getPhoto, deletePhoto, getKv, setKv, DB } from './store.js';
+import { putRecipes, putPhoto, listPhotos, getPhoto, deletePhoto, getKv, setKv, DB } from './store.js';
 import { defaultRecipe } from './core/render.js';
 import { renderRecipe } from './render-browser.js';
 import { $, toast, progress, pool, startJob, endJob } from './ui.js';
@@ -540,11 +540,10 @@ export async function setRecipe(id, recipe) {
 
 // Save many recipes at once (bulk apply / undo), then redraw their tiles.
 export async function setRecipes(map) {
+  await putRecipes(map);
   for (const [id, recipe] of map) {
-    const p = photos.get(id); if (!p) continue;
-    p.recipe = recipe;
-    const full = await getPhoto(id); if (!full) continue;
-    full.recipe = recipe; await putPhoto(full);
+    const p = photos.get(id);
+    if (p) p.recipe = recipe;
   }
   refreshTiles([...map.keys()].filter(id => photos.has(id)));
   document.dispatchEvent(new CustomEvent('recipes-changed', { detail: [...map.keys()] }));

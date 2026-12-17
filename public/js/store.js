@@ -27,6 +27,17 @@ async function tx(store, mode, fn) {
     t.onerror = () => rej(t.error);
   });
 }
+// Commit a batch in one transaction so failed writes cannot leave a partial edit.
+export function putRecipes(map) {
+  return tx('photos', 'readwrite', store => {
+    for (const [id, recipe] of map) {
+      const request = store.get(id);
+      request.onsuccess = () => {
+        if (request.result) store.put({ ...request.result, recipe });
+      };
+    }
+  });
+}
 export const putPhoto = p => tx('photos', 'readwrite', s => s.put(p));
 export const getPhoto = id => tx('photos', 'readonly', s => s.get(id));
 export const listPhotos = () => tx('photos', 'readonly', s => s.getAll());
