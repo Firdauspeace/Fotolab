@@ -53,6 +53,7 @@ export default async function ({ page, base, fx }) {
   await page.getByText('Preset "Majlis A" disimpan').waitFor();
   await page.click('#sync-cancel');
   await page.click('#ed-done');
+  await page.click('#lib-batch');
   const card = page.locator('.preset-card', { hasText: 'Majlis A' });
   await card.waitFor();
   assert.match(await card.textContent(), /Preset saya/);

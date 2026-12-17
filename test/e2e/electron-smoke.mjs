@@ -48,6 +48,7 @@ await page.click('#ed-done');
 page.once('dialog', d => d.accept());
 await page.click('.tile[data-name="tiny.dng"]'); await page.keyboard.press('Delete');
 await page.waitForFunction(() => !document.querySelector('.tile[data-name="tiny.dng"]'));
+  await page.click('#lib-batch');
 await page.setInputFiles('#preset-input', [fx('warm.cube')]);
 await page.click('#btn-apply-all');
 await page.waitForFunction(() => document.querySelector('#bulk')?.dataset.ready === '1');

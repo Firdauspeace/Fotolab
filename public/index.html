@@ -31,8 +31,11 @@
   <div id="progress" class="progress" hidden><div></div><span></span><button id="prog-pause" class="prog-btn" hidden>Pause</button><button id="prog-cancel" class="prog-btn" hidden>Batal</button></div>
 
   <div id="view-photos" class="view">
-    <main id="library">
+    <aside class="sources">
+      <img id="lib-preview" alt="" hidden>
       <div id="folder-bar" class="folder-bar"></div>
+    </aside>
+    <main id="library">
       <div class="lib-head">
         <h1>Semua gambar</h1>
         <span id="status-count" class="dim">0 gambar</span>
@@ -42,23 +45,30 @@
         <div class="seg lib-ba" role="group" aria-label="Sebelum atau selepas">
           <button id="lib-before" title="Tunjuk gambar asal (tahan kekunci \)">Sebelum</button><button id="lib-after" class="on">Selepas</button>
         </div>
-        <input id="lib-search" class="lib-search" type="search" placeholder="Cari nama atau tarikh (cth: IMG_12, 12 Dis)" aria-label="Cari gambar ikut nama atau tarikh">
+        <input id="lib-search" class="lib-search" type="search" placeholder="Nama, tarikh atau kata kunci" aria-label="Cari gambar ikut nama atau tarikh">
+        <label class="lib-sort">Susun <select id="lib-sort" aria-label="Susun gambar"></select></label>
+      </div>
+      <div class="lib-scroll">
+      <div id="empty" class="empty">
+        <p>Seret folder atau gambar (JPEG/PNG) ke sini,<br>atau tekan <b>Import gambar</b>.</p>
+      </div>
+      <div id="grid" class="grid"></div>
+      <p id="filter-empty" class="empty" hidden>Tiada gambar dalam tapisan ni. Tekan <b>Semua</b>.</p>
+      </div>
+      <div class="lib-toolbar">
+        <button id="lib-batch" class="outline">Edit pukal</button>
         <div class="lib-tools">
           <button id="lib-reset" class="outline" title="Buang semua edit: gambar kembali asal (yang dipilih, atau semua yang ditunjuk)">Set semula edit</button>
           <select id="lib-move" class="lib-move" title="Pindah gambar yang dipilih ke folder (atau seret gambar ke folder di atas)" disabled><option>Pindah ke folder…</option></select>
           <button id="lib-delete" class="danger" title="Padam gambar yang dipilih dari senarai (Delete). Fail asal tak disentuh." disabled>Padam</button>
           <span class="lib-zoom" title="Saiz gambar (Ctrl + scroll)"><button id="lib-zoom-out" class="outline" aria-label="Kecilkan">−</button><input id="lib-zoom" type="range" min="120" max="480" step="20" aria-label="Saiz gambar"><button id="lib-zoom-in" class="outline" aria-label="Besarkan">+</button></span>
         </div>
-        <label class="lib-sort">Susun <select id="lib-sort" aria-label="Susun gambar"></select></label>
+
       </div>
-      <div id="empty" class="empty">
-        <p>Seret folder atau gambar (JPEG/PNG) ke sini,<br>atau tekan <b>Import gambar</b>.</p>
-      </div>
-      <div id="grid" class="grid"></div>
-      <p id="filter-empty" class="empty" hidden>Tiada gambar dalam tapisan ni. Tekan <b>Semua</b>.</p>
-      <p class="hint">Klik untuk pilih · Ctrl/Shift untuk pilih banyak · Klik dua kali untuk edit · Delete untuk buang dari senarai</p>
     </main>
-    <aside class="side presets">
+    <aside class="inspector">
+      <h2>Maklumat gambar</h2>
+      <p id="info-empty" class="dim">Pilih satu gambar untuk melihat butiran.</p>
       <div id="photo-info" class="photo-info" hidden>
         <h3 id="pi-name"></h3>
         <dl>
@@ -68,7 +78,19 @@
           <dt>Diambil</dt><dd id="pi-when"></dd>
           <dt>Folder</dt><dd id="pi-folder"></dd>
         </dl>
+        <label for="lib-keywords">Kata kunci</label>
+        <input type="text" id="lib-keywords" maxlength="400" placeholder="Contoh: nikah, keluarga">
+        <label for="lib-rating">Bintang</label>
+        <select id="lib-rating"><option value="0">–</option><option value="1">★</option><option value="2">★★</option><option value="3">★★★</option><option value="4">★★★★</option><option value="5">★★★★★</option></select>
+        <label for="lib-light">Exposure</label>
+        <input type="range" id="lib-light" min="-4" max="4" step="0.05">
+        <output id="lib-light-value"></output>
+        <button id="lib-edit" class="primary">Edit gambar</button>
       </div>
+    </aside>
+    <div id="lib-film"></div>
+    <dialog id="lib-presets">
+      <button id="lib-presets-close" class="outline">Tutup</button>
       <div>
         <h2>Preset warna</h2>
         <p class="dim">Pilih satu, kemudian apply.</p>
@@ -82,7 +104,7 @@
         <button id="btn-apply-all" class="primary big">Apply ke semua</button>
         <button id="btn-apply-sel" class="outline" disabled>Apply ke gambar dipilih</button>
       </div>
-    </aside>
+    </dialog>
   </div>
 
   <div id="view-pick" class="view" hidden></div>
