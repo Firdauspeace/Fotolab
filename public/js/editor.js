@@ -18,7 +18,7 @@ import { setRecipe, photos, libraryOrder, navOrder, setPick, setRating } from '.
 import { $, toast } from './ui.js';
 import { presets } from './presets-ui.js';
 import { History } from './core/history.js';
-import { selectBase, layerPanelHtml, layerView, layerUi, wireLayers } from './editor-layers.js';
+import { syncTransform, selectBase, layerPanelHtml, layerView, layerUi, wireLayers } from './editor-layers.js';
 import { developPanelHtml, syncDevelop, wireDevelop, loadDevelopSource, redevelop } from './editor-develop.js';
 import { applySettings, pickSettings } from './core/sync.js';
 import { skinPanelHtml, syncSkin, wireSkin, marks } from './editor-skin.js';
@@ -36,6 +36,12 @@ const html = `
     <div class="wrap before-wrap" hidden><canvas id="ed-before-cv"></canvas><span class="side-tag">SEBELUM</span></div>
     <div class="wrap main-wrap">
     <canvas id="ed-canvas"></canvas><canvas id="ed-overlay" class="overlay" hidden></canvas>
+    <div id="ly-transform" hidden>
+      <div id="ly-frame">
+        <i data-handle="nw"></i><i data-handle="ne"></i><i data-handle="sw"></i><i data-handle="se"></i>
+        <i data-handle="rotate" title="Putar · Shift untuk langkah 15°">↻</i>
+      </div>
+    </div>
     <span class="tag" id="ed-tag">SELEPAS</span><span class="side-tag after" hidden>SELEPAS</span>
   </div></div></div>
   ${info}</div>
@@ -282,6 +288,7 @@ async function draw(showBefore = st?.before ?? false, rendered = null) {
   cv.dataset.rendered = '1';
   marks(); redrawLocal();
   st.layout?.();
+  syncTransform(showBefore);
   drawHistogram(cv); drawNavigator();
   cv.dataset.busy = '0';
 }

@@ -37,7 +37,8 @@ export default async function ({ page, base, fx, shots }) {
   await page.locator('#ly-list .layer-row:nth-child(3)').waitFor();
   await page.click('#ly-cursor');
   const cv = await page.locator('#ed-canvas').boundingBox();
-  await page.mouse.click(cv.x + 5, cv.y + 5);
+  // Stay inside the transparent corner, clear of the resize handle.
+  await page.mouse.click(cv.x + 24, cv.y + 24);
   await page.locator('#ly-list [data-id="base"].on').waitFor();
   await page.setInputFiles('#ly-file', [fx('magenta.png'), fx('sketch.jpg')]);
   await page.locator('#ly-list .layer-row:nth-child(5)').waitFor();

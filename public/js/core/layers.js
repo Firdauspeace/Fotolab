@@ -35,6 +35,7 @@ export function moveLayer(recipe, id, dir) {
 }
 // No layers left but the base (and the base has no mask): drop the list so the recipe is plain again.
 export const plainBase = l => l.kind === 'base' && !l.mask && l.visible !== false &&
+  (l.scale ?? 1) === 1 && !l.rotate &&
   (l.x ?? 0.5) === 0.5 && (l.y ?? 0.5) === 0.5 && (l.opacity ?? 1) === 1 && (l.blend ?? 'normal') === 'normal';
 export function tidy(recipe) {
   if (recipe.layers && recipe.layers.every(plainBase)) recipe.layers = null;

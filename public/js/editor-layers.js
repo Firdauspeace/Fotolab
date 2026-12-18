@@ -1,4 +1,5 @@
 // Editor tab "Layer": photos, PNGs and text over (or under) the edited photo, with masks and "Buang latar".
+import { resizeCorner, rotation, snapCenter } from './core/transform.js';
 import { rembg } from './rembg.js';
 import { category } from './core/rembg.js';
 import { wireLasso, paintLasso } from './lasso.js';
@@ -17,6 +18,8 @@ import { $, toast } from './ui.js';
 export const layerPanelHtml = () => `
 <section class="ed-panel" id="panel-layer" hidden>
   <div class="two"><button id="ly-cursor" class="outline">➤ Pilih & alih</button><button id="ly-copy" class="outline">Salin layer</button></div>
+  <label class="row"><input id="ly-snap" type="checkbox" checked> Lekat ke tengah</label>
+  <small class="dim">Tarik bucu untuk ubah saiz. Tarik ↻ untuk putar.</small>
   <ul class="layer-list" id="ly-list"></ul>
   <div id="ly-edits"></div>
   <div class="two"><button id="ly-add-img" class="outline">+ Gambar / PNG</button><button id="ly-add-text" class="outline">+ Teks</button></div>
@@ -26,7 +29,7 @@ export const layerPanelHtml = () => `
     <label class="slider"><span>Opacity <output id="ly-opacity-out"></output></span><input id="ly-opacity" type="range" min="0" max="100"></label>
     <label class="slider"><span>Blend</span><select id="ly-blend">${BLENDS.map(b => `<option value="${b.id}">${b.label}</option>`).join('')}</select></label>
     <div id="ly-xform">
-      <label class="slider"><span>Saiz <output id="ly-scale-out"></output></span><input id="ly-scale" type="range" min="2" max="400"></label>
+      <label class="slider"><span>Saiz <output id="ly-scale-out"></output></span><input id="ly-scale" type="range" min="2" max="600"></label>
       <label class="slider"><span>Putar <output id="ly-rotate-out"></output></span><input id="ly-rotate" type="range" min="-180" max="180"></label>
       <button id="ly-cover" class="outline">Penuhkan kanvas</button>
     </div>
@@ -72,13 +75,32 @@ export async function layerView() {
   if (!L().length) return b;
   const out = await compositeLayers(b, L(), s.lmask, true);
   const l = sel();
-  if (l && l.kind !== 'base' && !s.hideOutline) {
-    const bx = await boxOf(measure, l, b.width, b.height), g = out.getContext('2d');
-    g.save(); g.translate(bx.cx, bx.cy); g.rotate(bx.rad);
-    g.strokeStyle = '#2563EB'; g.lineWidth = Math.max(2, b.width / 500); g.setLineDash([g.lineWidth * 4, g.lineWidth * 3]);
-    g.strokeRect(-bx.w / 2, -bx.h / 2, bx.w, bx.h); g.restore();
-  }
+  const box = l && await boxOf(measure, l, b.width, b.height);
+  s.transform = { layer: l, box, W: b.width, H: b.height };
   return out;
+}
+
+// Keep handles in screen pixels and separate from image data, histogram and export.
+export function syncTransform(before) {
+  const s = st(), t = s.transform, overlay = $('#ly-transform'), frame = $('#ly-frame');
+  overlay.hidden = before || s.tab !== 'layer' || !t?.box || t.layer !== sel() ||
+    t.layer.visible === false || (s.lmode && s.lmode !== 'move') ||
+    $('#panel-layer').classList.contains('background-only');
+  if (overlay.hidden) return;
+  const { box: b, W, H } = t;
+  Object.assign(frame.style, {
+    left: (b.cx-b.w/2)*100/W+'%', top: (b.cy-b.h/2)*100/H+'%',
+    width: b.w*100/W+'%', height: b.h*100/H+'%', transform: 'rotate('+b.rad+'rad)'
+  });
+  const x = b.cx + Math.sin(b.rad)*b.h/2, y = b.cy - Math.cos(b.rad)*b.h/2;
+  const margin = 34 * W / overlay.clientWidth;
+  frame.classList.toggle('inside', Math.min(x, W-x, y, H-y) < margin);
+  for (const handle of frame.children) {
+    const corner = handle.dataset.handle;
+    if (corner === 'rotate') continue;
+    const direction = (corner === 'nw' || corner === 'se' ? 1 : 3) + Math.round(b.rad*4/Math.PI);
+    handle.style.cursor = ['ew-resize','nwse-resize','ns-resize','nesw-resize'][(direction+8)%4];
+  }
 }
 
 // Pixel edits belong to the original. Open their tool or remove a single edit.
@@ -157,7 +179,7 @@ export function layerUi() {
   if (!l) return;
   const isBase = l.kind === 'base';
   $('#ly-del').hidden = isBase; $('#ly-all').hidden = isBase;
-  $('#ly-xform').hidden = isBase;
+  $('#ly-xform').hidden = false;
   $('#ly-cover').hidden = l.kind !== 'image';
   $('#ly-text-box').hidden = l.kind !== 'text';
   $('#ly-mask-box').hidden = l.kind === 'text';
@@ -166,8 +188,8 @@ export function layerUi() {
   $('#ly-up').disabled = i === L().length - 1; $('#ly-down').disabled = i === 0;
   $('#ly-opacity').value = Math.round((l.opacity ?? 1) * 100); $('#ly-opacity-out').textContent = `${$('#ly-opacity').value}%`;
   $('#ly-blend').value = l.blend || 'normal';
-  if (!isBase) {
-    const sc = l.kind === 'text' ? l.size * 500 : l.scale * 100;
+  {
+    const sc = l.kind === 'text' ? l.size * 500 : (l.scale ?? 1) * 100;
     $('#ly-scale').value = Math.round(sc); $('#ly-scale-out').textContent = `${Math.round(sc)}%`;
     $('#ly-rotate').value = Math.round(l.rotate || 0); $('#ly-rotate-out').textContent = `${Math.round(l.rotate || 0)}°`;
   }
@@ -324,7 +346,7 @@ async function duplicate() {
     const canvas = new OffscreenCanvas(b.width, b.height);
     canvas.getContext('2d').drawImage(b, 0, 0);
     copy = newLayer('image', { blob: await toBlob(canvas), aspect: b.width / b.height,
-      scale: b.width / Math.min(b.width, b.height), mask: l.mask, name: name(l), x: l.x ?? 0.5, y: l.y ?? 0.5 });
+      scale: (l.scale ?? 1) * b.width / Math.min(b.width, b.height), rotate: l.rotate || 0, mask: l.mask, name: name(l), x: l.x ?? 0.5, y: l.y ?? 0.5 });
   } else {
     const { id, group, ...props } = l;
     copy = newLayer(l.kind, props);
@@ -447,7 +469,7 @@ export function wireLayers(api) {
     if (!b) return;
     st().lmode = b.dataset.m;
     if (st().lmode === 'move' && $('#panel-layer').classList.contains('background-only')) $('#tab-layer').click();
-    else layerUi();
+    else { layerUi(); syncTransform(st().before); }
   };
   $('#ly-brush').oninput = e => { $('#ly-brush-out').textContent = e.target.value; flashBrush(+e.target.value / 2, st()?.lmode === 'hide'); };
   $('#ly-auto').onclick = autoMask;
@@ -483,6 +505,16 @@ export function wireLayers(api) {
     await setMask(l, mask);
   });
   let drag = null;
+  const overlay = $('#ly-transform');
+  overlay.onpointerdown = e => {
+    const handle = e.target.dataset.handle, t = st()?.transform;
+    if (!handle || !t || sel() !== t.layer || e.button !== 0 || !e.isPrimary) return;
+    e.preventDefault();
+    cv.setPointerCapture(e.pointerId);
+    const l = t.layer;
+    drag = { ...t, move: l, handle, start: canvasPoint(cv, e),
+      initial: l.kind === 'text' ? l.size : (l.scale ?? 1) };
+  };
   cv.addEventListener('pointerdown', async e => {
     const s = st(); if (!s || s.tab !== 'layer' || s.before || e.button !== 0) return;
     cv.setPointerCapture(e.pointerId);
@@ -504,7 +536,7 @@ export function wireLayers(api) {
     const target = await hit(p.x, p.y);
     if (!target || st() !== s || !cv.hasPointerCapture(e.pointerId)) return;
     if (target.id !== s.layerSel) { s.layerSel = target.id; layerUi(); }
-    drag = { move: target, x: p.x, y: p.y, W: b.width, H: b.height };
+    drag = { move: target, start: p, x: target.x ?? .5, y: target.y ?? .5, W: b.width, H: b.height };
     E.draw();
   });
   cv.addEventListener('pointermove', e => {
@@ -516,10 +548,27 @@ export function wireLayers(api) {
     if (drag.paint) { paint(drag.paint, drag.box, p.x, p.y, (+$('#ly-brush').value / 2) * p.k); E.draw(); return; }
     const l = drag.move;
     drag.moved = true;
-    l.x = (l.x ?? 0.5) + (p.x - drag.x) / drag.W; l.y = (l.y ?? 0.5) + (p.y - drag.y) / drag.H; drag.x = p.x; drag.y = p.y;
+    const { handle, start, box, W, H } = drag;
+    const dx = p.x - start.x, dy = p.y - start.y;
+    if (handle === 'rotate') {
+      l.rotate = rotation(box, start, p, e.shiftKey);
+    } else if (handle) {
+      const text = l.kind === 'text';
+      const r = resizeCorner(box, handle, dx, dy, drag.initial, text ? .004 : .02, text ? .8 : 6);
+      l[text ? 'size' : 'scale'] = r.size;
+      l.x = r.cx / W; l.y = r.cy / H;
+    } else {
+      const enabled = $('#ly-snap').checked && !e.altKey;
+      const x = snapCenter(drag.x + dx/W, W/p.k, enabled);
+      const y = snapCenter(drag.y + dy/H, H/p.k, enabled);
+      l.x = x.value; l.y = y.value;
+      overlay.classList.toggle('snap-x', x.snapped);
+      overlay.classList.toggle('snap-y', y.snapped);
+    }
     E.draw();
   });
   const end = async () => {
+    overlay.classList.remove('snap-x', 'snap-y');
     const d = drag; drag = null;
     if (!d || !st()) return;
     if (d.paint) await setMask(d.paint, st().lmask.mask);
@@ -528,10 +577,10 @@ export function wireLayers(api) {
   cv.addEventListener('pointerleave', () => hideBrush());
   cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end);
   cv.addEventListener('wheel', e => {
-    const s = st(), l = sel(); if (!s || s.tab !== 'layer' || !l || l.kind === 'base') return;
+    const s = st(), l = sel(); if (!s || s.tab !== 'layer' || !l || $('#panel-layer').classList.contains('background-only') || (s.lmode && s.lmode !== 'move')) return;
     e.preventDefault();
     const f = e.deltaY < 0 ? 1.05 : 1 / 1.05;
-    if (l.kind === 'text') l.size = Math.min(0.8, Math.max(0.004, l.size * f)); else l.scale = Math.min(6, Math.max(0.02, l.scale * f));
+    if (l.kind === 'text') l.size = Math.min(0.8, Math.max(0.004, l.size * f)); else l.scale = Math.min(6, Math.max(0.02, (l.scale ?? 1) * f));
     commitSoon(); layerUi();
   }, { passive: false });
 }

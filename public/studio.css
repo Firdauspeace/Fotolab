@@ -94,6 +94,17 @@ input[type=range],.row input[type=range]{cursor:pointer;accent-color:var(--blue)
 .key-row input[type=radio]{width:15px;accent-color:var(--blue)}
 .key-row input[type=password]{font-size:12px}
 #settings-error{color:var(--red-text)}
+#ly-transform { position:absolute; inset:0; pointer-events:none; z-index:5; overflow:clip; overflow-clip-margin:10px; }
+#ly-frame { position:absolute; outline:1px solid #438aff; box-shadow:0 0 0 2px #001c4870; }
+#ly-frame i { position:absolute; left:0; top:0; user-select:none; pointer-events:auto; touch-action:none; display:grid; place-items:center; width:12px; height:12px; border:1px solid #145ce0; background:white; border-radius:2px; box-shadow:0 1px 4px #0007; transform:translate(-50%,-50%); }
+#ly-frame i::before { content:""; position:absolute; inset:-4px; }
+#ly-frame [data-handle=ne], #ly-frame [data-handle=se] { left:100%; }
+#ly-frame [data-handle=sw], #ly-frame [data-handle=se] { top:100%; }
+#ly-frame [data-handle=rotate] { left:50%; top:-22px; width:22px; height:22px; border-radius:50%; font: bold 16px sans-serif; color:#145ce0; cursor:grab; }
+#ly-frame.inside [data-handle=rotate] { top:19px; }
+#ly-transform.snap-x::after, #ly-transform.snap-y::before { content:""; position:absolute; background:#fc56cf; box-shadow:0 0 1px #000; }
+#ly-transform.snap-x::after { top:0; bottom:0; left:50%; width:1px; }
+#ly-transform.snap-y::before { left:0; right:0; top:50%; height:1px; }
 #ly-edits { max-height: 135px; overflow: auto; }
 #ly-edits:empty { display: none; }
 #ly-edits > div { display: grid; grid-template-columns: minmax(0,1fr) 32px; gap: 4px; margin: 3px 0; }
