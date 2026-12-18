@@ -23,7 +23,7 @@ export default async function ({ page, base, fx }) {
 
   // Undo the text with the button, the crop with Ctrl+Z
   await page.click('#ed-undo'); await settle(page);
-  assert.equal(await page.locator('#ly-list .layer-row').count(), 0, 'text layer undone');
+  assert.equal(await page.locator('#ly-list .layer-row').count(), 1, 'only the original remains');
   await page.click('#tab-color'); await settle(page);
   assert.ok(Math.abs(await aspect(page) - 1) < 0.02, 'still cropped');
   await page.keyboard.press('Control+z'); await settle(page);

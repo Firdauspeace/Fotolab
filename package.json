@@ -18,7 +18,8 @@
   "dependencies": {
     "@mediapipe/tasks-vision": "^1.4.0",
     "electron-updater": "^6.8.11",
-    "libraw-wasm": "^1.6.0"
+    "libraw-wasm": "^1.6.0",
+    "onnxruntime-web": "1.31.1"
   },
   "author": "FotoLab",
   "repository": "github:Firdauspeace/Fotolab",
@@ -35,7 +36,9 @@
       "node_modules/electron-updater/**",
       "package.json",
       "node_modules/@mediapipe/tasks-vision/**",
-      "node_modules/libraw-wasm/dist/**"
+      "node_modules/libraw-wasm/dist/**",
+      "node_modules/onnxruntime-web/dist/ort.wasm.min.mjs",
+      "node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.{mjs,wasm}"
     ],
     "extraResources": [
       {
@@ -43,7 +46,7 @@
         "to": "models",
         "filter": [
           "*.task",
-          "*.tflite"
+          "*.tflite", "*.onnx"
         ]
       }
     ],

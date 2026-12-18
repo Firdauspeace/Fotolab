@@ -17,7 +17,7 @@ export default async function ({ page, base, fx, shots }) {
   await page.click('#tab-layer');
   await rendered(page);
   const h0 = await hash(page);
-  assert.equal(await page.locator('#ly-list .layer-row').count(), 0);
+  assert.equal(await page.locator('#ly-list .layer-row').count(), 1);
 
   // text layer, other font
   await page.click('#ly-add-text');

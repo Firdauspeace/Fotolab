@@ -5,7 +5,8 @@ import { join, normalize, extname, dirname, sep, isAbsolute } from 'node:path';
 import { RAW_EXT } from './public/js/core/rawfiles.js';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { OBJECT_URL, MODELS, PROVIDER_KEYS, FACE_MODEL_URL, SEGMENT_MODEL_URL, MAGIC_URL } from './config.js';
-const MODEL_FILES = { 'objects.tflite': OBJECT_URL, 'face_landmarker.task': FACE_MODEL_URL, 'selfie_multiclass.tflite': SEGMENT_MODEL_URL, 'interactive_segmentation.task': MAGIC_URL };
+import { REMBG_URL, verifyModel } from './server/rembg.js';
+const MODEL_FILES = { 'u2netp.onnx': REMBG_URL, 'objects.tflite': OBJECT_URL, 'face_landmarker.task': FACE_MODEL_URL, 'selfie_multiclass.tflite': SEGMENT_MODEL_URL, 'interactive_segmentation.task': MAGIC_URL };
 import { loadEnv } from './server/env.js';
 import { handleFill, handleGenerate, handleLayout, readJson } from './server/fill.js';
 import { checkProvider } from './server/check.js';
@@ -167,6 +168,9 @@ export function createServer({ env = process.env, fetchImpl = fetch, modelsDir =
         try { const [status, body] = await fn(req, ctx); return sendJson(res, status, body); }
         catch (e) { return sendJson(res, e.status || 500, { error: e.message }); }
       }
+      if (path.startsWith('/vendor/ort/')) {
+        return serveFile(res, join(ROOT, 'node_modules/onnxruntime-web/dist'), path.slice('/vendor/ort/'.length));
+      }
       if (path.startsWith('/vendor/libraw/')) {
         return serveFile(res, join(ROOT, 'node_modules/libraw-wasm/dist'), path.slice('/vendor/libraw/'.length));
       }
@@ -180,7 +184,7 @@ export function createServer({ env = process.env, fetchImpl = fetch, modelsDir =
           const r = await ctx.fetchImpl(MODEL_FILES[modelName]);
           if (!r.ok) { res.writeHead(502); return res.end('Model gagal dimuat turun'); }
           mkdirSync(ctx.modelsDir, { recursive: true });
-          writeFileSync(file, Buffer.from(await r.arrayBuffer()));
+          writeFileSync(file, verifyModel(modelName, Buffer.from(await r.arrayBuffer())));
         }
         return serveFile(res, ctx.modelsDir, modelName);
       }
