@@ -34,8 +34,10 @@ export function moveLayer(recipe, id, dir) {
   [L[i], L[j]] = [L[j], L[i]];
 }
 // No layers left but the base (and the base has no mask): drop the list so the recipe is plain again.
+export const plainBase = l => l.kind === 'base' && !l.mask && l.visible !== false &&
+  (l.x ?? 0.5) === 0.5 && (l.y ?? 0.5) === 0.5 && (l.opacity ?? 1) === 1 && (l.blend ?? 'normal') === 'normal';
 export function tidy(recipe) {
-  if (recipe.layers && recipe.layers.every(l => l.kind === 'base' && !l.mask)) recipe.layers = null;
+  if (recipe.layers && recipe.layers.every(plainBase)) recipe.layers = null;
 }
 
 // Where a layer sits in an output of W x H px. aspect = width / height of its content.

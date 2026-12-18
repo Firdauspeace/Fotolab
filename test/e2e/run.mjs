@@ -17,6 +17,7 @@ const suites = {
   'album-extra': (await import('./album-extra.spec.mjs')).default,
   pick: (await import('./pick.spec.mjs')).default,
   compose: (await import('./compose.spec.mjs')).default,
+  rembg: (await import('./rembg.spec.mjs')).default,
   layer: (await import('./layer.spec.mjs')).default,
   raw: (await import('./raw.spec.mjs')).default,
   undo: (await import('./undo.spec.mjs')).default,

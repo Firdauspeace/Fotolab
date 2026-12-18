@@ -1,4 +1,5 @@
 // Has this photo been edited at all? (Library filter "Dah edit" / "Belum edit", export checks.)
+import { plainBase } from './layers.js';
 import { isDefaultDevelop } from './develop-raw.js';
 
 export function isEdited(r) {
@@ -9,6 +10,6 @@ export function isEdited(r) {
   if (r.retouch?.smooth > 0) return true;
   if (r.fills?.length) return true;
   if (r.frame || r.rotate) return true;
-  if ((r.layers || []).some(l => l.kind !== 'base' || l.mask)) return true;
+  if ((r.layers || []).some(l => !plainBase(l))) return true;
   return false;
 }

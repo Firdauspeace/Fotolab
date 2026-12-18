@@ -30,7 +30,7 @@ export function textBox(g, l, W, H) {
 export async function boxOf(g, l, W, H) {
   if (l.kind === 'text') { await ensureFont(l.font); return textBox(g, l, W, H); }
   if (l.kind === 'image') return layerBox(l, W, H, l.aspect);
-  return { cx: W / 2, cy: H / 2, w: W, h: H, rad: 0 };
+  return { cx: (l.x ?? 0.5) * W, cy: (l.y ?? 0.5) * H, w: W, h: H, rad: 0 };
 }
 
 // base: the rendered photo. live: {id, mask (canvas)} while a mask is being painted.
@@ -45,7 +45,7 @@ export async function compositeLayers(base, layers, live = null, transparent = f
     g.globalAlpha = l.opacity ?? 1;
     g.globalCompositeOperation = blendOp(l.blend);
     if (l.kind === 'base') {
-      g.drawImage(mask ? await masked(base, mask, W, H) : base, 0, 0);
+      g.drawImage(mask ? await masked(base, mask, W, H) : base, ((l.x ?? 0.5) - 0.5) * W, ((l.y ?? 0.5) - 0.5) * H);
     } else if (l.kind === 'image' && l.blob) {
       const bmp = await bitmapOf(l.blob), b = layerBox(l, W, H, l.aspect);
       const content = mask ? await masked(bmp, mask, Math.min(bmp.width, Math.max(8, b.w)), Math.min(bmp.height, Math.max(8, b.h))) : bmp;

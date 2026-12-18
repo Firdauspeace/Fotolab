@@ -43,6 +43,7 @@ const html = `
     <div class="histo"><canvas id="ed-histo" width="300" height="96"></canvas><p id="ed-exif"></p></div>
     ${rail}
     <div class="panel-head"><h2 id="panel-title">Develop</h2>
+    <button id="ed-pointer" title="➤ Pilih & alih"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M4 3l16 10-7 1 4 7-3 1-4-7-5 5z"/></svg></button>
     <button id="ed-reset" title="Set semula warna">${icon('rotate-ccw')}</button>
     <button id="ed-keys" title="Tetapan API key">${icon('key-round')}</button></div>
     ${developPanelHtml}
@@ -241,9 +242,13 @@ async function loadModels() {
     sel.value = models.find(m => m.enabled && m.id === previous)?.id || first?.id || '';
   }
   const bg = $('#ly-model'), old = bg.value;
-  bg.length = 2; // Subjek auto, Orang sahaja (both on this computer), then the AI models
-  for (const option of $('#ed-model').options) bg.add(option.cloneNode(true));
-  bg.value = ['subject', 'local'].includes(old) || models.some(m => m.enabled && m.id === old) ? old : 'subject';
+  for (const option of [...bg.querySelectorAll('[data-cloud]')]) option.remove();
+  for (const option of $('#ed-model').options) {
+    const copy = option.cloneNode(true);
+    copy.dataset.cloud = '1';
+    bg.add(copy);
+  }
+  bg.value = ['subject', 'local', 'fast', 'pro'].includes(old) || models.some(m => m.enabled && m.id === old) ? old : 'subject';
 }
 
 async function draw(showBefore = st?.before ?? false, rendered = null) {
@@ -646,7 +651,7 @@ function wire() {
   for (const k of ['develop', 'color', 'skin', 'heal', 'mask', 'compose', 'fill', 'layer']) $(`#tab-${k}`).onclick = () => setTab(k);
   $('#ed-keys').hidden = true;
   $('#tab-develop').classList.add('on');
-  wireLayers({ st: () => st, draw: () => draw(), save });
+  wireLayers({ st: () => st, draw: () => draw(), save, useRecipe });
   wireDevelop({ st: () => st, draw: () => draw(), save });
   wireSkin(st, { draw: () => draw(), save });
   wireLocal(st, { draw: () => draw(), save });
@@ -654,6 +659,7 @@ function wire() {
     const { openSettings } = await import('./settings-ui.js');
     await openSettings();
   };
+  $('#ed-pointer').onclick = () => { setTab('layer'); $('#ly-cursor').click(); };
   $('#ed-bg').onclick = () => { setTab('layer', true); selectBase(); };
   $('#ed-remove').onclick = () => {
     $('#ed-prompt').value = 'Buang objek yang ditanda dan sambungkan latar sekeliling.';
