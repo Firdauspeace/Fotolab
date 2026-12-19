@@ -593,6 +593,11 @@ html[lang=en] .catalog-name::before { content: 'Catalog: '; }
 .ed-panel kbd { font: 600 10.5px ui-monospace, monospace; background: var(--card); border: 1px solid var(--line2); border-radius: 4px; padding: 1px 4px; }
 .mask-brush { display: flex; flex-direction: column; gap: 8px; padding: 10px; border: 1px solid var(--line); border-radius: 10px; background: #ffffff05; margin-bottom: 6px; }
 .mask-brush .seg { display: flex; }
+#fx-tools .two button { padding-inline: 4px; font-size: 12px; }
+#fx-controls:not([hidden]), #fx-direction:not([hidden]) { display: grid; gap: 8px; min-width: 0; }
+#fx-preset { width: 100%; min-width: 0; }
+#fx-color { width: 54px; height: 28px; padding: 2px; margin-left: auto; cursor: pointer; }
+#fx-hint { line-height: 1.45; }
 .mask-brush .seg button { flex: 1; min-height: 30px; font-size: 12.5px; }
 .mask-brush .seg button#mb-sub.on { background: #e5484d33; color: #ff8a8a; }
 .ask-dlg { background: var(--panel); color: var(--text); border: 1px solid var(--line2); border-radius: 12px; padding: 18px; width: 380px; }

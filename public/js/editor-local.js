@@ -1,5 +1,7 @@
 import { wireLasso, paintLasso, lassoPath } from './lasso.js';
 import { t as tr } from './i18n.js';
+import { renderRecipe } from './render-browser.js';
+import { effects, newEffect } from './core/effect-brush.js';
 // Editor tabs "Buang" (spot removal) and "Mask" (selective edits). Both work on the whole photo (before crop), in
 // coordinates 0..1 of the (turned) photo. Picture parts of a mask (subject, sky, background, people parts, brush) are
 // kept as PNGs with the edit; linear, radial, colour and luminance ranges are worked out when drawing.
@@ -32,6 +34,23 @@ export const healPanelHtml = `
 
 export const maskPanelHtml = `
 <section class="ed-panel" id="panel-mask" hidden>
+  <div class="mask-brush" id="fx-tools">
+    <span class="st">Berus kesan</span>
+    <div class="two"><button id="fx-halation" class="outline">+ Halation</button><button id="fx-motion" class="outline">+ Motion Blur</button></div>
+    <label class="check"><input type="checkbox" id="fx-reuse"> Guna mask dipilih</label>
+    <div id="fx-controls" hidden>
+      <label class="slider"><span>Preset</span><select id="fx-preset"></select></label>
+      <label class="slider"><span>Kekuatan <output></output></span><input id="fx-strength" type="range" min="0" max="100"></label>
+      <label class="slider"><span>Jarak kesan <output></output></span><input id="fx-reach" type="range" min="1" max="100"></label>
+      <label class="row">Warna <input type="color" id="fx-color"></label>
+      <div id="fx-direction">
+        <label class="slider"><span>Kekuatan warna <output></output></span><input id="fx-tint" type="range" min="0" max="100"></label>
+        <label class="slider"><span>Arah jejak <output></output></span><input id="fx-angle" type="range" min="-180" max="180"></label>
+        <label class="check"><input type="checkbox" id="fx-follow"> Ikut arah sapuan terakhir</label>
+      </div>
+      <small class="dim" id="fx-hint"></small>
+    </div>
+  </div>
   <div class="mask-selection">
     <div class="seg" role="group" aria-label="Alat pemilihan">
       <button id="select-object" aria-pressed="false">Pilih Objek</button>
@@ -357,7 +376,7 @@ async function finishSelection(d, end) {
     mask.parts.push({ ...newPart(d.tool, d.mode === 'subtract' ? 'subtract' : 'add'), png });
     S.maskSel = mask.id;
     S.partSel = mask.parts.length - 1;
-    S.maskShow = true;
+    S.maskShow = !mask.effect;
     S.brush = null;
     if (d.mode === 'new') S.selectionMode = 'add';
     if (fallback) selectionStatus('Pilihan anggaran berdasarkan warna. Gunakan berus untuk kemaskan.');
@@ -458,7 +477,7 @@ function down(e) {
   if (part.type === 'linear') { drag = { type: 'linear', start: p }; Object.assign(part, { x0: p.x, y0: p.y, x1: p.x, y1: p.y + 0.001 }); }
   else if (part.type === 'radial') { drag = { type: 'radial', start: p }; Object.assign(part, { cx: p.x, cy: p.y, rx: 0.01, ry: 0.01 }); }
   else if (part.type === 'color') { const img = photoPixels(), q = (Math.round(p.y * (img.height - 1)) * img.width + Math.round(p.x * (img.width - 1))) * 4; Object.assign(part, { r: img.data[q], g: img.data[q + 1], b: img.data[q + 2] }); props(); changed(); }
-  else if (part.type === 'brush') { drag = { type: 'brush', last: p }; paint(p, null); }
+  else if (part.type === 'brush') { drag = { type: 'brush', start: p, last: p }; paint(p, null); }
   else if (part.type === 'object') { pickAt(part, p); return; }
   else if (part.type === 'objbox') { drag = { type: 'objbox', start: p }; part.box = { x: p.x, y: p.y, w: 0, h: 0 }; }
   else if (part.type === 'objscribble') { drag = { type: 'scribble' }; S.scribble = [p]; }
@@ -479,10 +498,21 @@ function move(e) {
   const part = curPart(); if (!part) return;
   if (drag.type === 'linear') Object.assign(part, { x1: p.x, y1: p.y });
   if (drag.type === 'radial') Object.assign(part, { rx: Math.max(0.01, Math.abs(p.x - part.cx)), ry: Math.max(0.01, Math.abs(p.y - part.cy)) });
-  if (drag.type === 'brush') { paint(p, drag.last); drag.last = p; }
+  if (drag.type === 'brush') {
+    const m = curMask();
+    if (m.effect?.follow && part.mode !== 'subtract') {
+      const canvas = $('#ed-local');
+      const dx = (p.x-drag.start.x)*canvas.width, dy = (p.y-drag.start.y)*canvas.height;
+      if (Math.hypot(dx, dy) > 3) {
+        m.effect = { ...m.effect, angle: Math.round(Math.atan2(dy, dx)*180/Math.PI) };
+        showFxValue('angle', m.effect.angle);
+      }
+    }
+    paint(p, drag.last); drag.last = p;
+  }
   if (drag.type === 'scribble') { S.scribble.push(p); }
   if (drag.type === 'objbox') { const s = drag.start, c = v => Math.max(0, Math.min(1, v)); part.box = { x: c(Math.min(s.x, p.x)), y: c(Math.min(s.y, p.y)), w: Math.abs(p.x - s.x), h: Math.abs(p.y - s.y) }; }
-  redrawLocal();
+  if (drag.type !== 'brush' || !curMask()?.effect || S.maskShow) redrawLocal();
 }
 async function up(e) {
   const smart = S.selectionDrag;
@@ -499,6 +529,102 @@ async function up(e) {
   if (d.type === 'objbox') await boxPicked(curPart());
   if (d.type === 'scribble') await scribbled(curPart());
   changed();
+}
+
+// Render at most one small, current preview at a time. Only the final PNG is
+// persisted, so an entire stroke remains a single undo step.
+function previewEffect(stroke) {
+  stroke.dirty = true;
+  if (stroke.busy) return;
+  stroke.busy = true;
+  const owner = S, mask = curMask(), brush = S.brush;
+  const current = () => S === owner && !owner.closed && S.tab === 'mask' && !S.before &&
+    drag === stroke && curMask() === mask && S.brush === brush && !S.maskShow;
+  requestAnimationFrame(async () => {
+    if (!current()) return;
+    stroke.dirty = false;
+    try {
+      const parts = mask.parts.map(p => p === brush.part ? { ...p, png: brush.canvas } : p);
+      const masks = S.recipe.masks.map(m => m === mask ? { ...m, parts } : m);
+      const preview = await renderRecipe(S.preview, { ...S.recipe, masks, frame: null, expand: null, rotate: 0, layers: null }, 640);
+      if (!current()) return;
+      const ov = $('#ed-local');
+      ov.getContext('2d').drawImage(preview, 0, 0, ov.width, ov.height);
+    } catch (error) {
+      console.warn(error);
+    } finally {
+      stroke.busy = false;
+      if (current() && stroke.dirty) previewEffect(stroke);
+    }
+  });
+}
+
+function showFxValue(key, value) {
+  const slider = $('#fx-' + key);
+  slider.value = value;
+  slider.previousElementSibling.querySelector('output').textContent = value + (key === 'angle' ? '°' : '%');
+}
+
+function effectUi(mask) {
+  const fx = mask?.effect, reuse = $('#fx-reuse');
+  reuse.disabled = !mask?.parts.length;
+  if (reuse.disabled) reuse.checked = false;
+  $('#fx-controls').hidden = !fx;
+  if (!fx) return;
+  const preset = $('#fx-preset');
+  if (preset.dataset.kind !== fx.kind) {
+    preset.dataset.kind = fx.kind;
+    preset.replaceChildren(...effects[fx.kind].map((p, i) => new Option((i+1) + ' · ' + p.name, i)));
+  }
+  preset.value = fx.preset;
+  $('#fx-color').value = fx.color;
+  $('#fx-direction').hidden = fx.kind !== 'motion';
+  $('#fx-follow').checked = !!fx.follow;
+  for (const key of ['strength','reach','angle','tint']) showFxValue(key, fx[key]);
+  $('#fx-hint').textContent = fx.kind === 'motion'
+    ? 'Sapu pada subjek untuk bina jejak. Laras arah dengan peluncur.'
+    : 'Sapu pada kawasan cerah untuk tambah cahaya di tepi.';
+}
+
+function wireEffects() {
+  let previewTimer;
+  for (const kind of Object.keys(effects)) $('#fx-' + kind).onclick = () => {
+    const reuse = $('#fx-reuse').checked && curMask();
+    const m = reuse || { id: uid(), parts: [], adjust: {} };
+    if (!reuse) masks().push(m);
+    $('#fx-reuse').checked = false;
+    m.effect = newEffect(kind);
+    m.hidden = false;
+    m.name = (kind === 'motion' ? 'Motion Blur ' : 'Halation ') + (masks().indexOf(m)+1);
+    S.maskSel = m.id; S.partSel = m.parts.length-1; S.brush = null;
+    S.maskShow = false;
+    setMaskBrush('add');
+    changed();
+  };
+  $('#fx-preset').onchange = e => {
+    const m = curMask();
+    const next = newEffect(m.effect.kind, +e.target.value);
+    m.effect = { ...next, strength: m.effect.strength };
+    changed();
+  };
+  for (const key of ['strength','reach','angle','tint','color','follow']) {
+    const el = $('#fx-' + key);
+    el.oninput = () => {
+      const m = curMask();
+      if (!m?.effect) return;
+      const value = key === 'color' ? el.value : key === 'follow' ? el.checked : +el.value;
+      m.effect = { ...m.effect, [key]: value };
+      if (key === 'angle') { m.effect.follow = false; $('#fx-follow').checked = false; }
+      if (typeof value === 'number') showFxValue(key, value);
+      clearTimeout(previewTimer);
+      previewTimer = setTimeout(() => { if (S && !S.closed && curMask() === m) ctx.draw(); }, 85);
+    };
+    el.onchange = () => {
+      clearTimeout(previewTimer);
+      ctx.save();
+      ctx.draw();
+    };
+  }
 }
 
 // ---- brush: painted at the preview size, kept as a PNG ----
@@ -523,13 +649,17 @@ function paint(p, last) {
   if (last) { g.beginPath(); g.moveTo(last.x * c.width, last.y * c.height); g.lineTo(p.x * c.width, p.y * c.height); g.stroke(); }
   else { g.beginPath(); g.arc(p.x * c.width, p.y * c.height, size / 2, 0, Math.PI * 2); g.fill(); }
   g.filter = 'none';
+  if (curMask()?.effect && !S.maskShow) previewEffect(drag);
 }
 async function saveBrush() { const part = S.brush?.part; if (part) part.png = await S.brush.canvas.convertToBlob({ type: 'image/png' }); }
 
 // Berus + / −: one brush part per direction on this mask, painted into
 function quickBrushPart() {
   const m = curMask(), mode = m.parts.length ? S.maskBrush : 'add';
-  let i = m.parts.findIndex(p => p.type === 'brush' && p.quick && (p.mode || 'add') === mode);
+  let i = m.parts.findLastIndex(p => p.type === 'brush' && p.quick && (p.mode || 'add') === mode);
+  // A fresh part after undo or a mode change avoids asynchronous PNG restore
+  // overwriting the new stroke, and keeps add/subtract operations in order.
+  if (m.effect && (i !== m.parts.length-1 || S.brush?.part !== m.parts[i])) i = -1;
   if (i < 0) { m.parts.push({ id: uid(), type: 'brush', mode, quick: true }); i = m.parts.length - 1; S.brush = null; }
   if (S.partSel !== i) { S.partSel = i; S.brush = null; }
   S.brushErase = false;
@@ -678,6 +808,7 @@ function ui() {
   $('#heal-count').textContent = `${rm.length} kawasan dibuang${auto ? ` (${auto} auto)` : ''}${old ? ` · ${old} tompok cara lama` : ''}.`;
   $('#heal-clear-auto').hidden = !auto;
   const list = $('#mask-list'), m = curMask();
+  effectUi(m);
   list.replaceChildren(...(S.recipe.masks || []).map((x, i) => {
     const li = document.createElement('li'); li.className = (x.id === S.maskSel ? 'on ' : '') + (x.hidden ? 'off' : '');
     li.innerHTML = `<button class="eye" title="Tunjuk / sorok">${x.hidden ? '○' : '●'}</button><span class="nm"></span><button class="del" title="Padam mask">✕</button>`;
@@ -686,7 +817,10 @@ function ui() {
       if (e.target.closest('.eye')) { x.hidden = !x.hidden || undefined; changed(); return; }
       if (e.target.closest('.del')) { cancelSelection(); S.recipe.masks = masks().filter(y => y !== x); if (S.maskSel === x.id) S.maskSel = null; changed(); ui(); return; }
       cancelSelection();
-      S.maskSel = x.id; S.partSel = x.parts.length - 1; S.brush = null; ui(); redrawLocal();
+      S.maskSel = x.id; S.partSel = x.parts.length - 1; S.brush = null;
+      S.maskShow = !x.effect;
+      setMaskBrush(x.effect ? 'add' : null);
+      ui(); redrawLocal();
     };
     return li;
   }));
@@ -717,6 +851,7 @@ const onBrushSize = e => brushSize(e.detail);
 export function syncLocal(state) { S = state ?? S; if (S) ui(); }
 export function wireLocal(state, { draw, save }) {
   S = state; ctx = { draw, save };
+  wireEffects();
   $('#heal-lasso').onclick = () => {
     S.healLasso = !S.healLasso;
     press('#heal-lasso', S.healLasso);
@@ -751,7 +886,7 @@ export function wireLocal(state, { draw, save }) {
   document.removeEventListener('brush-size', onBrushSize); document.addEventListener('brush-size', onBrushSize);
   $('#mask-add').onclick = async () => {
     const type = $('#mask-type').value, m = { id: uid(), name: `${PART_TYPES[type]} ${masks().length + 1}`, parts: [], adjust: {} };
-    masks().push(m); S.maskSel = m.id; await addPart(type, 'add');
+    masks().push(m); S.maskSel = m.id; S.maskShow = true; await addPart(type, 'add');
   };
   $('#panel-mask .mask-ops').onclick = e => { const b = e.target.closest('[data-mode]'); if (b) addPart($('#part-type').value, b.dataset.mode); };
   $('#mb-add').onclick = () => setMaskBrush('add');

@@ -1,5 +1,6 @@
 // Browser glue: decode photo + fill assets, run the pure renderer on a canvas. Works in pages and workers.
 import { renderPixels } from './core/render.js';
+import { applyEffect } from './core/effect-brush.js';
 import { applyLut, buildLut } from './core/lut.js';
 import { framedSize, isExpand, blendOriginal, rotateFill } from './core/frame.js';
 import { getPreset } from './store.js';
@@ -31,13 +32,16 @@ async function developMore(img, recipe) {
   if (d.clarity) clarity(img, d.clarity);
   if (d.texture) texture(img, d.texture);
   for (const m of recipe.masks || []) {
-    if (m.hidden || !m.parts?.length || !MASK_ADJUST.some(k => m.adjust?.[k])) continue;
+    const adjusted = MASK_ADJUST.some(k => m.adjust?.[k]);
+    if (m.hidden || !m.parts?.length || (!adjusted && !m.effect?.strength)) continue;
     let alpha = null;
     for (const part of m.parts) {
       const pic = isPicturePart(part.type) && part.png ? await alphaOf(part.png, W, H) : null;
       alpha = mergeMaskPart(alpha, part, img, pic);
     }
-    applyMask(img, finishMaskAlpha(alpha, m, img), m.adjust);
+    alpha = finishMaskAlpha(alpha, m, img);
+    if (adjusted) applyMask(img, alpha, m.adjust);
+    if (m.effect) applyEffect(img, alpha, m.effect);
   }
   if (d.lensBlur) {
     const subj = recipe.blurSubject ? await alphaOf(recipe.blurSubject, W, H) : (() => { const a = new Float32Array(W * H); for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) a[y * W + x] = Math.max(0, 1 - Math.hypot(x / W - 0.5, y / H - 0.5) * 3); return a; })();
