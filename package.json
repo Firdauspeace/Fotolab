@@ -1,7 +1,7 @@
 {
   "name": "fotolab",
-  "version": "0.28.0",
-  "released": "2026-12-15",
+  "version": "0.29.0",
+  "released": "2026-12-19",
   "description": "FotoLab - editor gambar peribadi",
   "type": "module",
   "main": "electron/main.cjs",
