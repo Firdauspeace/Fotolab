@@ -16,7 +16,7 @@ const tgt = {
 };
 
 test('groups and defaults', () => {
-  assert.deepEqual(GROUPS.map(g => g.id), ['light', 'wb', 'color', 'mixer', 'effects', 'detail', 'lens', 'geometry', 'look', 'skin', 'crop', 'layers']);
+  assert.deepEqual(GROUPS.map(g => g.id), ['light', 'wb', 'color', 'mixer', 'effects', 'detail', 'lens', 'geometry', 'look', 'skin', 'brushfx', 'masks', 'spots', 'crop', 'layers']);
   assert.deepEqual(DEFAULT_GROUPS, ['light', 'wb', 'color', 'mixer', 'effects', 'detail', 'look']);
 });
 
@@ -56,4 +56,25 @@ test('a default develop on the source clears those sliders on the target', () =>
 
 test('describeGroups names ticked groups in Malay', () => {
   assert.equal(describeGroups(['light', 'look']), 'Cahaya, Preset warna');
+});
+
+test('Halation / Motion Blur brushes, masks, spots, turn and flip are copied too', () => {
+  const fx = { id: 'm1', parts: [{ type: 'brush', png: 'blob-a' }], effect: { kind: 'halation', strength: 60 } };
+  const mk = { id: 'm2', parts: [{ type: 'radial', cx: .5, cy: .5, rx: .3, ry: .3 }], adjust: { exposure: .4 } };
+  const src = { masks: [fx, mk], heals: [{ x: .1, y: .2 }], removes: [{ pts: [[1, 2]] }], orient: 90, flip: 'h', rotate: 2, develop: { lensBlur: 30 } };
+  const snip = pickSettings(src, ['brushfx', 'masks', 'spots', 'crop', 'effects']);
+  assert.equal(snip.brushfx.length, 1); assert.equal(snip.maskList.length, 1);
+  assert.equal(snip.brushfx[0].parts[0].png, 'blob-a', 'picture blobs are shared');
+  assert.notEqual(snip.brushfx[0], fx, 'but the mask itself is a copy');
+  assert.equal(snip.develop.lensBlur, 30);
+  const out = applySettings({ masks: [{ id: 'own', parts: [{ type: 'brush' }], adjust: { exposure: 1 } }], heals: [{ x: .9, y: .9 }] }, snip);
+  assert.deepEqual(out.masks.map(m => m.id), ['own', 'm1', 'm2']);
+  assert.deepEqual(out.heals, [{ x: .1, y: .2 }]); assert.equal(out.orient, 90); assert.equal(out.flip, 'h');
+  const again = applySettings(out, snip);
+  assert.deepEqual(again.masks.map(m => m.id).sort(), ['m1', 'm2', 'own'], 'pasting twice does not double');
+});
+
+test('copying crop to a photo turned differently drops what was drawn on the old picture', () => {
+  const out = applySettings({ masks: [{ id: 'x', parts: [] }], heals: [{ x: 0, y: 0 }], fills: [{}] }, pickSettings({ orient: 90 }, ['crop']));
+  assert.equal(out.masks, null); assert.equal(out.heals, null); assert.equal(out.fills, undefined);
 });

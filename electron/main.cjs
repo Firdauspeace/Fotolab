@@ -1,7 +1,7 @@
 // Electron shell: runs the FotoLab server inside the app and shows it in a window.
 // Pages are served under a fixed custom origin (fotolab://app) so the photo library in IndexedDB
 // survives restarts even though the local server port changes every launch.
-const { app, BrowserWindow, protocol, shell, session, dialog } = require('electron');
+const { app, BrowserWindow, protocol, shell, session, dialog, ipcMain } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
 const { pathToFileURL } = require('node:url');
@@ -78,6 +78,17 @@ app.whenReady().then(async () => {
   // links (where to get API keys) open in the normal browser
   win.webContents.setWindowOpenHandler(({ url }) => { if (/^https:\/\//.test(url)) shell.openExternal(url); return { action: 'deny' }; });
   win.webContents.on('will-navigate', (e, url) => { if (!url.startsWith('fotolab://')) { e.preventDefault(); if (/^https:\/\//.test(url)) shell.openExternal(url); } });
+  // closing the window asks the page first (unsaved .fotolab file?). If the page doesn't answer in 2 s, close anyway.
+  let leaving = false, ackTimer = null;
+  app.on('before-quit', () => { leaving = true; }); // updates and Quit go straight through
+  win.on('close', e => {
+    if (leaving) return;
+    e.preventDefault();
+    win.webContents.send('fotolab:closing');
+    clearTimeout(ackTimer); ackTimer = setTimeout(() => { leaving = true; win.close(); }, 2000);
+  });
+  ipcMain.on('fotolab:ack', () => clearTimeout(ackTimer));
+  ipcMain.on('fotolab:close-now', () => { leaving = true; win.close(); });
   app.on('window-all-closed', () => { server.close(); app.quit(); });
   await win.loadURL('fotolab://app/');
   // look for a new version shortly after start, then every 6 hours while the app stays open

@@ -6,8 +6,10 @@ import { getKv, setKv, readAll, writeAll } from './store.js';
 import { catalogs, activeCatalog, setActive, addCatalog, dbNameFor, packCatalog, unpackCatalog } from './core/catalog.js';
 
 const DIRTY = () => 'fotolab.catalogDirty:' + activeCatalog(localStorage).id;
+const SAVED = () => 'fotolab.catalogSaved:' + activeCatalog(localStorage).id;
+const isDirty = () => localStorage.getItem(DIRTY()) === '1';
 const mb = n => `${(n / 1048576).toFixed(n > 1e8 ? 0 : 1)} MB`;
-const switchTo = id => { setActive(localStorage, id); location.reload(); };
+const switchTo = id => { window.__fotolabLeaving = true; setActive(localStorage, id); location.reload(); }; // on purpose: no "leave?" box
 const isHandle = h => h && typeof h.createWritable === 'function';
 let fileName = null; // the .fotolab file this catalog saves to (once saved)
 
@@ -39,7 +41,7 @@ export async function saveCatalog({ as = false } = {}) {
       const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click();
       setTimeout(() => URL.revokeObjectURL(a.href), 60_000); fileName = name;
     }
-    localStorage.removeItem(DIRTY()); showState();
+    localStorage.removeItem(DIRTY()); localStorage.setItem(SAVED(), String(Date.now())); showState();
     toast(`Katalog "${cur.name}" disimpan ke ${fileName} (${mb(blob.size)}).`);
     return true;
   } catch (e) { toast(`Gagal simpan katalog: ${e.message}`, { error: true }); return false; }
@@ -75,6 +77,38 @@ async function pickCatalogFile() {
   const input = document.createElement('input'); input.type = 'file'; input.accept = '.fotolab';
   input.onchange = () => input.files[0] && openCatalogFile(input.files[0]);
   input.click();
+}
+
+// the .fotolab file of this catalog: its name, when it was last written, and whether there are newer changes
+export async function catalogFileInfo() {
+  const h = await getKv('catalogFile').catch(() => null);
+  return { name: isHandle(h) ? h.name : fileName, savedAt: +localStorage.getItem(SAVED()) || null, dirty: isDirty() };
+}
+
+// ---- leaving the app: edits are kept automatically, but the .fotolab file is the copy on the computer ----
+function leaveDialog() {
+  return new Promise(resolve => {
+    const dlg = document.createElement('dialog'); dlg.className = 'copy-dlg leave-dlg';
+    dlg.innerHTML = `<form method="dialog"><h3>Simpan katalog ke fail sebelum keluar?</h3>
+      <p class="dim small">Suntingan awak sudah disimpan automatik dalam app. Fail .fotolab ialah salinan di komputer (untuk backup atau pindah komputer), dan ada perubahan yang belum ditulis ke situ.</p>
+      <div class="leave-btns"><button value="save" class="primary">Simpan dan keluar</button><button value="quit" class="outline">Keluar tanpa simpan</button><button value="cancel" class="outline">Batal</button></div></form>`;
+    document.body.append(dlg);
+    dlg.onclose = () => { const v = dlg.returnValue || 'cancel'; dlg.remove(); resolve(v); };
+    dlg.showModal(); dlg.querySelector('[value=save]').focus();
+  });
+}
+// true when the app may close now
+async function okToLeave() {
+  if (!isDirty()) return true;
+  const v = await leaveDialog();
+  if (v === 'quit') return true;
+  if (v === 'save') return saveCatalog();
+  return false;
+}
+function wireLeave() {
+  const desk = window.fotolabDesktop;
+  if (desk?.onClosing) { desk.onClosing(async () => { if (await okToLeave()) { window.__fotolabLeaving = true; desk.closeNow(); } }); return; }
+  window.addEventListener('beforeunload', e => { if (!window.__fotolabLeaving && isDirty()) { e.preventDefault(); e.returnValue = ''; } }); // browser: its own "leave site?" box
 }
 
 // ---- the chip: name, and a dot while there are changes not yet saved to the file ----
@@ -143,6 +177,7 @@ export async function wireFileMenu() {
     if (!act) return;
     e.preventDefault(); e.stopPropagation(); closeMenu(); run(act);
   }, true);
+  wireLeave();
   showState();
   const h = await getKv('catalogFile').catch(() => null);
   fileName = isHandle(h) ? h.name : null;

@@ -50,7 +50,7 @@ function card(p) {
     mv.onchange = async () => { if (mv.value === '__new') { const n = (await ask('Nama folder baru:'))?.trim(); if (n) { addFolder(n); movePreset(p.id, n); } else mv.value = folderOf(p); } else movePreset(p.id, mv.value); };
     wrap.append(mv);
   }
-  if (p.id && p.kind !== 'studio') {
+  if (p.id) {
     const del = document.createElement('button');
     del.className = 'del danger'; del.setAttribute('aria-label', `Buang preset ${p.name}`); del.textContent = '✕';
     del.onclick = () => removePreset(p);
@@ -127,10 +127,11 @@ function renderCards() {
 
 export async function refreshPresets(selectId) {
   presets = (await listPresets()).sort((a, b) => a.name.localeCompare(b.name));
-  presets.push(...looks);
+  presets.push(...looks.filter(l => !hiddenLooks().has(l.id)));
   if (selectId !== undefined) selected = selectId;
   if (!presets.some(p => p.id === selected)) selected = '';
   renderCards();
+  document.dispatchEvent(new Event('presets-changed'));
 }
 
 export async function importPresetFiles(files) {
@@ -168,10 +169,19 @@ export async function saveUserPreset(name, snippet, folder = 'Preset saya') {
   return preset;
 }
 
-async function removePreset(p) {
-  if (!confirm(`Buang preset "${p.name}"?`)) return;
-  await deletePreset(p.id);
+// Built-in FotoLab presets are hidden (they live in the app, not the catalog); your own and imported ones are deleted.
+const HKEY = 'fotolab.hiddenLooks';
+const hiddenLooks = () => new Set((() => { try { return JSON.parse(localStorage.getItem(HKEY)) || []; } catch { return []; } })());
+export async function removePreset(p) {
+  if (!p?.id) return false;
+  if (!confirm(`Buang preset "${p.name}"?${p.kind === 'studio' ? ' Preset asal FotoLab ni disorok.' : ''}`)) return false;
+  if (p.kind === 'studio') localStorage.setItem(HKEY, JSON.stringify([...hiddenLooks(), p.id]));
+  else await deletePreset(p.id);
   await refreshPresets(selected === p.id ? '' : undefined);
+  return true;
 }
+// Tetapan: bring the hidden FotoLab presets back
+export const hasHiddenLooks = () => hiddenLooks().size > 0;
+export async function restoreLooks() { localStorage.removeItem(HKEY); await refreshPresets(); }
 
 export const presetName = id => presets.find(p => p.id === id)?.name;

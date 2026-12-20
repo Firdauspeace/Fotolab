@@ -1,7 +1,7 @@
 import { icon } from './icons.js';
 import { $, toast } from './ui.js';
-import { libraryOrder, navOrder, photos, setRecipe, setPick } from './library.js';
-import { presets, importPresetFiles, previewPreset } from './presets-ui.js';
+import { libraryOrder, navOrder, photos, setRecipe, setPick, selected, onSelectionChange } from './library.js';
+import { presets, importPresetFiles, previewPreset, removePreset, hasHiddenLooks, restoreLooks } from './presets-ui.js';
 
 const tools = {
   develop:['Develop','aperture'], color:['Warna','sliders-horizontal'], skin:['Kulit','scan-face'], heal:['Buang','wand-sparkles'], mask:['Mask','scan-search'], compose:['Crop','crop'],
@@ -18,13 +18,20 @@ export const top = `<div class="ed-top">
 export const info = `<div class="ed-info"><span id="dimensions"></span>
   <div>${button('zoom-out','Kecilkan','minus')}<button id="zoom" title="Muat pada skrin">100%</button>${button('zoom-in','Besarkan','plus')}</div>
   <div>${button('favorite','Tandakan untuk disimpan','star')}<span id="position"></span></div></div>
-  <div class="ed-shortcuts" id="ed-shortcuts" title="Kekunci pintas">${[['← →','Gambar'],['Z','Zoom'],['Ctrl + / −','Zoom'],['\\','Sebelum'],['Y','Sebelah'],['D','Develop'],['R','Crop'],['Q','Buang'],['M','Mask'],['K','Kulit'],['[ ]','Saiz berus'],['P / X / U','Simpan / buang'],['1–5','Bintang'],['Ctrl Z','Undo'],['G','Grid']].map(([k,t]) => `<span><kbd>${k}</kbd>${t}</span>`).join('')}</div>`;
-export const film = `<div class="film-wrap"><div class="film-head"><span id="film-count"></span><span id="film-name"></span></div>
+  <div class="ed-shortcuts" id="ed-shortcuts" title="Kekunci pintas">${[['← →','Gambar'],['Ctrl + klik','Tahan gambar'],['Ctrl C / V','Salin / tampal'],['Z','Zoom'],['Ctrl + / −','Zoom'],['\\','Sebelum'],['Y','Sebelah'],['D','Develop'],['R','Crop'],['Q','Buang'],['M','Mask'],['K','Kulit'],['[ ]','Saiz berus'],['P / X / U','Simpan / buang'],['1–5','Bintang'],['Ctrl Z','Undo'],['G','Grid']].map(([k,t]) => `<span><kbd>${k}</kbd>${t}</span>`).join('')}</div>`;
+export const film = `<div class="film-wrap"><div class="film-head"><span id="film-count"></span><span id="film-name"></span><span class="grow"></span>
+  <span class="film-hint">Ctrl + klik: tahan banyak gambar · Shift + klik: julat</span><button id="film-copy" title="Pilih setting yang nak disalin (Ctrl + C salin cepat)">Salin…</button><button id="film-paste" title="Tampal setting yang disalin ke gambar ni dan gambar yang ditahan (Ctrl + V)">Tampal</button></div>
   <div class="film">${button('previous','Sebelumnya','chevron-left')}<div id="frames"></div>${button('next','Seterusnya','chevron-right')}</div></div>`;
 export function syncColor(recipe) {
   for (const b of $('#looks').children) b.classList.toggle('on', b.dataset.id === (recipe.presetId || ''));
 }
+let looksArgs = null;
+document.addEventListener('presets-changed', () => { // a preset was deleted or added somewhere: redraw the list here
+  const [s, apply] = looksArgs || [];
+  if (s && !s.closed && $('#looks')?.isConnected && s.preview) renderLooks(s, apply);
+});
 function renderLooks(s, applySnippet) {
+  looksArgs = [s, applySnippet];
   const root = $('#looks');
   root.replaceChildren();
   const source = document.createElement('canvas');
@@ -40,12 +47,22 @@ function renderLooks(s, applySnippet) {
     previewPreset(preset, data);
     cv.getContext('2d').putImageData(data,0,0);
     b.append(cv,document.createTextNode(preset.name));
+    if (preset.id) { // delete (built-in ones are hidden)
+      const x = document.createElement('span'); x.className = 'look-del'; x.setAttribute('role', 'button'); x.title = 'Buang preset ni'; x.setAttribute('aria-label', `Buang preset ${preset.name}`); x.textContent = '✕';
+      x.onclick = e => { e.stopPropagation(); removePreset(preset); };
+      b.append(x);
+    }
     b.onclick = () => {
       if (preset.kind === 'user') return applySnippet?.(preset.snippet); // own preset: its setting groups
       $('#ed-preset').value = preset.id;
       $('#ed-preset').onchange();
     };
     root.append(b);
+  }
+  if (hasHiddenLooks()) {
+    const r = document.createElement('button'); r.className = 'look-restore'; r.textContent = 'Pulihkan preset asal FotoLab';
+    r.onclick = () => restoreLooks();
+    root.append(r);
   }
   syncColor(s.recipe);
 }
@@ -57,16 +74,32 @@ export function workspace(s, draw, save, changePhoto, applySnippet) {
   s.urls=[];
   // Lightroom-style filmstrip: a long strip around this photo (thumbnails load as they scroll in)
   const N = 61, start = Math.max(0,Math.min(i-30,ids.length-N));
-  $('#film-count').textContent = `${ids.length} gambar · ${i+1} dipilih`;
   $('#film-name').textContent = photos.get(s.id)?.name || '';
+  const held = () => [...selected].filter(x => x !== s.id && photos.has(x)); // photos held with Ctrl / Shift, besides this one
+  const mark = () => {
+    for (const b of $('#frames').children) b.classList.toggle('sel', b.dataset.id !== s.id && selected.has(b.dataset.id));
+    const n = held().length;
+    $('#film-count').textContent = `${ids.length} gambar · ${n + 1} dipilih`;
+    document.dispatchEvent(new CustomEvent('film-selection', { detail: n }));
+  };
   for (const id of ids.slice(start,start+N)) {
     const p = photos.get(id), b = document.createElement('button'), img = new Image();
     img.src = URL.createObjectURL(p.thumb); s.urls.push(img.src);
-    img.alt = p.name; img.loading = 'lazy'; b.title = p.name;
+    img.alt = p.name; img.loading = 'lazy'; b.title = p.name; b.dataset.id = id;
     b.classList.toggle('on',id===s.id); b.append(img);
-    b.onclick = () => changePhoto(id);
+    b.onclick = e => {
+      if (e.ctrlKey || e.metaKey) { // hold / release this photo; the open photo stays
+        if (id === s.id) return;
+        selected.has(id) ? selected.delete(id) : selected.add(id);
+      } else if (e.shiftKey) { // everything between the open photo and this one
+        const a = ids.indexOf(s.id), z = ids.indexOf(id);
+        for (const x of ids.slice(Math.min(a, z), Math.max(a, z) + 1)) if (x !== s.id) selected.add(x);
+      } else { selected.clear(); onSelectionChange(); return changePhoto(id); }
+      onSelectionChange(); mark();
+    };
     $('#frames').append(b);
   }
+  mark();
   $('#frames .on')?.scrollIntoView({inline:'center',block:'nearest'});
   $('#previous').disabled = !i; $('#next').disabled = i===ids.length-1;
   $('#previous').onclick = () => changePhoto(ids[i-1]);

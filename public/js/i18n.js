@@ -4,7 +4,7 @@ import { EN } from './i18n-en.js';
 
 export const LANG_KEY = 'fotolab.lang';
 export const lang = () => { try { return localStorage.getItem(LANG_KEY) === 'en' ? 'en' : 'ms'; } catch { return 'ms'; } };
-export function setLang(l) { localStorage.setItem(LANG_KEY, l === 'en' ? 'en' : 'ms'); location.reload(); }
+export function setLang(l) { window.__fotolabLeaving = true; localStorage.setItem(LANG_KEY, l === 'en' ? 'en' : 'ms'); location.reload(); }
 
 const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const PATS = Object.entries(EN).filter(([k, v]) => v != null && /\{\d+\}/.test(k)).map(([k, v]) => {

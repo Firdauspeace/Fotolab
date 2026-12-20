@@ -35,6 +35,24 @@ export async function ensureFaces(id) {
   catch (e) { console.warn('faces', e); return []; } finally { bmp.close(); }
 }
 
+// Same as openBulk but at once: no preview, a progress bar, and Undo after (Tampal ke gambar yang ditahan di filmstrip).
+export async function applyDirect({ title, ids, make }) {
+  ids = ids.filter(id => photos.has(id));
+  if (!ids.length) return false;
+  const prev = new Map(), next = new Map();
+  progress(0, ids.length, title);
+  let n = 0;
+  for (const id of ids) {
+    prev.set(id, photos.get(id).recipe);
+    try { next.set(id, await make(id, photos.get(id).recipe)); } catch (e) { console.error(id, e); }
+    progress(++n, ids.length, title);
+  }
+  progress(1, 1);
+  await setRecipes(next);
+  toast(`${title}: ${next.size} gambar diubah.`, { action: { label: 'Undo', onClick: async () => { await setRecipes(prev); toast('Dibatalkan. Gambar kembali seperti sebelum ni.'); } }, ms: 12000 });
+  return true;
+}
+
 // make(id, recipe) -> new recipe (may be async). Resolves true when applied.
 export function openBulk({ title, ids, make, action = 'Guna', note = '' }) {
   ids = ids.filter(id => photos.has(id));

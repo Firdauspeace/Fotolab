@@ -1,7 +1,8 @@
 // Tetapan -> Katalog: which catalog is open, the others, where things are kept (originals in their folders, the catalog in
 // the app's data folder), originals that went missing and finding them again, and the .fotolab file (save / open).
 import { $, toast, progress, ask } from './ui.js';
-import { saveCatalog, openCatalogFile } from './file-menu.js';
+import { saveCatalog, openCatalogFile, catalogFileInfo } from './file-menu.js';
+import { t } from './i18n.js';
 import { photos, proxyPct } from './library.js';
 import { getPhoto, putPhoto, readAll, writeAll, deleteDb } from './store.js';
 import { catalogs, activeId, activeCatalog, setActive, addCatalog, renameCatalog, removeCatalog, dbNameFor, packCatalog, unpackCatalog } from './core/catalog.js';
@@ -9,7 +10,7 @@ import { catalogs, activeId, activeCatalog, setActive, addCatalog, renameCatalog
 const esc = t => String(t ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const dirOf = p => p.replace(/[\\/][^\\/]*$/, '');
 const mb = n => (n > 1e9 ? `${(n / 1e9).toFixed(1)} GB` : `${Math.max(1, Math.round(n / 1e6))} MB`);
-const switchTo = id => { setActive(localStorage, id); location.reload(); };
+const switchTo = id => { window.__fotolabLeaving = true; setActive(localStorage, id); location.reload(); };
 
 export function catalogHtml(config) {
   const cur = activeCatalog(localStorage);
@@ -17,7 +18,8 @@ export function catalogHtml(config) {
     <div class="cat-now"><div><span class="dim small">Katalog yang dibuka</span><b id="cat-name">${esc(cur.name)}</b></div><button id="cat-rename" class="outline">Tukar nama</button></div>
     <div class="cat-where">
       <div><b>Gambar asal</b><span class="dim small">Kekal dalam folder asal di komputer awak. Tak disalin dan tak pernah diubah. (Import dari browser disimpan sebagai salinan dalam katalog.)</span></div>
-      <div><b>Katalog</b><span class="dim small">Suntingan, album, preset, bintang dan pratonton kecil disimpan di sini${config.dataDir ? `: <code>${esc(config.dataDir)}</code>` : ' (dalam app)'}. <span id="cat-size"></span></span></div>
+      <div><b>Katalog</b><span class="dim small">Suntingan, album, preset, bintang dan pratonton kecil disimpan automatik di sini${config.dataDir ? `: <code>${esc(config.dataDir)}</code>` : ' (dalam app)'}. <span id="cat-size"></span></span></div>
+      <div><b>Fail .fotolab</b><span class="dim small" id="cat-file">Menyemak…</span></div>
     </div>
     <div class="cat-proxy"><div><b>Proxy untuk gambar baru</b><span class="dim small">Masa import, app simpan salinan ringan untuk edit, grid dan album. Export sentiasa guna gambar asal penuh: pilih saiz dan DPI dalam skrin Export.</span></div>
       <select id="cat-proxy" aria-label="Saiz proxy"><option value="40">40% (paling ringan)</option><option value="60">60% (cadangan)</option><option value="80">80%</option><option value="100">100% (tiada proxy)</option></select></div>
@@ -34,7 +36,14 @@ export function catalogHtml(config) {
     <p class="dim small">Satu katalog untuk satu majlis atau satu tahun: lebih kemas dan lebih laju. Fail .fotolab untuk simpanan (backup) atau pindah ke komputer lain; gambar asal perlu disalin berasingan.</p>`;
 }
 
+async function showFileInfo() {
+  const el = $('#cat-file'); if (!el) return;
+  const { name, savedAt, dirty } = await catalogFileInfo();
+  el.textContent = !name ? t('Belum disimpan ke fail. Tekan Ctrl + S untuk pilih tempat simpan (contohnya folder majlis atau Google Drive).')
+    : `${name}${savedAt ? `, ${t('disimpan')} ${new Date(savedAt).toLocaleString()}` : ''}. ${t(dirty ? 'Ada perubahan yang belum ditulis ke fail ini (Ctrl + S).' : 'Semua perubahan sudah ada dalam fail ini.')}`;
+}
 export async function wireCatalog() {
+  showFileInfo(); document.addEventListener('catalog-changed', showFileInfo);
   const list = () => {
     const cur = activeId(localStorage);
     $('#cat-list').replaceChildren(...catalogs(localStorage).map(c => {
@@ -58,7 +67,7 @@ export async function wireCatalog() {
     const name = (await ask('Nama katalog baru (contoh: Majlis Aisyah & Hakim):'))?.trim(); if (!name) return;
     switchTo(addCatalog(localStorage, name).id);
   };
-  $('#cat-save').onclick = saveFile;
+  $('#cat-save').onclick = async () => { await saveFile(); showFileInfo(); };
   $('#cat-proxy').value = String(proxyPct());
   $('#cat-proxy').onchange = e => { localStorage.setItem('fotolab.proxy', e.target.value); toast(`Gambar yang diimport selepas ni: proxy ${e.target.value === '100' ? 'tiada' : e.target.value + '%'}.`); };
   $('#cat-open').onchange = async e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) await openFile(f); };

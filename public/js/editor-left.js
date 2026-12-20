@@ -1,8 +1,10 @@
 // Editor left panel, like Lightroom's Develop module: Navigator, Presets, Snapshots, History, Copy / Paste.
 import { $, toast, ask } from './ui.js';
 import { getKv, setKv } from './store.js';
-import { presets, folders, folderOf, addFolder, importPresetFiles, saveUserPreset } from './presets-ui.js';
-import { GROUPS, DEFAULT_GROUPS, pickSettings, describeGroups } from './core/sync.js';
+import { presets, folders, folderOf, addFolder, importPresetFiles, saveUserPreset, removePreset } from './presets-ui.js';
+import { GROUPS, DEFAULT_GROUPS, pickSettings, applySettings, describeGroups } from './core/sync.js';
+import { photos, selected } from './library.js';
+import { applyDirect, ensureFaces } from './bulk.js';
 import { SLIDERS } from './editor-develop.js';
 import { DEVELOP_DEFAULTS } from './core/develop-raw.js';
 import { SELECTION_TYPES } from './core/mask.js';
@@ -99,7 +101,11 @@ function renderPresets() {
     const b = document.createElement('button'); b.className = 'lp-preset' + ((S.recipe.presetId || '') === p.id && p.kind !== 'user' ? ' on' : '');
     b.textContent = p.name; b.title = p.kind === 'user' ? `Preset sendiri: ${describeGroups(p.snippet?.groups || [])}` : 'Guna preset ni';
     b.onclick = () => (p.kind === 'user' ? api.applySnippet(p.snippet) : api.applyPreset(p.id));
-    return b;
+    if (!p.id) return b;
+    const row = document.createElement('div'); row.className = 'lp-row';
+    const x = document.createElement('button'); x.className = 'lp-x'; x.title = 'Buang preset ni'; x.setAttribute('aria-label', `Buang preset ${p.name}`); x.textContent = '✕';
+    x.onclick = () => removePreset(p);
+    row.append(b, x); return row;
   };
   out.push(item({ id: '', name: 'Tiada preset' }));
   for (const f of folders()) {
@@ -163,9 +169,10 @@ function openCopy() {
   const dlg = document.createElement('dialog'); dlg.className = 'copy-dlg';
   const last = (() => { try { return JSON.parse(localStorage.getItem(CLIP))?.groups; } catch { return null; } })() || DEFAULT_GROUPS;
   dlg.innerHTML = `<form method="dialog"><h3>Salin setting</h3><p class="dim small">Tanda apa yang nak disalin. Lepas tu buka gambar lain dan tekan Tampal.</p>
-    <div class="copy-groups">${GROUPS.filter(g => g.id !== 'layers').map(g => `<label class="check"><input type="checkbox" value="${g.id}" ${last.includes(g.id) ? 'checked' : ''}> ${g.label}</label>`).join('')}</div>
+    <div class="copy-groups">${GROUPS.map(g => `<label class="check"><input type="checkbox" value="${g.id}" ${last.includes(g.id) ? 'checked' : ''}> ${g.label}</label>`).join('')}</div>
+    <p class="dim small">Halation, Motion Blur, mask dan tompok disalin pada kedudukan yang sama seperti gambar ni. AI Fill khas untuk satu gambar, tak disalin.</p>
     <div class="two"><button type="button" id="cp-all" class="outline">Tanda semua</button><button type="button" id="cp-none" class="outline">Kosongkan</button></div>
-    <div class="two"><button value="cancel" class="outline">Batal</button><button value="ok" class="primary">Salin</button></div></form>`;
+    <div class="two"><button value="cancel" class="outline">Batal</button><button value="ok" class="primary">Salin pilihan</button></div></form>`;
   document.body.append(dlg);
   const boxes = () => [...dlg.querySelectorAll('input[type=checkbox]')];
   dlg.querySelector('#cp-all').onclick = () => boxes().forEach(b => (b.checked = true));
@@ -176,8 +183,8 @@ function openCopy() {
       if (groups.length) {
         const snip = pickSettings(S.recipe, groups);
         localStorage.setItem(CLIP, JSON.stringify(snip));
-        clipboard = snip; $('#lp-paste').disabled = false;
-        toast(`Disalin: ${describeGroups(groups)}`);
+        clipboard = snip; $('#lp-paste').disabled = false; $('#film-paste').disabled = false;
+        toast(`Disalin: ${describeGroups(groups)}. Tahan gambar lain dengan Ctrl + klik di bawah, kemudian Tampal.`);
       }
     }
     dlg.remove();
@@ -186,16 +193,39 @@ function openCopy() {
 }
 let clipboard = null;
 
+// Ctrl + C: copy at once with the groups ticked last time
+export function quickCopy() {
+  if (!S) return;
+  const groups = (() => { try { return JSON.parse(localStorage.getItem(CLIP))?.groups; } catch { return null; } })() || DEFAULT_GROUPS;
+  const snip = pickSettings(S.recipe, groups);
+  localStorage.setItem(CLIP, JSON.stringify(snip));
+  clipboard = snip; $('#lp-paste').disabled = false; $('#film-paste').disabled = false;
+  toast(`Disalin: ${describeGroups(groups)}`);
+}
+// Tampal: this photo, and every photo held with Ctrl / Shift in the filmstrip
+export async function pasteSettings() {
+  if (!clipboard || !S) return toast('Belum ada setting yang disalin. Tekan Salin… (atau Ctrl + C) dulu.', { error: true });
+  const others = [...selected].filter(x => x !== S.id && photos.has(x)), snip = clipboard;
+  await api.applySnippet(snip);
+  if (others.length) {
+    const skin = snip.groups.includes('skin');
+    await applyDirect({ title: 'Tampal setting', ids: others, make: async (id, r) => { const out = applySettings(r, snip); if (skin && !out.faces) out.faces = await ensureFaces(id); return out; } });
+  } else toast(`Ditampal: ${describeGroups(snip.groups)}`);
+}
+const pasteLabel = n => { const b = $('#film-paste'); if (b) b.textContent = n ? `Tampal ke ${n + 1} gambar` : 'Tampal'; };
+
 export function wireLeft(state, a) {
   S = state; api = a;
   try { clipboard = JSON.parse(localStorage.getItem(CLIP)); } catch { clipboard = null; }
-  $('#lp-paste').disabled = !clipboard;
+  $('#lp-paste').disabled = !clipboard; $('#film-paste').disabled = !clipboard;
+  $('#film-copy').onclick = openCopy; $('#film-paste').onclick = pasteSettings;
+  document.addEventListener('film-selection', e => pasteLabel(e.detail));
   $('#lp-preset-add').onclick = savePreset;
   $('#lp-folder-add').onclick = async () => { const n = (await ask('Nama folder preset baru (contoh: Wedding Hangat):'))?.trim(); if (n) { addFolder(n); renderPresets(); toast(`Folder "${n}" dibuat.`); } };
   $('#lp-preset-import').onclick = () => $('#lp-import-file').click();
   $('#lp-import-file').onchange = async e => { const files = [...e.target.files]; e.target.value = ''; if (files.length) { await importPresetFiles(files); renderPresets(); } };
   $('#lp-copy').onclick = openCopy;
-  $('#lp-paste').onclick = () => { if (clipboard) { api.applySnippet(clipboard); toast(`Ditampal: ${describeGroups(clipboard.groups)}`); } };
+  $('#lp-paste').onclick = pasteSettings;
   $('#lp-snap-add').onclick = async e => {
     e.preventDefault(); e.stopPropagation();
     const list = (await getKv(snapKey(S.id))) || [];
@@ -219,5 +249,6 @@ export function wireLeft(state, a) {
   const stg = $('#ed-canvas').closest('.stage'); stg.addEventListener('scroll', drawNavigator, { passive: true }); stg.addEventListener('zoomed', drawNavigator);
   refreshLeft();
 }
+document.addEventListener('presets-changed', () => { if (S && $('#lp-presets')?.isConnected) renderPresets(); });
 export function refreshLeft() { if (!S || !$('#lp-hist')) return; renderHistory(); renderPresets(); renderSnaps(); }
 export const refreshHistory = () => S && renderHistory();

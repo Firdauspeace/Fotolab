@@ -2,7 +2,7 @@ import { t } from './i18n.js';
 import { autoStraighten } from './core/straighten.js';
 import { brushAt, hideBrush, flashBrush } from './brush-cursor.js';
 import { rail, top, info, film, workspace, syncColor } from './workspace.js';
-import { leftPanelHtml, wireLeft, refreshLeft, refreshHistory, drawNavigator } from './editor-left.js';
+import { leftPanelHtml, wireLeft, refreshLeft, refreshHistory, drawNavigator, quickCopy, pasteSettings } from './editor-left.js';
 import { drawHistogram, exifLine } from './histogram.js';
 import { defaultRecipe } from './core/render.js';
 import { wireLasso, paintLasso } from './lasso.js';
@@ -265,15 +265,18 @@ async function draw(showBefore = st?.before ?? false, rendered = null) {
   const recipe = effective();
   const mine = st;
   let out;
+  const slow = setTimeout(() => showBusy(st?.tab === 'compose' ? 'Crop…' : 'Memproses…'), 140); // only when it takes a moment
   try {
     if (rendered) out = rendered;
     else if (showBefore) out = st.basePreview || st.preview;
     else if (['fill', 'skin', 'heal', 'mask'].includes(st.tab)) out = await renderRecipe(st.preview, { ...recipe, frame: null, expand: null, rotate: 0, layers: null }, 0); // whole photo: fills are painted on it, face marks line up
     else if (st.tab === 'layer') out = await layerView();
     else if (st.tab === 'compose') out = await composeView();
-    else out = await renderRecipe(st.preview, recipe, 0);
-  } catch (e) { if (st === mine) toast('Gagal render: ' + e.message, { error: true }); return; }
+    else out = await renderRecipe(st.preview, recipe, st.fast ? LIVE : 0); // moving a slider: smaller picture, sharp again when it stops
+  } catch (e) { clearTimeout(slow); hideBusy(); if (st === mine) toast('Gagal render: ' + e.message, { error: true }); return; }
+  clearTimeout(slow);
   if (st !== mine || my !== st.seq) return;
+  hideBusy();
   // Sebelah: the photo before any edit, in its own canvas on the left (every tab; the tools stay on the right one)
   const side = st.split && !showBefore, bw = $('.before-wrap');
   bw.hidden = !side; $('.side-tag.after').hidden = !side;
@@ -292,6 +295,22 @@ async function draw(showBefore = st?.before ?? false, rendered = null) {
   drawHistogram(cv); drawNavigator();
   cv.dataset.busy = '0';
 }
+
+// While a slider moves, draw a smaller picture (about 4x fewer pixels), then the full one 170 ms after it stops.
+const LIVE = 900;
+function drawLive() {
+  if (!st) return Promise.resolve();
+  st.fast = true; clearTimeout(st.fastT);
+  st.fastT = setTimeout(() => { if (st) { st.fast = false; draw(); } }, 170);
+  return draw();
+}
+function showBusy(text) {
+  const stage = $('#ed-canvas')?.closest('.stage'); if (!stage) return;
+  let el = $('#ed-busy');
+  if (!el) { el = document.createElement('div'); el.id = 'ed-busy'; el.setAttribute('role', 'status'); el.innerHTML = '<i></i><span></span><b></b>'; stage.append(el); }
+  el.querySelector('span').textContent = text; el.hidden = false;
+}
+const hideBusy = () => { const el = $('#ed-busy'); if (el) el.hidden = true; };
 
 async function save() {
   if (!st) return;
@@ -573,6 +592,8 @@ const TAB_KEYS = { d: 'develop', r: 'compose', q: 'heal', m: 'mask', k: 'skin', 
 function onKey(e) {
   if (!st || $('#settings').open || document.querySelector('dialog[open]') || e.target.matches('textarea, input[type=text], input[type=search], input[type=number], select')) return;
   const mod = e.ctrlKey || e.metaKey, k = e.key.toLowerCase();
+  if (mod && k === 'c' && !getSelection()?.toString()) { e.preventDefault(); return quickCopy(); }
+  if (mod && k === 'v') { e.preventDefault(); return pasteSettings(); }
   if (mod && k === 'z') { e.preventDefault(); return e.shiftKey ? redo() : undo(); }
   if (mod && k === 'y') { e.preventDefault(); return redo(); }
   if (mod && (k === '=' || k === '+')) { e.preventDefault(); return st.zoomBy?.(20); }
@@ -659,7 +680,7 @@ function wire() {
   $('#ed-keys').hidden = true;
   $('#tab-develop').classList.add('on');
   wireLayers({ st: () => st, draw: () => draw(), save, useRecipe });
-  wireDevelop({ st: () => st, draw: () => draw(), save });
+  wireDevelop({ st: () => st, draw: () => drawLive(), save });
   wireSkin(st, { draw: () => draw(), save });
   wireLocal(st, { draw: () => draw(), save });
   $('#ed-keys').onclick = async () => {
@@ -678,7 +699,7 @@ function wire() {
     syncColor(st.recipe); syncOutputs(); save(); await draw();
   };
   $('#ed-preset').onchange = colorChanged;
-  $('#ed-amount').oninput = () => { st.recipe.amount = +$('#ed-amount').value / 100; syncOutputs(); draw(); };
+  $('#ed-amount').oninput = () => { st.recipe.amount = +$('#ed-amount').value / 100; syncOutputs(); drawLive(); };
   $('#ed-amount').onchange = colorChanged;
   $('#ed-brush').oninput = () => { syncOutputs(); flashBrush(+$('#ed-brush').value / 2, st.erase); };
   $('#ed-erase').onclick = () => { st.erase = !st.erase; $('#ed-erase').classList.toggle('erase-on', st.erase); };
@@ -775,7 +796,10 @@ function applyCompose({ keepCentre = false } = {}) {
 
 async function composeView() {
   const P = st.preview, c = st.compose;
-  const base = await renderRecipe(P, { ...st.recipe, fills: effective().fills, frame: null, expand: null, layers: null }, 0);
+  // dragging the crop box only moves the box: the picture under it is rendered once and kept until the drag ends
+  const keep = st.cropHold && st.cropBase?.src === P && st.cropBase.rot === (st.recipe.rotate || 0);
+  const base = keep ? st.cropBase.cv : await renderRecipe(P, { ...st.recipe, fills: effective().fills, frame: null, expand: null, layers: null }, 0);
+  if (st.cropHold && !keep) st.cropBase = { src: P, rot: st.recipe.rotate || 0, cv: base };
   if (c.mode === 'expand') {
     const f = c.draft;
     if (!f) return base;
@@ -853,6 +877,8 @@ function wireCompose() {
   $('#ed-mode-crop').onclick = () => { st.compose.mode = 'crop'; applyCompose(); };
   $('#ed-mode-expand').onclick = () => { st.compose.mode = 'expand'; applyCompose(); };
   $('#ed-crop-auto').onclick = () => applyCompose();
+  $('#ed-size').onpointerdown = () => { st.cropHold = true; };
+  $('#ed-size').onchange = () => { st.cropHold = false; st.cropBase = null; };
   $('#ed-size').oninput = () => { st.compose.size = +$('#ed-size').value / 100; applyCompose({ keepCentre: true }); };
   $('#ed-pos').oninput = () => { st.compose.pos = +$('#ed-pos').value / 100; applyCompose(); };
   $('#ed-expand-gen').onclick = generateExpand;
@@ -885,7 +911,9 @@ function wireCompose() {
   // drag: move the crop box, or the photo inside the bigger canvas
   const cv = $('#ed-canvas');
   let last = null;
-  cv.onpointerdown = e => { if (st.tab !== 'compose' || st.pendingExpand) return; cv.setPointerCapture(e.pointerId); last = { x: e.clientX, y: e.clientY }; };
+  const release = () => { if (!st) return; const was = st.cropHold; st.cropHold = false; st.cropBase = null; if (was && st.tab === 'compose') draw(); };
+  cv.onpointerdown = e => { if (st.tab !== 'compose' || st.pendingExpand) return; cv.setPointerCapture(e.pointerId); last = { x: e.clientX, y: e.clientY }; st.cropHold = true; };
+  cv.addEventListener('pointerup', release); cv.addEventListener('pointercancel', release);
   cv.onpointermove = e => {
     if (!last) return;
     const r = cv.getBoundingClientRect(), dx = (e.clientX - last.x) / r.width, dy = (e.clientY - last.y) / r.height;

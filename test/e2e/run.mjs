@@ -28,6 +28,7 @@ const suites = {
   develop: (await import('./develop.spec.mjs')).default,
   sort: (await import('./sort.spec.mjs')).default,
   sync: (await import('./sync.spec.mjs')).default,
+  paste: (await import('./paste.spec.mjs')).default,
   export: (await import('./export.spec.mjs')).default,
   skin: (await import('./skin.spec.mjs')).default,
   pick2: (await import('./pick2.spec.mjs')).default,

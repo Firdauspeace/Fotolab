@@ -218,3 +218,5 @@ npm run dist       # bina dist/FotoLab-<versi>-portable.exe, pilihan
 - Nama model AI dalam `config.js`. Kalau ada versi baru (contoh Flux baru), tukar satu baris di situ.
 - Dalam mod browser, key boleh diletak dalam `.env` (salin dari `.env.example`) atau melalui ⚙.
 - Fixture album ujian dijana oleh `python3 scripts/make-album-fixtures.py` (perlu Pillow).
+
+Data awak disimpan di mana, dan cara guna fail `.fotolab`: lihat [MAKLUMAT-DATA.md](MAKLUMAT-DATA.md).
